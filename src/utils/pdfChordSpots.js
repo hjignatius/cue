@@ -237,6 +237,10 @@ export function transposePrinted(printed, semitones, useFlats) {
   const move = (note) => spell(transposeChord(plain(note), semitones, useFlats));
   const [, letter, acc] = printed.match(ACCIDENTAL);
   let rest = printed.slice(letter.length + acc.length);
-  rest = rest.replace(/\/([A-G][b#♭♯]?)$/u, (_, bass) => `/${move(bass)}`);
+  // A bass printed small, "F/c", stays small: "G/d".
+  rest = rest.replace(/\/([A-Ga-g][b#♭♯]?)$/u, (_, bass) => {
+    const moved = move(bass[0].toUpperCase() + bass.slice(1));
+    return `/${bass[0] === bass[0].toUpperCase() ? moved : moved[0].toLowerCase() + moved.slice(1)}`;
+  });
   return move(letter + acc) + rest;
 }

@@ -21,7 +21,9 @@
 // aug/dim and the +/° symbols are also accepted AFTER the degree (A7aug, A7+)
 // and as a bare quality (A°, A°7) — otherwise one such token turns its whole
 // line to plain text, since chord-line detection needs every token to parse.
-const CHORD_TOKEN = /^[A-G][b#]?(maj|min|m(?:maj|M)?|M|dim|aug|sus|add|no|omit|°)?(?:[0-9]+[-+][0-9]+|[0-9]*)(sus[24]?|add[0-9]+|aug|dim|\+|b{1,2}[0-9]+|#{1,2}[0-9]+)?(\([^)]+\))?(\/[A-G][b#]?)?$/;
+// The bass after a slash may be printed small, in lower case: "F/c", "F/g" in
+// Farmers Market book 3. It is still the bass note, and moves with the chord.
+const CHORD_TOKEN = /^[A-G][b#]?(maj|min|m(?:maj|M)?|M|dim|aug|sus|add|no|omit|°)?(?:[0-9]+[-+][0-9]+|[0-9]*)(sus[24]?|add[0-9]+|aug|dim|\+|b{1,2}[0-9]+|#{1,2}[0-9]+)?(\([^)]+\))?(\/[A-Ga-g][b#]?)?$/;
 
 // A strumming/rhythm marker token has NO alphanumeric characters —
 // covers Unicode arrows (↑↓), dashes, slashes, and other rhythm glyphs.
@@ -38,7 +40,7 @@ const ANNOTATION_TOKEN = /^\(?(n\.?c\.?|no\s*chord|pause|stop|hold|tacet|vamp|si
 // Chord-name prefix — matches the chord portion at the very start of a token.
 // Must mirror CHORD_TOKEN's quality ordering and include the parenthesised-
 // alteration group so splitCompound treats C7(b9) as one token, not two.
-export const CHORD_PREFIX = /^[A-G][b#]?(?:maj|min|m(?:maj|M)?|M|dim|aug|sus|add|no|omit|°)?(?:[0-9]+[-+][0-9]+|[0-9]*)(?:sus[24]?|add[0-9]+|aug|dim|\+|b{1,2}[0-9]+|#{1,2}[0-9]+)?(?:\([^)]+\))?(?:\/[A-G][b#]?)?/;
+export const CHORD_PREFIX = /^[A-G][b#]?(?:maj|min|m(?:maj|M)?|M|dim|aug|sus|add|no|omit|°)?(?:[0-9]+[-+][0-9]+|[0-9]*)(?:sus[24]?|add[0-9]+|aug|dim|\+|b{1,2}[0-9]+|#{1,2}[0-9]+)?(?:\([^)]+\))?(?:\/[A-Ga-g][b#]?)?/;
 
 // Split a compound token into its constituent chord and non-chord parts.
 // Handles "G↓", "G(4x)", "Gm7-Gm7/F", "↓G", etc.

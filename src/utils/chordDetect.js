@@ -35,6 +35,8 @@ export function normalizeChordName(name) {
     // it, the slash-chord fallback reported dropping a "///" bass, and Add
     // missing chord shapes sent it to the model as an undefined chord.
     .replace(/\/+$/, '')
+    // A bass printed small, "F/c", is the note C: the shapes are looked up by it.
+    .replace(/\/([a-g])([b#]?)$/, (_, n, acc) => `/${n.toUpperCase()}${acc}`)
     .replace(MAJOR_M, '$1maj$2')
     .replace(/\(([^)]*)\)/g, '$1')    // strip parens around alterations
     .replace(/(\d)-(\d)/g, '$1b$2')   // 7-5 → 7b5  (dash only between digits)

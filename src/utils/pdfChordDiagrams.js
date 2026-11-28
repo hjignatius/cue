@@ -233,10 +233,13 @@ export function pixelsOf(img) {
   return { width: w, height: h, data: out };
 }
 
+// A mark printed under a diagram: an asterisk for a footnote, a fret number.
+const MARK = /^[*•†‡✱\d\s]{1,6}$/u;
+
 /**
- * The text that names a diagram from outside the picture ("Dmin" set in type
- * just above it): any short run that sits over the diagram, within its width
- * and just above its top. Returns page rectangles to hide with it.
+ * The text that goes with a diagram from outside the picture: a name set in
+ * type just above it ("Dmin"), a mark just under it ("*"), within its width.
+ * Returns page rectangles to hide with it.
  */
 // A chord name or a piece of one: "C", "Dmin", "maj7", "G7".
 const LABEL = /^(?:[A-G][#b♯♭]?)?[A-Za-z0-9#♯♭°+/]*$/u;
@@ -247,15 +250,20 @@ export function labelsOver(box, items) {
   const out = [];
   for (const it of items || []) {
     const s = it?.str?.trim();
-    if (!s || s.length > 8 || !LABEL.test(s) || it.transform?.[1] || it.transform?.[2]) continue;
+    if (!s || s.length > 8 || it.transform?.[1] || it.transform?.[2]) continue;
+    const label = LABEL.test(s), mark = MARK.test(s);
+    if (!label && !mark) continue;
     const size = Math.abs(it.transform[3]) || it.height || 0;
     const ix0 = it.transform[4], ix1 = ix0 + (it.width || 0);
     const base = it.transform[5];
     const mid = (ix0 + ix1) / 2;
     if (ix1 - ix0 > 1.2 * w || mid < x0 - 0.1 * w || mid > x1 + 0.1 * w) continue;
-    // Its baseline just over the picture's top, or inside it; a lyric line
-    // above a row of diagrams sits further off.
-    if (base < y1 - 0.5 * h || base > y1 + 0.8 * size) continue;
+    // A name: its baseline just over the picture's top, or inside it; a lyric
+    // line above a row of diagrams sits further off. A mark: just under it
+    // ("*" under the diagrams Farmers Market book 3 calls optional).
+    const above = label && base >= y1 - 0.5 * h && base <= y1 + 0.8 * size;
+    const below = mark && base >= y0 - 1.4 * size && base <= y0;
+    if (!above && !below) continue;
     out.push([ix0, base - 0.25 * size, ix1, base + 0.85 * size]);
   }
   return out;

@@ -41,12 +41,17 @@ check('a row that opens with "(--tacet--)"',
 check('the chord after "V1:" is drawn where it was printed',
   chordSpots([run('V1: C   F', 0)]).map(s => s.x), [24, 48]);
 
+// White Sandy Beach: the bass set small and in lower case, "F/c |F . . F/g".
+check('"F/c" is a chord', names([run('Intro: F/c |F . . F/g |F', 0)]), ['F/c', 'F', 'F/g', 'F']);
+
 // ---- 2. Moving a printed name --------------------------------------------
 check('up a tone', transposePrinted('G7', 2, false), 'A7');
 check('flats where the key wants them', transposePrinted('G', 3, true), 'Bb');
 check('a printed flat glyph stays a glyph', transposePrinted('B♭7', 2, true), 'C7');
 check('a slash bass moves too', transposePrinted('C/G', 2, false), 'D/A');
 check('the rest is kept as printed', transposePrinted('Dmaj7', 2, false), 'Emaj7');
+check('a lower-case bass moves and stays lower case', transposePrinted('F/c', 2, false), 'G/d');
+check('...a flat one too', transposePrinted('F/bb', 2, false), 'G/c');
 
 // ---- 3. Which pictures are chord diagrams ---------------------------------
 // A picture drawn in black on white, RGBA.
@@ -116,6 +121,10 @@ check('a name just above its diagram', labelsOver(box, [run('Bm', 108, 642)]).le
 check('a lyric line further up is not', labelsOver(box, [run('G', 108, 660)]).length, 0);
 check('a word wider than the diagram is not', labelsOver(box, [run('Strumming', 95, 642)]).length, 0);
 check('a name beside another diagram is not', labelsOver(box, [run('C', 160, 642)]).length, 0);
+check('an asterisk just under its diagram', labelsOver(box, [run('*', 112, 590)]).length, 1);
+check('a fret number just under it', labelsOver(box, [run('3', 112, 592)]).length, 1);
+check('a word under it is not', labelsOver(box, [run('Optional', 100, 590)]).length, 0);
+check('an asterisk well below is not', labelsOver(box, [run('*', 112, 560)]).length, 0);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

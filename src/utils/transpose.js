@@ -34,10 +34,14 @@ export function transposeChord(chord, semitones, useFlats = false) {
   let [, root, suffix] = match;
   const newRoot = transposeNote(root, semitones, useFlats);
 
-  // Handle slash chords: G/B → transpose the bass too
-  const slashMatch = suffix.match(/^(.*)\/([A-G][#b]?)(.*)$/);
+  // Handle slash chords: G/B → transpose the bass too. A bass printed in lower
+  // case ("F/c") moves and stays in lower case: "G/d".
+  const slashMatch = suffix.match(/^(.*)\/([A-Ga-g][#b]?)(.*)$/);
   if (slashMatch) {
-    const newBass = transposeNote(slashMatch[2], semitones, useFlats);
+    const bass = slashMatch[2];
+    const small = bass[0] !== bass[0].toUpperCase();
+    let newBass = transposeNote(bass[0].toUpperCase() + bass.slice(1), semitones, useFlats);
+    if (small) newBass = newBass[0].toLowerCase() + newBass.slice(1);
     return newRoot + slashMatch[1] + '/' + newBass + slashMatch[3];
   }
 
