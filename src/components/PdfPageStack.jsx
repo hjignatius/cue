@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { FileWarning, RotateCw } from 'lucide-react';
-import { loadPdfjs, pageRotation } from '../utils/pdfjs.js';
+import { pageRotation } from '../utils/pdfjs.js';
 import { pageLinks } from '../utils/pdfLinks.js';
 import PdfLinkLayer from './PdfLinkLayer.jsx';
 import { pageTurn } from '../utils/pageTurns.js';
 import { loadPdfBlob } from '../utils/storage.js';
-import { paintTransposed, printedChords } from '../utils/pdfChordPaint.js';
+import { paintTransposed, printedChords, openSongPdf } from '../utils/pdfChordPaint.js';
 import { downloadPdfBlob } from '../lib/pdfSync.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -71,10 +71,9 @@ export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pag
         const blob = blobOverride || await loadPdfBlob(songId);
         if (cancelled) return;
         if (!blob) { setStatus('missing'); return; }
-        const pdfjs = await loadPdfjs();
         const data = new Uint8Array(await blob.arrayBuffer());
         if (cancelled) return;
-        const doc = await pdfjs.getDocument({ data }).promise;
+        const doc = await openSongPdf(data);
         if (cancelled) { try { doc.destroy(); } catch { /* ignore */ } return; }
         docRef.current = doc;
         setNumPages(doc.numPages);
@@ -131,7 +130,7 @@ export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pag
           canvas.height = Math.floor(viewport.height);
           canvas.style.width  = cssWidth + 'px';
           canvas.style.height = Math.floor(viewport.height / dpr) + 'px';
-          const ctx = canvas.getContext('2d', { willReadFrequently: !!semitones });
+          const ctx = canvas.getContext('2d');
           const task = page.render({ canvasContext: ctx, viewport });
           tasks.push(task);
           await task.promise;

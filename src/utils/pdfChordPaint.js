@@ -42,6 +42,71 @@ export async function spotsOnPage(page) {
 // The chord diagrams printed on each page, found once per document and page.
 const grids = new WeakMap();
 
+// ---- Diagrams remembered by file ------------------------------------------
+//
+// Reading a page's diagram pictures is the slow part of showing it in another
+// key, and a song's PDF is opened afresh each time it comes up: Next through a
+// set and every changed song was read all over again. So what each file's
+// pages hold is kept by the file's contents (a hash of its bytes), in memory
+// and in this device's storage, and a file is read once.
+//
+// Bump the version when pdfChordDiagrams.js changes what it finds, so pages
+// read by the old rules are read again.
+const KEPT = 'cue_pdf_diagrams_v1';
+const MAX_KEPT = 400;           // pages; the oldest used go first
+const fileOf = new WeakMap();   // a document's commonObjs → its file's key
+let kept = null;
+let saving = null;
+
+function keptPages() {
+  if (kept) return kept;
+  kept = {};
+  try { kept = JSON.parse(localStorage.getItem(KEPT) || '{}') || {}; } catch { kept = {}; }
+  return kept;
+}
+function keep(key, found) {
+  const all = keptPages();
+  all[key] = { ...found, t: Date.now() };
+  const keys = Object.keys(all);
+  if (keys.length > MAX_KEPT) {
+    keys.sort((a, b) => all[a].t - all[b].t).slice(0, keys.length - MAX_KEPT).forEach(k => delete all[k]);
+  }
+  // Written once things settle, not once per page.
+  clearTimeout(saving);
+  // A tenth of a point is finer than any page needs, and a third the size.
+  const tenth = (_, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 10) / 10 : v);
+  saving = setTimeout(() => { try { localStorage.setItem(KEPT, JSON.stringify(all, tenth)); } catch { /* full: kept in memory */ } }, 500);
+}
+function recall(key) {
+  const hit = keptPages()[key];
+  if (!hit) return null;
+  hit.t = Date.now();
+  return { hide: hit.hide, shapes: hit.shapes };
+}
+
+// A file's key: the start of a SHA-256 of its bytes. Null where the browser
+// has no crypto.subtle (an insecure origin), which only means no remembering.
+async function fileKey(data) {
+  try {
+    const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+    return [...sum.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch { return null; }
+}
+
+/**
+ * Open a song's PDF from its bytes (a Uint8Array), so its chords are found
+ * once per file rather than once per opening. Returns the pdf.js document.
+ */
+export async function openSongPdf(data) {
+  const key = await fileKey(data);   // before pdf.js takes the bytes
+  const pdfjs = await loadPdfjs();
+  const doc = await pdfjs.getDocument({ data }).promise;
+  if (key) {
+    try { fileOf.set((await doc.getPage(1)).commonObjs, key); } catch { /* not remembered */ }
+  }
+  return doc;
+}
+
 // A picture pdf.js has decoded for this page, once it's ready.
 function pictureOf(page, ref) {
   const objs = String(ref).startsWith('g_') ? page.commonObjs : page.objs;
@@ -62,7 +127,24 @@ export async function gridsOnPage(page) {
   let byPage = grids.get(page.commonObjs);
   if (!byPage) { byPage = new Map(); grids.set(page.commonObjs, byPage); }
   if (!byPage.has(page.pageNumber)) {
-    byPage.set(page.pageNumber, (async () => {
+    const file = fileOf.get(page.commonObjs);
+    const key = file && `${file}:${page.pageNumber}`;
+    const known = key && recall(key);
+    byPage.set(page.pageNumber, known ? Promise.resolve(known) : readDiagrams(page).then((read) => {
+      if (!read) return { hide: [], shapes: [] };
+      if (key && read.whole) keep(key, read.found);
+      return read.found;
+    }));
+  }
+  return byPage.get(page.pageNumber);
+}
+
+// Read a page's diagrams: { found, whole }, `whole` false when a picture
+// couldn't be read (the document closed under it, on a quick Next), so a part
+// is never remembered as the whole. Null when the page couldn't be read.
+function readDiagrams(page) {
+  let whole = true;
+  return (async () => {
       const { OPS } = await loadPdfjs();
       const [ops, { items }] = await Promise.all([page.getOperatorList(), page.getTextContent()]);
       const rects = [];
@@ -89,16 +171,14 @@ export async function gridsOnPage(page) {
             if (name) shapes.push({ rect: whole, frets: read.frets, name });
           }
           for (const box of boxes) rects.push(...labelsOver(box, items));
-        } catch { /* a picture that can't be read stays as printed */ }
+        } catch { whole = false; /* a picture that can't be read stays as printed */ }
       }
       // Diagrams drawn with lines rather than pictures.
       try {
         for (const box of gridsInPaths(ops, OPS)) rects.push(box, ...labelsOver(box, items, { names: false }));
-      } catch { /* drawn some way Cue can't follow: left as printed */ }
-      return { hide: rects, shapes: sameSize(shapes) };
-    })().catch(() => ({ hide: [], shapes: [] })));
-  }
-  return byPage.get(page.pageNumber);
+      } catch { whole = false; /* drawn some way Cue can't follow: left as printed */ }
+      return { found: { hide: rects, shapes: sameSize(shapes) }, whole };
+  })().catch(() => null);
 }
 
 // The diagrams of a page's chord list are printed one size. A picture much
@@ -202,22 +282,25 @@ function devicePixels(viewport, r, pad = 1) {
 // How bright a pixel is, 0..255.
 const lum = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
 
+// The page as drawn, read back once for all its chords. One read, rather than
+// one per chord, lets the canvas be an ordinary one the graphics chip draws:
+// a canvas set up for many reads is drawn without it, and a changed song took
+// seconds to come up on an iPad.
+const snapshot = (ctx) => ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+
 // The paper's colour around a box (the brightest common colour of its rim) and
-// the ink's inside it (the pixel furthest from the paper).
-function colours(ctx, [x0, y0, x1, y1]) {
+// the ink's inside it (the pixel furthest from the paper), from a snapshot.
+function colours({ data, width: w, height: h }, [x0, y0, x1, y1]) {
   const pad = 2;
-  const w = ctx.canvas.width, h = ctx.canvas.height;
   const X0 = Math.max(0, Math.floor(x0) - pad), Y0 = Math.max(0, Math.floor(y0) - pad);
   const X1 = Math.min(w, Math.ceil(x1) + pad), Y1 = Math.min(h, Math.ceil(y1) + pad);
   if (X1 <= X0 || Y1 <= Y0) return null;
-  const { data } = ctx.getImageData(X0, Y0, X1 - X0, Y1 - Y0);
-  const bw = X1 - X0;
   const rim = [];
   const inside = [];
-  for (let y = 0; y < Y1 - Y0; y++) {
-    for (let x = 0; x < bw; x++) {
-      const i = (y * bw + x) * 4;
-      (x < pad || y < pad || x >= bw - pad || y >= Y1 - Y0 - pad ? rim : inside).push(i);
+  for (let y = Y0; y < Y1; y++) {
+    for (let x = X0; x < X1; x++) {
+      const i = (y * w + x) * 4;
+      (x < X0 + pad || y < Y0 + pad || x >= X1 - pad || y >= Y1 - pad ? rim : inside).push(i);
     }
   }
   rim.sort((a, b) => lum(data, b) - lum(data, a));
@@ -261,10 +344,12 @@ export async function paintTransposed(page, ctx, viewport, semitones, useFlats, 
   // The printed diagrams show the old key's shapes, so they're hidden; Cue's
   // chord panel shows the new ones. A name printed over a diagram goes with it.
   const { hide } = await gridsOnPage(page);
+  // The colours are read from the page as printed, before anything is covered.
+  const snap = snapshot(ctx);
   // Covered first, so a name redrawn beside a diagram is never clipped by it.
   for (const r of hide) {
     const device = devicePixels(viewport, r);
-    const c = colours(ctx, device);
+    const c = colours(snap, device);
     if (!c) continue;
     ctx.save();
     ctx.fillStyle = c.paper;
@@ -282,7 +367,7 @@ export async function paintTransposed(page, ctx, viewport, semitones, useFlats, 
     const label = name + (spot.tail || '');
     const box = viewport.convertToViewportRectangle([spot.x, spot.bottom, spot.x1, spot.top]);
     const device = [Math.min(box[0], box[2]), Math.min(box[1], box[3]), Math.max(box[0], box[2]), Math.max(box[1], box[3])];
-    const c = colours(ctx, device);
+    const c = colours(snap, device);
     if (!c) continue;
     const { bold, italic, family } = faceOf(page, spot, styles);
     ctx.save();
@@ -319,10 +404,12 @@ export async function paintTransposed(page, ctx, viewport, semitones, useFlats, 
 // again for the moved chord.
 async function replaceDiagrams(page, ctx, viewport, semitones, useFlats, shapes) {
   const { shapes: printed } = await gridsOnPage(page);
+  if (!printed.length) return 0;
+  const snap = snapshot(ctx);
   let drawn = 0;
   for (const shape of printed) {
     const device = devicePixels(viewport, shape.rect);
-    const c = colours(ctx, device);
+    const c = colours(snap, device);
     if (!c) continue;
     const name = transposePrinted(shape.name, semitones, useFlats);
     ctx.save();

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { FileWarning } from 'lucide-react';
-import { loadPdfjs, pageRotation } from '../utils/pdfjs.js';
+import { pageRotation } from '../utils/pdfjs.js';
 import { pageLinks } from '../utils/pdfLinks.js';
 import PdfLinkLayer from './PdfLinkLayer.jsx';
 import { pageTurn } from '../utils/pageTurns.js';
 import { loadPdfBlob } from '../utils/storage.js';
 import { downloadPdfBlob } from '../lib/pdfSync.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { paintTransposed, printedChords } from '../utils/pdfChordPaint.js';
+import { paintTransposed, printedChords, openSongPdf } from '../utils/pdfChordPaint.js';
 
 // Renders ONE PDF page fit to the container WIDTH (not continuous scroll) at
 // scale × devicePixelRatio for retina crispness. CONTROLLED: the parent owns the
@@ -56,10 +56,9 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
         const blob = await loadPdfBlob(songId);
         if (cancelled) return;
         if (!blob) { setStatus('missing'); onReady?.(1); return; }
-        const pdfjs = await loadPdfjs();
         const data = new Uint8Array(await blob.arrayBuffer());
         if (cancelled) return;
-        const doc = await pdfjs.getDocument({ data }).promise;
+        const doc = await openSongPdf(data);
         if (cancelled) { try { doc.destroy(); } catch { /* ignore */ } return; }
         docRef.current = doc;
         onReady?.(doc.numPages);
@@ -114,7 +113,7 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
         canvas.style.height = Math.floor(viewport.height / dpr) + 'px';
         try { taskRef.current?.cancel(); } catch { /* ignore */ }
         setLinks([]);
-        const ctx = canvas.getContext('2d', { willReadFrequently: !!semitones });
+        const ctx = canvas.getContext('2d');
         const task = pdfPage.render({ canvasContext: ctx, viewport });
         taskRef.current = task;
         await task.promise;
