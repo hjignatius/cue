@@ -19,6 +19,7 @@ import SongChordPanel from '../components/SongChordPanel.jsx';
 import { songHasChords, chordPanelOpen } from '../utils/chordPanelOpen.js';
 import PdfSongView from '../components/PdfSongView.jsx';
 import PdfPageStack from '../components/PdfPageStack.jsx';
+import { chordListText } from '../utils/pdfChordPaint.js';
 import PresentSettings from '../components/PresentSettings.jsx';
 import { beatsPerBar } from '../utils/timeSig.js';
 import { playMetronome, stopMetronome } from '../utils/metronome.js';
@@ -396,6 +397,9 @@ function lyricColumnWidth(fontPx, chars = LYRIC_TARGET_CHARS) {
 // THEIR song id, leaving two sets of marks for what you think of as one song.
 // `editableIds` the same for the Edit and Full Page buttons: in a shared set,
 // only your own versions can be changed (Howard, 2026-11-10). Null means every song.
+// No chords read off a PDF page (yet), one array so memos keyed on it hold.
+const NO_NAMES = [];
+
 export default function PresentationView({ songs, startIndex = 0, onExit, onEdit, onNavigate, onSaveDuration, onSetFullPage, showEdit = true, editableIds = null, disableAnnotations = false, annotatableIds = null, sourceLabel = null }) {
   const { theme, chordColor: prefsChordColor, chordDiagramSize, chordLabelScale, metronomeMode, accidentals, presentIdleSec, scrollStartDelaySec, instrument, pedalPaging, pageGlideMs, pageSize, previousLands, presentPanelSize, updatePref } = usePrefs();
   // Glide duration for within-song paging (ms); 0 = instant. Clamped defensively.
@@ -495,12 +499,13 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   // its page is drawn in the View Key and the chord panel follows. A scan stays
   // in its printed key, panel too. No capo on a PDF: the panel matches the page.
   // Counted per song, keyed by id, so the last song's count can't move this one.
-  const [pdfChords, setPdfChords] = useState({ id: null, n: 0 });
-  const pdfMoves = isPdfSong(song) && pdfChords.id === song?.id && pdfChords.n > 0;
+  const [pdfChords, setPdfChords] = useState({ id: null, names: [] });
+  const pdfNames = isPdfSong(song) && pdfChords.id === song?.id ? pdfChords.names : NO_NAMES;
+  const pdfMoves = pdfNames.length > 0;
   const semitones = isPdfSong(song)
     ? (pdfMoves ? semitonesBetween(meta.key, song?.displayKey) : 0)
     : displaySemitones(meta, song?.displayKey);
-  const onPdfChords = useCallback((n) => setPdfChords({ id: song?.id, n }), [song?.id]);
+  const onPdfChords = useCallback((names) => setPdfChords({ id: song?.id, names }), [song?.id]);
   // Accidental spelling for transposed chords/diagrams — auto follows the View Key.
   const useFlats = flatsForKey(accidentals, song?.displayKey);
   // The View Key drives the info block, so it updates live on transpose. Declared
@@ -540,7 +545,13 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   // into the song's text (e.g. [G] [C] [D]), NOT from the PDF — so drop the type
   // gate and let the Chords On/Off toggle show them over the lead sheet.
   const chordControlsAvailable = chordsAvailable;
-  const hasChords = useMemo(() => songHasChords(song?.text), [song?.text]);
+  // A PDF with no chords typed into its text lists the ones printed on its
+  // page, so the panel can show their shapes in the Transpose key: the page's
+  // own diagrams are hidden when it moves (pdfChordPaint.js).
+  const chordText = useMemo(() => (
+    isPdfSong(song) && !songHasChords(song?.text) && pdfNames.length ? chordListText(pdfNames) : (song?.text || '')
+  ), [song, pdfNames]);
+  const hasChords = useMemo(() => songHasChords(chordText), [chordText]);
   const chordsOpen = chordPanelOpen({ hasChords, showChords, openedForThisSong: chordlessOpenAt === index });
   const toggleChords = () => {
     if (hasChords) setShowChords(v => !v);
@@ -1606,7 +1617,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
               </div>
               <div className="flex-1 overflow-hidden">
                 <SongChordPanel
-                  text={song?.text || ''}
+                  text={chordText}
                   semitones={semitones}
                   useFlats={useFlats}
                   sizeLevel={chordDiagramSize}

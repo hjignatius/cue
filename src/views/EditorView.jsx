@@ -17,6 +17,8 @@ import { saveSong, saveDraft, savePdfBlob, loadSongs } from '../utils/storage.js
 import { loadAnnotation, deleteAnnotation } from '../utils/annotations.js';
 import AnnotationCanvas from '../components/AnnotationCanvas.jsx';
 import PdfPageStack from '../components/PdfPageStack.jsx';
+import { chordListText } from '../utils/pdfChordPaint.js';
+import { songHasChords } from '../utils/chordPanelOpen.js';
 import { nextPageTurns, hasPageTurns } from '../utils/pageTurns.js';
 import PdfAnnotationCanvas from '../components/PdfAnnotationCanvas.jsx';
 import { AiWaiting, AiCaution, AiProgress, AiInlineProgress } from '../components/AiCaution.jsx';
@@ -470,9 +472,10 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   const [pdfRotate, setPdfRotate] = useState(song?.pdfRotate || 0);
   const [pdfPageTurns, setPdfPageTurns] = useState(song?.pdfPageTurns || {});
   const [pdfPages, setPdfPages] = useState(0);
-  // How many chords Cue found printed in the PDF's text, so it can show the page
-  // in another key. 0 for a scan; null until the PDF has opened.
-  const [pdfChordCount, setPdfChordCount] = useState(null);
+  // The chords Cue found printed in the PDF's text, so it can show the page in
+  // another key. None for a scan; null until the PDF has opened.
+  const [pdfChordNames, setPdfChordNames] = useState(null);
+  const pdfChordCount = pdfChordNames ? pdfChordNames.length : null;
   const [pdfErr, setPdfErr]         = useState('');
   // Per-song Full Page mode (top-level song field, not metadata). Off by default:
   // continuous scroll. On: discrete full pages. Applies to text and pdf alike.
@@ -1778,7 +1781,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
           onReady={setPdfPages}
           semitones={pdfSemitones}
           useFlats={chordUseFlats}
-          onChords={setPdfChordCount}
+          onChords={setPdfChordNames}
           dark={dark}
         />
         {hasAnnotation && songId && (
@@ -1880,9 +1883,13 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     </div>
   );
 
+  // A PDF with no chords typed into its text lists the ones printed on its page,
+  // so the panel shows their shapes in the Transpose key: the page's own
+  // diagrams are hidden when it moves (pdfChordPaint.js).
+  const panelText = songType === 'pdf' && pdfChordCount > 0 && !songHasChords(text) ? chordListText(pdfChordNames) : text;
   const chordPanel = (
     <SongChordPanel
-      text={text}
+      text={panelText}
       semitones={chordSemitones}
       useFlats={chordUseFlats}
       sizeLevel={chordDiagramSize}

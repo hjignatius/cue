@@ -130,6 +130,22 @@ function chordsInLyric(text) {
   return out;
 }
 
+// A section's name at the start of a row of chords: "V1:", "Chorus:", "Pre-
+// Chorus:", "[Verse 2]". A name that is itself a chord ("A:") isn't one.
+const SECTION = /^\s*(?:\[([^\]]{1,20})\]|([A-Za-z][\w .'’-]{0,18}?)\s*:)\s+/;
+
+/**
+ * A row with its section name blanked out (same length, so letters keep their
+ * places), or null when it doesn't start with one.
+ */
+export function withoutSection(text) {
+  const m = text.match(SECTION);
+  if (!m) return null;
+  const name = (m[1] || m[2]).trim();
+  if (isChordLine(plain(name))) return null;
+  return ' '.repeat(m[0].length) + text.slice(m[0].length);
+}
+
 const median = (xs) => {
   const s = xs.filter(x => x > 0).sort((a, b) => a - b);
   return s.length ? s[s.length >> 1] : 0;
@@ -153,9 +169,12 @@ export function chordSpots(items = [], { styles = {}, measure } = {}) {
   const taken = new Set();
   rows.forEach((row) => {
     if (usual && row.size > HEADING * usual) return;
-    const flat = plain(row.text.trim());
-    const isRow = flat && isChordLine(flat) && !isTabLine(flat);
-    const ranges = isRow ? chordsInRow(row.text) : chordsInLyric(row.text);
+    // "V1:  C   F   G" is a row of chords once its section name is set aside.
+    const rest = withoutSection(row.text);
+    const isRowOf = (t) => { const f = plain(t.trim()); return !!f && isChordLine(f) && !isTabLine(f); };
+    const labelled = rest !== null && isRowOf(rest);
+    const isRow = labelled || isRowOf(row.text);
+    const ranges = isRow ? chordsInRow(labelled ? rest : row.text) : chordsInLyric(row.text);
     ranges.forEach(([from, to, tail = 0], k) => {
       const letters = row.letters.slice(from, to);
       const closing = row.letters.slice(to, to + tail);

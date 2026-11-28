@@ -1,0 +1,100 @@
+// A PDF page shown in another key.
+//
+// Cue reads where each chord is printed from the PDF's own text and draws it
+// again, moved (pdfChordSpots.js), and hides the printed chord diagrams, which
+// show the old key's shapes, finding them as pictures of a chord grid
+// (pdfChordDiagrams.js). The chord panel shows the new shapes instead.
+//
+// Run: node scripts/pdfChordsCheck.mjs
+
+import { chordSpots, transposePrinted, withoutSection } from '../src/utils/pdfChordSpots.js';
+import { findGrid, labelsOver, boxOnPage } from '../src/utils/pdfChordDiagrams.js';
+
+let pass = 0, fail = 0;
+function check(label, got, want) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; return; }
+  fail++;
+  console.log(`FAIL  ${label}\n      got:  ${g}\n      want: ${w}`);
+}
+
+// One text run of a page: size 10, each letter 6 wide.
+const run = (str, x, y = 100) => ({ str, transform: [10, 0, 0, 10, x, y], width: str.length * 6, fontName: 'f' });
+const names = (items) => chordSpots(items).map(s => s.text);
+
+// ---- 1. Which printed text is a chord -------------------------------------
+check('a row of chords', names([run('C    F    G7', 0)]), ['C', 'F', 'G7']);
+check('a lyric with chords in brackets', names([run('[G]Over the [D7]river', 0)]), ['G', 'D7']);
+check('a lyric that opens with a chord name is still a lyric', names([run('A long time ago', 0)]), []);
+
+// Howard's bug: a row abbreviated "V1:" was skipped, so its chords stayed put.
+check('"V1:" before a row of chords', names([run('V1: C   F   G7', 0)]), ['C', 'F', 'G7']);
+check('"Verse 1:" before a row of chords', names([run('Verse 1:  Am  F', 0)]), ['Am', 'F']);
+check('"Pre-Chorus:" before a row of chords', names([run('Pre-Chorus: Em C', 0)]), ['Em', 'C']);
+check('"[Verse 2]" before a row of chords', names([run('[Verse 2] C G', 0)]), ['C', 'G']);
+check('"V1:" before a lyric is not a row of chords', names([run('V1: I love you', 0)]), []);
+check('a section name keeps every letter in its place', withoutSection('V1: C F'), '    C F');
+check('a chord followed by a colon is not a section name', withoutSection('A: C G'), null);
+check('the chord after "V1:" is drawn where it was printed',
+  chordSpots([run('V1: C   F', 0)]).map(s => s.x), [24, 48]);
+
+// ---- 2. Moving a printed name --------------------------------------------
+check('up a tone', transposePrinted('G7', 2, false), 'A7');
+check('flats where the key wants them', transposePrinted('G', 3, true), 'Bb');
+check('a printed flat glyph stays a glyph', transposePrinted('B♭7', 2, true), 'C7');
+check('a slash bass moves too', transposePrinted('C/G', 2, false), 'D/A');
+check('the rest is kept as printed', transposePrinted('Dmaj7', 2, false), 'Emaj7');
+
+// ---- 3. Which pictures are chord diagrams ---------------------------------
+// A picture drawn in black on white, RGBA.
+function picture(w, h, draw) {
+  const data = new Uint8ClampedArray(w * h * 4).fill(255);
+  const ink = (x0, y0, x1, y1) => {
+    for (let y = Math.max(0, y0); y < Math.min(h, y1); y++) {
+      for (let x = Math.max(0, x0); x < Math.min(w, x1); x++) {
+        const i = (y * w + x) * 4; data[i] = data[i + 1] = data[i + 2] = 0;
+      }
+    }
+  };
+  draw(ink);
+  return { width: w, height: h, data };
+}
+// A ukulele grid: a name on top, 4 strings 12 apart, a nut and 5 frets 12 apart,
+// and `dots` as [string, fret].
+const diagram = (dots = [], strings = 4) => picture(20 + 12 * (strings - 1) + 20, 90, (ink) => {
+  ink(26, 2, 34, 10);                                   // the name
+  const left = 20, right = 20 + 12 * (strings - 1);
+  ink(left, 18, right + 2, 21);                          // the nut
+  for (let f = 1; f <= 5; f++) ink(left, 20 + 12 * f, right + 2, 21 + 12 * f);
+  for (let s = 0; s < strings; s++) ink(left + 12 * s, 18, left + 12 * s + 2, 81);
+  for (const [s, f] of dots) ink(left + 12 * s - 4, 20 + 12 * f - 9, left + 12 * s + 6, 20 + 12 * f - 1);
+});
+
+check('a ukulele chord diagram is a grid', !!findGrid(diagram([[3, 3]])), true);
+check('with a dot on every string', !!findGrid(diagram([[0, 2], [1, 2], [2, 2], [3, 2]])), true);
+check('a guitar diagram is a grid', !!findGrid(diagram([[1, 1]], 6)), true);
+check('the whole drawing is hidden, name and all', findGrid(diagram([[3, 3]])), [20, 2, 62, 81]);
+check('a blank picture is not', findGrid(picture(60, 90, () => {})), null);
+check('a solid block is not', findGrid(picture(60, 90, ink => ink(10, 10, 50, 80))), null);
+check('a ruled table of three columns is not',
+  findGrid(picture(60, 90, (ink) => { for (const x of [10, 30, 50]) ink(x, 0, x + 2, 90); for (let y = 0; y < 90; y += 15) ink(10, y, 52, y + 2); })), null);
+check('a photo-like scatter is not', findGrid(picture(60, 90, (ink) => {
+  for (let k = 0; k < 400; k++) { const x = (k * 37) % 60, y = (k * 53) % 90; ink(x, y, x + 2, y + 2); }
+})), null);
+
+// ---- 4. Where a diagram is on the page ------------------------------------
+// A 100x150 picture painted 50 wide and 75 tall at (300, 600).
+check('a picture box maps onto the page, y up',
+  boxOnPage([0, 0, 100, 150], 100, 150, [50, 0, 0, 75, 300, 600]), [300, 600, 350, 675]);
+check('a part of the picture maps onto its part of the page',
+  boxOnPage([20, 30, 60, 150], 100, 150, [50, 0, 0, 75, 300, 600]), [310, 600, 330, 660]);
+
+// A name typed just above a diagram goes with it; a lyric line further up stays.
+const box = [100, 600, 130, 640];
+check('a name just above its diagram', labelsOver(box, [run('Bm', 108, 642)]).length, 1);
+check('a lyric line further up is not', labelsOver(box, [run('G', 108, 660)]).length, 0);
+check('a word wider than the diagram is not', labelsOver(box, [run('Strumming', 95, 642)]).length, 0);
+check('a name beside another diagram is not', labelsOver(box, [run('C', 160, 642)]).length, 0);
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

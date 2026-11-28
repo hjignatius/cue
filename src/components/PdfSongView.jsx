@@ -7,7 +7,7 @@ import { pageTurn } from '../utils/pageTurns.js';
 import { loadPdfBlob } from '../utils/storage.js';
 import { downloadPdfBlob } from '../lib/pdfSync.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { paintTransposed, countSpots } from '../utils/pdfChordPaint.js';
+import { paintTransposed, printedChords } from '../utils/pdfChordPaint.js';
 
 // Renders ONE PDF page fit to the container WIDTH (not continuous scroll) at
 // scale × devicePixelRatio for retina crispness. CONTROLLED: the parent owns the
@@ -64,7 +64,7 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
         docRef.current = doc;
         onReady?.(doc.numPages);
         setStatus('ready');
-        if (onChords) countSpots(doc).then(n => { if (!cancelled) onChords(n); }).catch(() => {});
+        if (onChords) printedChords(doc).then(names => { if (!cancelled) onChords(names); }).catch(() => {});
       } catch (err) {
         console.error('[PdfSongView] failed to load PDF', err);
         if (!cancelled) { setStatus('error'); onReady?.(1); }

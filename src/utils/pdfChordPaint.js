@@ -7,6 +7,8 @@
 // zooms with the page, and the ink layer and links above it are untouched.
 
 import { chordSpots, transposePrinted } from './pdfChordSpots.js';
+import { findGrid, picturesIn, pixelsOf, boxOnPage, labelsOver } from './pdfChordDiagrams.js';
+import { loadPdfjs } from './pdfjs.js';
 
 // The chords on each page of a document, found once per document and page.
 const found = new WeakMap();
@@ -35,6 +37,53 @@ export async function spotsOnPage(page) {
   }
   return byPage.get(page.pageNumber);
 }
+
+// The chord diagrams printed on each page, found once per document and page.
+const grids = new WeakMap();
+
+// A picture pdf.js has decoded for this page, once it's ready.
+function pictureOf(page, ref) {
+  const objs = String(ref).startsWith('g_') ? page.commonObjs : page.objs;
+  return new Promise((resolve) => {
+    try { if (objs.has(ref)) { resolve(objs.get(ref)); return; } objs.get(ref, resolve); } catch { resolve(null); }
+  });
+}
+
+/**
+ * The page rectangles (page space, y up) the printed chord diagrams cover: each
+ * picture that is a chord grid, and any chord name set in type just above it.
+ */
+export async function gridsOnPage(page) {
+  let byPage = grids.get(page.commonObjs);
+  if (!byPage) { byPage = new Map(); grids.set(page.commonObjs, byPage); }
+  if (!byPage.has(page.pageNumber)) {
+    byPage.set(page.pageNumber, (async () => {
+      const { OPS } = await loadPdfjs();
+      const [ops, { items }] = await Promise.all([page.getOperatorList(), page.getTextContent()]);
+      const rects = [];
+      for (const pic of picturesIn(ops, OPS)) {
+        try {
+          const img = pic.image || await pictureOf(page, pic.ref);
+          const px = pixelsOf(img);
+          const grid = px && findGrid(px);
+          if (!grid) continue;
+          const box = boxOnPage(grid, px.width, px.height, pic.m);
+          // The whole picture, when it's about the diagram's size: its own
+          // background is seldom quite the page's white, and its edge would
+          // show. A page-sized picture with one diagram on it is cut to the
+          // diagram.
+          const whole = boxOnPage([0, 0, px.width, px.height], px.width, px.height, pic.m);
+          const area = (r) => (r[2] - r[0]) * (r[3] - r[1]);
+          rects.push(area(whole) <= 4 * area(box) ? whole : box, ...labelsOver(box, items));
+        } catch { /* a picture that can't be read stays as printed */ }
+      }
+      return rects;
+    })().catch(() => []));
+  }
+  return byPage.get(page.pageNumber);
+}
+
+const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
 // How bright a pixel is, 0..255.
 const lum = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
@@ -90,8 +139,12 @@ export async function paintTransposed(page, ctx, viewport, semitones, useFlats) 
   if (!semitones || !(((semitones % 12) + 12) % 12)) return 0;
   const { spots, styles } = await spotsOnPage(page);
   if (!spots.length) return 0;
+  // The printed diagrams show the old key's shapes, so they're hidden; Cue's
+  // chord panel shows the new ones. A name printed over a diagram goes with it.
+  const hide = await gridsOnPage(page);
   let drawn = 0;
   for (const spot of spots) {
+    if (hide.some(r => overlaps(r, [spot.x, spot.bottom, spot.x1, spot.top]))) continue;
     const name = transposePrinted(spot.text, semitones, useFlats);
     if (name === spot.text) continue;
     const label = name + (spot.tail || '');
@@ -127,12 +180,36 @@ export async function paintTransposed(page, ctx, viewport, semitones, useFlats) 
     ctx.restore();
     drawn++;
   }
+  for (const r of hide) {
+    const pad = 1;
+    const box = viewport.convertToViewportRectangle([r[0] - pad, r[1] - pad, r[2] + pad, r[3] + pad]);
+    // Whole pixels, so its edge isn't a faint line of half-covered ones.
+    const device = [Math.floor(Math.min(box[0], box[2])), Math.floor(Math.min(box[1], box[3])), Math.ceil(Math.max(box[0], box[2])), Math.ceil(Math.max(box[1], box[3]))];
+    const c = colours(ctx, device);
+    if (!c) continue;
+    ctx.save();
+    ctx.fillStyle = c.paper;
+    ctx.fillRect(device[0], device[1], device[2] - device[0], device[3] - device[1]);
+    ctx.restore();
+  }
   return drawn;
 }
 
-/** How many chords Cue can move on a document's pages (for the editor's note). */
-export async function countSpots(doc) {
-  let n = 0;
-  for (let p = 1; p <= doc.numPages; p++) n += (await spotsOnPage(await doc.getPage(p))).spots.length;
-  return n;
+/**
+ * The chords Cue can move on a document's pages, each name once, in the order
+ * they're first printed, in plain b and # (for the editor's note, and for the
+ * chord panel of a song with no chords typed in).
+ */
+export async function printedChords(doc) {
+  const names = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    for (const spot of (await spotsOnPage(await doc.getPage(p))).spots) {
+      const name = spot.text.replace(/♭/g, 'b').replace(/♯/g, '#');
+      if (!names.includes(name)) names.push(name);
+    }
+  }
+  return names;
 }
+
+/** A song text the chord panel can read, listing these chords: "[G] [C] [D7]". */
+export const chordListText = (names) => (names || []).map(n => `[${n}]`).join(' ');

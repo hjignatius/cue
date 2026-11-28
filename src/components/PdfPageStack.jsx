@@ -5,7 +5,7 @@ import { pageLinks } from '../utils/pdfLinks.js';
 import PdfLinkLayer from './PdfLinkLayer.jsx';
 import { pageTurn } from '../utils/pageTurns.js';
 import { loadPdfBlob } from '../utils/storage.js';
-import { paintTransposed, countSpots } from '../utils/pdfChordPaint.js';
+import { paintTransposed, printedChords } from '../utils/pdfChordPaint.js';
 import { downloadPdfBlob } from '../lib/pdfSync.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -25,8 +25,9 @@ import { useAuth } from '../context/AuthContext.jsx';
 // with more than one. A PDF with one has the Rotate above it, which does the same.
 //
 // `semitones` shows the page in another key: its printed chords are covered and
-// drawn again, moved (pdfChordPaint.js). `onChords(n)` reports how many chords
-// Cue found to move, 0 for a scan, once the document has opened.
+// drawn again, moved, and its printed chord diagrams hidden (pdfChordPaint.js).
+// `onChords(names)` reports the chords Cue found to move, none for a scan, once
+// the document has opened.
 export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pageTurns, onTurnPage, onReady, semitones = 0, useFlats = false, onChords, dark }) {
   const { user } = useAuth();
   const wrapRef = useRef(null);
@@ -77,7 +78,7 @@ export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pag
         setNumPages(doc.numPages);
         onReady?.(doc.numPages);
         setStatus('ready');
-        if (onChords) countSpots(doc).then(n => { if (!cancelled) onChords(n); }).catch(() => {});
+        if (onChords) printedChords(doc).then(names => { if (!cancelled) onChords(names); }).catch(() => {});
       } catch (err) {
         console.error('[PdfPageStack] failed to load PDF', err);
         if (!cancelled) setStatus('error');
