@@ -66,7 +66,14 @@ for (const l of [
   'Baby        you can drive my car',
 ]) check(`still lyrics: ${JSON.stringify(l)}`, isChordLine(l), false);
 
-// A note needs chords in front of it; a parenthesis alone is not a chord line.
+// A note opening the line: Howard's "(--tacet--) |C . . . |Am" was skipped,
+// chords and all. The rest of the line still has to be chords.
+check('a note may open a row of chords', isChordLine('(--tacet--) |C  .  .  .  |Am  .  .  .'), true);
+check('...or a plain one', isChordLine('(Riff) C G'), true);
+check('...but not a lyric', isChordLine('(ooh) and I love her'), false);
+check('...nor a lyric that opens with a chord name', isChordLine('(oh) A long time ago'), false);
+
+// A note needs chords with it; a parenthesis alone is not a chord line.
 check('a bare parenthetical is not a chord line', isChordLine('(Trill for 5 beats)'), false);
 check('a lyric ending in a parenthetical is not either', isChordLine('And I love her (ooh)'), false);
 check('...nor one with a wide gap', isChordLine('Baby you can drive my car   (beep beep)'), false);
@@ -283,7 +290,10 @@ for (const l of [
 ]) check(`mid-line notes accepted: ${JSON.stringify(l)}`, isChordLine(l), true);
 // Notes don't excuse prose: a bare word between them still demotes the line.
 check('prose between notes still demotes', isChordLine('G (Riff)  then  G (Riff)'), false);
-check('a note cannot open the line', isChordLine('(Riff) G'), false);
+// A note may open the line now, as Howard's "(--tacet--) |C . . ." chart needs
+// (section 3); what follows it still has to be chords.
+check('a note opening the line, chords after', isChordLine('(Riff) G'), true);
+check('a note opening the line, a word after', isChordLine('(Riff) then G'), false);
 
 const RIFF_SONG = `${RIFF}\nSome words here and more words`;
 const riffBr = convertToBrackets(RIFF_SONG);

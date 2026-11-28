@@ -90,12 +90,17 @@ export function isTabLine(line) {
 //   Dm↓                Am \\\\   (Trill for 5 beats)
 //   G (Riff)         G (Riff)
 // Space before the '(' is required, which is what keeps "G(4x)" a single chord
-// token rather than a chord plus a note. It also means a note can never open
-// the line: something has to come before it.
+// token rather than a chord plus a note.
+//
+// A note may also OPEN the line, with the chords after it:
+//   (--tacet--) |C  .  .  .  |Am  .  .  .
+// Howard's chart: before, that whole row was skipped, chords and all. The rest
+// of the line still has to be chords, so "(ooh) and I love her" stays a lyric,
+// and a parenthesis on its own is still not a chord line.
 //
 // Each note is blanked to spaces rather than cut out, so the chords after it
 // keep their columns. Returns the blanked line and the notes at their columns.
-const NOTE_RE = /(\s)(\([^()]*\))/g;
+const NOTE_RE = /(^|\s)(\([^()]*\))/g;
 function liftNotes(line) {
   const notes = [];
   const body = line.replace(NOTE_RE, (m, sp, note, offset) => {

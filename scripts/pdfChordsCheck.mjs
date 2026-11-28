@@ -35,6 +35,9 @@ check('"[Verse 2]" before a row of chords', names([run('[Verse 2] C G', 0)]), ['
 check('"V1:" before a lyric is not a row of chords', names([run('V1: I love you', 0)]), []);
 check('a section name keeps every letter in its place', withoutSection('V1: C F'), '    C F');
 check('a chord followed by a colon is not a section name', withoutSection('A: C G'), null);
+// Howard's chart: a note in its own type, then bars and beat dots.
+check('a row that opens with "(--tacet--)"',
+  names([run('(--tacet--)', 0), run('|C . . . |Am . . . |C . . . |Am .', 70)]), ['C', 'Am', 'C', 'Am']);
 check('the chord after "V1:" is drawn where it was printed',
   chordSpots([run('V1: C   F', 0)]).map(s => s.x), [24, 48]);
 
