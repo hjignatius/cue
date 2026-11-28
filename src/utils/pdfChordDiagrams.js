@@ -402,6 +402,39 @@ export function pixelsOf(img) {
   return { width: w, height: h, data: out };
 }
 
+// Two boxes of one size, side by side in one row or one above the other.
+export function alike(a, b) {
+  const w = (r) => r[2] - r[0], h = (r) => r[3] - r[1];
+  if (Math.abs(w(a) - w(b)) > 0.15 * w(a) || Math.abs(h(a) - h(b)) > 0.15 * h(a)) return false;
+  const across = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+  const down = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
+  return (across >= 0.8 * Math.min(h(a), h(b)) && Math.abs(a[0] - b[0]) <= 3 * w(a))
+    || (down >= 0.8 * Math.min(w(a), w(b)) && Math.abs(a[1] - b[1]) <= 3 * h(a));
+}
+
+// Pictures laid edge to edge, one on another, each as one box.
+export function joined(boxes) {
+  const out = boxes.map(b => [...b]);
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < out.length && !merged; i++) {
+      for (let j = i + 1; j < out.length; j++) {
+        const a = out[i], b = out[j];
+        const wide = Math.min(a[2] - a[0], b[2] - b[0]);
+        const down = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
+        const gap = Math.max(a[1], b[1]) - Math.min(a[3], b[3]);
+        if (down >= 0.9 * wide && gap <= 1 && gap >= -1) {
+          out[i] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
+          out.splice(j, 1);
+          merged = true;
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
 // A mark printed by a diagram: an asterisk for a footnote, a fret number, the
 // frets spelled out under it ("0232", "x232").
 const MARK = /^[*•†‡✱\dxX,\s]{1,8}$/u;

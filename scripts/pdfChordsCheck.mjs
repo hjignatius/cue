@@ -8,7 +8,7 @@
 // Run: node scripts/pdfChordsCheck.mjs
 
 import { chordSpots, transposePrinted, withoutSection } from '../src/utils/pdfChordSpots.js';
-import { findGrid, findGrids, gridsInPaths, labelsOver, boxOnPage, readShape, nameShape, spellsShape, chordTables } from '../src/utils/pdfChordDiagrams.js';
+import { findGrid, findGrids, gridsInPaths, labelsOver, boxOnPage, readShape, nameShape, spellsShape, chordTables, alike, joined } from '../src/utils/pdfChordDiagrams.js';
 import { shapesForName } from '../src/utils/chordLookup.js';
 import { scrambledFonts, readItems, saysLetters } from '../src/utils/pdfGlyphText.js';
 import { GLYPH_PRINTS } from '../src/data/glyphPrints.js';
@@ -229,6 +229,16 @@ check('a word wider than the diagram is not', labelsOver(box, [run('Strumming', 
 check('a name in a row of names over the diagrams', labelsOver(box, [run('Fm    Bm    G7', 66, 642)]), [[102, 639.5, 114, 650.5]]);
 check('a name with spaces after it', labelsOver(box, [run('Bm        ', 108, 642)]), [[108, 639.5, 120, 650.5]]);
 check('a lyric over the diagrams is not split into names', labelsOver(box, [run('Bm is the way', 108, 642)]).length, 0);
+// A picture drawn too oddly to read as a grid, the size of the diagrams in its
+// row or column, is one of them; one cut in strips is joined first (the F of
+// Octopus's Garden in the Stormcloud Beatles book, in three).
+check('a picture the size of a diagram, in its row', alike([80, 644, 109, 680], [118, 644, 145, 681]), true);
+check('...or its column', alike([481, 583, 526, 648], [481, 511, 524, 576]), true);
+check('...but not a far one', alike([80, 644, 109, 680], [400, 644, 429, 680]), false);
+check('...nor another size', alike([80, 644, 109, 680], [80, 500, 160, 600]), false);
+check('strips laid edge to edge are one picture',
+  joined([[481, 554, 524, 576], [481, 532, 524, 554], [481, 511, 524, 532]]), [[481, 511, 524, 576]]);
+check('pictures apart stay apart', joined([[481, 554, 524, 576], [481, 500, 524, 540]]).length, 2);
 check('a name beside another diagram is not', labelsOver(box, [run('C', 160, 642)]).length, 0);
 check('an asterisk just under its diagram', labelsOver(box, [run('*', 112, 590)]).length, 1);
 check('a fret number just under it', labelsOver(box, [run('3', 112, 592)]).length, 1);

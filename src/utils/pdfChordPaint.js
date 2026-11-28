@@ -7,7 +7,7 @@
 // zooms with the page, and the ink layer and links above it are untouched.
 
 import { chordSpots, transposePrinted } from './pdfChordSpots.js';
-import { findGrids, gridsInPaths, picturesIn, pixelsOf, boxOnPage, labelsOver, readShape, nameShape, pathsOf, chordTables } from './pdfChordDiagrams.js';
+import { findGrids, gridsInPaths, picturesIn, pixelsOf, boxOnPage, labelsOver, readShape, nameShape, pathsOf, chordTables, alike, joined } from './pdfChordDiagrams.js';
 import { resolveChordShape } from './chordLookup.js';
 import { loadPdfjs } from './pdfjs.js';
 import { documentReader } from './pdfGlyphText.js';
@@ -51,10 +51,17 @@ export async function spotsOnPage(page) {
   let byPage = found.get(page.commonObjs);
   if (!byPage) { byPage = new Map(); found.set(page.commonObjs, byPage); }
   if (!byPage.has(page.pageNumber)) {
-    byPage.set(page.pageNumber, textOf(page).then(tc => ({
-      spots: chordSpots(tc.items, { styles: tc.styles, measure: measurer(tc.styles) }),
-      styles: tc.styles,
-    })));
+    byPage.set(page.pageNumber, textOf(page).then(async (tc) => {
+      const spots = chordSpots(tc.items, { styles: tc.styles, measure: measurer(tc.styles) });
+      // A font named only by its subset tag says its weight in its own file.
+      const faces = spots.length ? await readers.get(page.commonObjs)?.faces?.(page, spots.map(s => s.fontName)) : null;
+      for (const spot of spots) {
+        const face = faces?.get(spot.fontName);
+        if (face?.bold) spot.bold = true;
+        if (face?.italic) spot.italic = true;
+      }
+      return { spots, styles: tc.styles };
+    }));
   }
   return byPage.get(page.pageNumber);
 }
@@ -72,7 +79,7 @@ const grids = new WeakMap();
 //
 // Bump the version when pdfChordDiagrams.js changes what it finds, so pages
 // read by the old rules are read again.
-const KEPT = 'cue_pdf_diagrams_v4';
+const KEPT = 'cue_pdf_diagrams_v5';
 const MAX_KEPT = 400;           // pages; the oldest used go first
 const fileOf = new WeakMap();   // a document's commonObjs → its file's key
 let kept = null;
@@ -199,10 +206,11 @@ function readDiagrams(page) {
           for (const box of boxes) rects.push(...labelsOver(box, items));
         } catch { whole = false; /* a picture that can't be read stays as printed */ }
       }
-      // A picture the size of the diagrams beside it, in their row, is one
-      // too, drawn too oddly to read (Til There Was You's Em, its strings
-      // stopping short).
-      for (const box of others) {
+      // A picture the size of the diagrams beside it, in their row or column,
+      // is one too, drawn too oddly to read (Til There Was You's Em, its
+      // strings stopping short), or cut in strips laid edge to edge (the F of
+      // Octopus's Garden, in three).
+      for (const box of joined(others)) {
         if (diagrams.some(d => alike(d, box))) rects.push(box, ...labelsOver(box, items));
       }
       // Diagrams drawn with lines rather than pictures.
@@ -215,14 +223,6 @@ function readDiagrams(page) {
       } catch { whole = false; }
       return { found: { hide: rects, shapes: sameSize(shapes) }, whole };
   })().catch(() => null);
-}
-
-// Two boxes of one size, side by side in one row.
-function alike(a, b) {
-  const w = (r) => r[2] - r[0], h = (r) => r[3] - r[1];
-  const overlap = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
-  return Math.abs(w(a) - w(b)) <= 0.15 * w(a) && Math.abs(h(a) - h(b)) <= 0.15 * h(a)
-    && overlap >= 0.8 * Math.min(h(a), h(b)) && Math.abs(a[0] - b[0]) <= 3 * w(a);
 }
 
 // The diagrams of a page's chord list are printed one size. A picture much

@@ -79,7 +79,6 @@ async function letters() {
 export function fontsWithoutLetters(lib, pdf, pageIndex, letterTable) {
   const { PDFName, PDFDict, PDFArray, PDFNumber, PDFRawStream, decodePDFRawStream } = lib;
   const out = [];
-  const seen = new Set();
   const bytesOf = (stream) => {
     if (!(stream instanceof PDFRawStream)) return null;
     try { return decodePDFRawStream(stream).decode(); } catch { return null; }
@@ -144,6 +143,14 @@ export function fontsWithoutLetters(lib, pdf, pageIndex, letterTable) {
     out.push({ name: named(dict), ...fontStyle(file), letter: (code) => letter(glyphOf(code)), width: (code) => list[code - first] ?? missing });
   }
 
+  eachFont(lib, pdf, pageIndex, font);
+  return out;
+}
+
+// Each font dictionary a page draws with, once, in its forms too.
+function eachFont(lib, pdf, pageIndex, visit) {
+  const { PDFName, PDFDict } = lib;
+  const seen = new Set();
   function walk(resources, depth) {
     if (!(resources instanceof PDFDict) || depth > 4) return;
     const fonts = resources.lookup(PDFName.of('Font'));
@@ -153,7 +160,7 @@ export function fontsWithoutLetters(lib, pdf, pageIndex, letterTable) {
         if (seen.has(key)) continue;
         seen.add(key);
         const dict = pdf.context.lookup(ref);
-        if (dict instanceof PDFDict) { try { font(dict); } catch { /* a font Cue can't read */ } }
+        if (dict instanceof PDFDict) { try { visit(dict); } catch { /* a font Cue can't read */ } }
       }
     }
     // Text inside a form drawn on the page has its own fonts.
@@ -167,6 +174,23 @@ export function fontsWithoutLetters(lib, pdf, pageIndex, letterTable) {
     }
   }
   walk(pdf.getPage(pageIndex).node.Resources(), 0);
+}
+
+/**
+ * Bold and italic, as each embedded font's own header says, by font name:
+ * Map(BaseFont → { bold, italic }). For a font whose name says nothing
+ * ("AAAAAF+", Octopus's Garden in the Stormcloud Beatles book: bold Georgia).
+ */
+export function fontFaces(lib, pdf, pageIndex) {
+  const { PDFName, PDFDict, PDFArray, PDFRawStream, decodePDFRawStream } = lib;
+  const out = new Map();
+  eachFont(lib, pdf, pageIndex, (dict) => {
+    const desc = dict.lookup(PDFName.of('FontDescriptor'))
+      || dict.lookup(PDFName.of('DescendantFonts'), PDFArray)?.lookup(0, PDFDict)?.lookup(PDFName.of('FontDescriptor'));
+    const file = desc instanceof PDFDict ? desc.lookup(PDFName.of('FontFile2')) : null;
+    if (!(file instanceof PDFRawStream)) return;
+    out.set(String(dict.get(PDFName.of('BaseFont')) || '').replace(/^\//, ''), fontStyle(decodePDFRawStream(file).decode()));
+  });
   return out;
 }
 
@@ -337,20 +361,36 @@ function spaceLetter(it, items, k, font) {
  */
 export function documentReader(bytes, OPS) {
   let opened = null;
-  return async (page, items) => {
+  const open = () => (opened ??= Promise.all([import('pdf-lib'), letters()]).then(async ([lib, table]) => ({
+    lib, table,
+    pdf: await lib.PDFDocument.load(typeof bytes === 'function' ? await bytes() : bytes, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false }),
+  })));
+  const read = async (page, items) => {
     const scrambled = scrambledFonts(items);
     if (!scrambled.size) return items;
     try {
-      opened ??= Promise.all([import('pdf-lib'), letters()]).then(async ([lib, table]) => ({
-        lib, table,
-        pdf: await lib.PDFDocument.load(typeof bytes === 'function' ? await bytes() : bytes, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false }),
-      }));
-      const { lib, table, pdf } = await opened;
+      const { lib, table, pdf } = await open();
       return readItems(items, fontsWithoutLetters(lib, pdf, page.pageNumber - 1, table), await drawnCodes(page, OPS, scrambled));
     } catch {
       return items;
     }
   };
+  // Bold and italic for these pdf.js fonts (fontName) where the name says
+  // nothing, it being only a subset tag: Map(fontName → { bold, italic }).
+  read.faces = async (page, fontNames) => {
+    const out = new Map();
+    try {
+      await page.getOperatorList();
+      const bare = [...new Set(fontNames)].map(f => [f, page.commonObjs.has(f) ? String(page.commonObjs.get(f)?.name || '') : null])
+        .filter(([, name]) => name !== null && /^(?:[A-Z]{6}\+)?$/.test(name));
+      if (!bare.length) return out;
+      const { lib, pdf } = await open();
+      const faces = fontFaces(lib, pdf, page.pageNumber - 1);
+      for (const [f, name] of bare) if (faces.has(name)) out.set(f, faces.get(name));
+    } catch { /* plain, then */ }
+    return out;
+  };
+  return read;
 }
 
 // The codes each of these pdf.js fonts drew on the page, in order, and its
