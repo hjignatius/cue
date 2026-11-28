@@ -34,7 +34,7 @@ import { loadCustomChords, mutateCustomChords } from '../utils/chordStorage.js';
 import { planLineRemoval, applyLineRemoval } from '../utils/liftLines.js';
 import { readChartMetadata } from '../utils/readChart.js';
 import { extractPdfText } from '../utils/pdfjs.js';
-import { shapesForName } from '../utils/chordLookup.js';
+import { shapesForName, resolveChordShape } from '../utils/chordLookup.js';
 import { shapeNotes } from '../utils/notes.js';
 import { styleRange } from '../utils/styleText.js';
 import { blankTab, tabStringNames, insertBlock } from '../utils/blankTab.js';
@@ -493,6 +493,13 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   );
 
   const [chordPrefs, setChordPrefs]         = useState(song?.chordPrefs ?? {});
+  // A PDF whose chords are only diagrams has them drawn again in the new key,
+  // with the shapes this song is set to play (pdfChordPaint.js).
+  const pdfChordShapes = useMemo(() => ({
+    shapeOf: (name) => resolveChordShape(name, chordPrefs, instrument)?.frets || null,
+    strings: getActiveTuning(instrument).length,
+    key: `${instrument}|${JSON.stringify(chordPrefs)}`,
+  }), [chordPrefs, instrument]);
   // Side-by-side preview pane. No longer switchable — its toggle was removed on
   // request — so this is now a constant.
   //
@@ -1782,6 +1789,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
           semitones={pdfSemitones}
           useFlats={chordUseFlats}
           onChords={setPdfChordNames}
+          chordShapes={pdfChordShapes}
           dark={dark}
         />
         {hasAnnotation && songId && (

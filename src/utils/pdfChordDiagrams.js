@@ -7,6 +7,10 @@
 // shows, only that it is a chord grid: four (or six) evenly spaced strings
 // crossed by fret lines. A logo, a photo or a page-sized scan is none of that.
 
+import { UKULELE_CHORDS } from '../data/ukuleleChords.js';
+import { GUITAR_CHORDS } from '../data/guitarChords.js';
+import { parseChord, shapeFitsChord, soundedPitchClasses } from './chordFormula.js';
+
 // A pixel this dark is ink.
 const DARK = 160;
 // A picture larger than this is read at a lower resolution.
@@ -19,7 +23,12 @@ const lum = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
  * Returns the part of the picture that is drawn on (its name, grid and dots) as
  * [x0, y0, x1, y1] in pixels, y down, or null.
  */
-export function findGrid({ width: W, height: H, data }) {
+export function findGrid(img) {
+  return gridOf(img)?.box ?? null;
+}
+
+// findGrid's reading of a picture, with the grid's geometry kept for readShape.
+function gridOf({ width: W, height: H, data }) {
   if (!W || !H || !data) return null;
   const dark = new Uint8Array(W * H);
   let bx0 = W, by0 = H, bx1 = -1, by1 = -1;
@@ -94,7 +103,43 @@ export function findGrid({ width: W, height: H, data }) {
   const frets = Math.round((centers.at(-1) - centers[0]) / fret);
   if (frets < 3 || frets > 7) return null;
 
-  return [bx0, by0, bx1 + 1, by1 + 1];
+  return { box: [bx0, by0, bx1 + 1, by1 + 1], dark, W, xs, gap, bands, frets, bottom: centers.at(-1) };
+}
+
+/**
+ * The shape a chord-grid picture shows: { box, frets } with one fret per
+ * string, left to right, 0 for open, or null when it can't be read.
+ *
+ * Read where the dots are: a dot is a blot well wider than the string it sits
+ * on, in the middle of a fret's space. The highest one on a string is the fret
+ * it is played at. A grid is taken to start at the nut; one further up the neck
+ * names its fret beside it, which a picture doesn't say in a way Cue can read,
+ * so such a shape is read as if from the nut, and then won't be found among the
+ * chords (it is left as printed).
+ */
+export function readShape(img) {
+  const g = gridOf(img);
+  if (!g) return null;
+  const { dark, W, xs, gap, frets: n, bottom } = g;
+  const fret = (bottom - (g.bands[0].y0 + g.bands[0].y1) / 2) / n;
+  const top = bottom - n * fret;
+  const fill = (cx, cy, hw, hh) => {
+    let on = 0, all = 0;
+    for (let y = Math.round(cy - hh); y <= Math.round(cy + hh); y++) {
+      for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) { all++; on += dark[y * W + x] || 0; }
+    }
+    return all ? on / all : 0;
+  };
+  const shape = xs.map((x) => {
+    let at = 0;
+    for (let k = 1; k <= n; k++) {
+      const mid = top + (k - 0.5) * fret;
+      const blot = Math.max(...[-0.15, 0, 0.15].map(d => fill(x, mid + d * fret, 0.28 * gap, 0.18 * fret)));
+      if (blot >= 0.55) at = k;
+    }
+    return at;
+  });
+  return { box: g.box, frets: shape };
 }
 
 // A part of a picture, as a picture of its own.
@@ -376,4 +421,52 @@ export function labelsOver(box, items, { names = true } = {}) {
     out.push([ix0, base - 0.25 * size, ix1, base + 0.85 * size]);
   }
   return out;
+}
+
+// ---- Naming a printed shape -----------------------------------------------
+//
+// A page whose chords are only pictures ("April Come She Will", Doctor Uke)
+// has no chord text to move: each picture is read (readShape) and named here,
+// so the chord can be drawn again in the new key.
+
+// The simpler chord wins where one shape has several names (0000 is Am7 and C6):
+// either is the same notes, so either moves correctly.
+const PLAIN_FIRST = ['', 'm', '7', 'm7', 'maj7', 'sus4', 'sus2', '6', 'm6', 'dim', 'dim7', 'aug',
+  '9', 'add9', '7sus4', 'm7b5', 'mmaj7', '5', 'madd9', 'maj9', 'm9', '7b5', '7#5', '6/9', '7b9', '7#9', '11', 'm11', '13', '7sus2'];
+const rank = (name) => {
+  const q = parseChord(name)?.suffix;
+  const k = q === undefined ? -1 : PLAIN_FIRST.indexOf(q);
+  return (k < 0 ? 99 : k) * 10 + name.length;
+};
+const ROOTS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const SETS = {
+  4: { tuning: ['G', 'C', 'E', 'A'], chords: UKULELE_CHORDS },
+  6: { tuning: ['E', 'A', 'D', 'G', 'B', 'E'], chords: GUITAR_CHORDS },
+};
+const known = new Map();
+
+/**
+ * The name of the chord a shape plays, or null: from Cue's own chord list for
+ * a ukulele (4 strings) or a guitar (6), else from the notes it sounds, with
+ * its root among them.
+ */
+export function nameShape(frets) {
+  const set = SETS[frets?.length];
+  if (!set) return null;
+  if (!known.has(set)) {
+    const m = new Map();
+    for (const c of set.chords) { const k = c.frets.join(','); if (!m.has(k)) m.set(k, []); m.get(k).push(c.name); }
+    known.set(set, m);
+  }
+  const listed = known.get(set).get(frets.join(','));
+  if (listed?.length) return [...listed].sort((a, b) => rank(a) - rank(b))[0];
+  const sounded = soundedPitchClasses(set.tuning, frets);
+  if (sounded.length < 2) return null;
+  for (const q of PLAIN_FIRST) {
+    for (let r = 0; r < 12; r++) {
+      const name = ROOTS[r] + q;
+      if (sounded.includes(r) && shapeFitsChord(name, frets, set.tuning)) return name;
+    }
+  }
+  return null;
 }

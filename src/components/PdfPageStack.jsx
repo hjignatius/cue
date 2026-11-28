@@ -26,9 +26,11 @@ import { useAuth } from '../context/AuthContext.jsx';
 //
 // `semitones` shows the page in another key: its printed chords are covered and
 // drawn again, moved, and its printed chord diagrams hidden (pdfChordPaint.js).
+// `chordShapes` ({ shapeOf, strings, key }) says which shapes to draw where a
+// page's chords are only diagrams, which are drawn again in the new key.
 // `onChords(names)` reports the chords Cue found to move, none for a scan, once
 // the document has opened.
-export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pageTurns, onTurnPage, onReady, semitones = 0, useFlats = false, onChords, dark }) {
+export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pageTurns, onTurnPage, onReady, semitones = 0, useFlats = false, onChords, chordShapes, dark }) {
   const { user } = useAuth();
   const wrapRef = useRef(null);
   const docRef  = useRef(null);
@@ -120,7 +122,7 @@ export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pag
           const page = await doc.getPage(n);
           if (cancelled) return;
           const rotation = pageRotation(page, turn + pageTurn(pageTurns, n));
-          const drawing = `${cssWidth}|${dpr}|${rotation}|${semitones}|${useFlats}`;
+          const drawing = `${cssWidth}|${dpr}|${rotation}|${semitones}|${useFlats}|${chordShapes?.key ?? ''}`;
           if (drawnRef.current.get(n) === drawing) continue;
           drawnRef.current.delete(n);
           const base = page.getViewport({ scale: 1, rotation });
@@ -134,7 +136,7 @@ export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pag
           tasks.push(task);
           await task.promise;
           if (cancelled) return;
-          await paintTransposed(page, ctx, viewport, semitones, useFlats);
+          await paintTransposed(page, ctx, viewport, semitones, useFlats, chordShapes);
           drawnRef.current.set(n, drawing);
           const found = await pageLinks(doc, page, viewport);
           if (!cancelled) setLinks(prev => (found.length || prev[n] ? { ...prev, [n]: found } : prev));
@@ -144,7 +146,7 @@ export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pag
       }
     })();
     return () => { cancelled = true; tasks.forEach(t => { try { t.cancel(); } catch { /* ignore */ } }); };
-  }, [status, numPages, renderTick, turn, pageTurns, semitones, useFlats]);
+  }, [status, numPages, renderTick, turn, pageTurns, semitones, useFlats, chordShapes]);
 
   // A link to another page of this PDF: bring that page up to the top.
   const goPage = (n) => wrapRef.current?.querySelector(`canvas[data-page="${n}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });

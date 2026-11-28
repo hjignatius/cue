@@ -13,6 +13,7 @@ import { transposeText, semitonesBetween, flatsForKey, displaySemitones, capoFre
 import { convertToBrackets } from '../utils/chordStyle.js';
 import ChordDiagram from '../components/ChordDiagram.jsx';
 import { resolveChordShape } from '../utils/chordLookup.js';
+import { getActiveTuning } from '../data/chordLibraries.js';
 import { loadCustomChords, loadHiddenChords } from '../utils/chordStorage.js';
 import { readableChordColor } from '../utils/chordColor.js';
 import SongChordPanel from '../components/SongChordPanel.jsx';
@@ -569,6 +570,13 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     (name) => resolveChordShape(name, song?.chordPrefs || {}, instrument, peekSources.custom, peekSources.hidden)?.frets || null,
     [song?.chordPrefs, instrument, peekSources],
   );
+  // A PDF whose chords are only diagrams has them drawn again in the new key,
+  // with these same shapes (pdfChordPaint.js).
+  const pdfChordShapes = useMemo(() => ({
+    shapeOf: peekShapeFor,
+    strings: getActiveTuning(instrument).length,
+    key: `${instrument}|${JSON.stringify(song?.chordPrefs || {})}`,
+  }), [peekShapeFor, instrument, song?.chordPrefs]);
 
   // ── Tap a chord to peek at its shape ──────────────────────────────────────
   // A tap, not a hover: Present is used from a music stand, and the device it
@@ -1436,7 +1444,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
           onGoPage={setPdfPage}
           semitones={semitones}
           useFlats={useFlats}
-          onChords={onPdfChords}
+          onChords={onPdfChords} chordShapes={pdfChordShapes}
           dark={dark}
         />
       )}
@@ -1456,7 +1464,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       {songIsPdf && mode === 'scroll' && (
         <div ref={scrollRef} onTouchStart={takeOverFromGlide} onWheel={takeOverFromGlide} className="absolute inset-0 overflow-y-auto px-4 md:px-8 py-4">
           <div className="relative">
-            <PdfPageStack songId={song?.id} turn={song?.pdfRotate} pageTurns={song?.pdfPageTurns} onReady={setPdfCount} semitones={semitones} useFlats={useFlats} onChords={onPdfChords} dark={dark} />
+            <PdfPageStack songId={song?.id} turn={song?.pdfRotate} pageTurns={song?.pdfPageTurns} onReady={setPdfCount} semitones={semitones} useFlats={useFlats} onChords={onPdfChords} chordShapes={pdfChordShapes} dark={dark} />
             {song?.id && !inkOff && (
               <PdfAnnotationCanvas key={`pdf-${song.id}`} songId={song.id} annotating={annotating} dark={dark} onCleared={stopAnnotating} />
             )}

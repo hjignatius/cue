@@ -17,8 +17,8 @@ import { paintTransposed, printedChords } from '../utils/pdfChordPaint.js';
 // never throws into Present mode. Tap zones (left = previous, right = next) call
 // the parent so page-turn stays unified with the pedal/keyboard handler. A song
 // that can't open counts as one page, so the parent isn't left waiting on it.
-// `semitones`, `useFlats` and `onChords` as for PdfPageStack.
-export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady, onTapPrev, onTapNext, onGoPage, semitones = 0, useFlats = false, onChords, dark }) {
+// `semitones`, `useFlats`, `chordShapes` and `onChords` as for PdfPageStack.
+export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady, onTapPrev, onTapNext, onGoPage, semitones = 0, useFlats = false, onChords, chordShapes, dark }) {
   const { user } = useAuth();
   const wrapRef   = useRef(null);
   const canvasRef = useRef(null);
@@ -119,7 +119,7 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
         taskRef.current = task;
         await task.promise;
         if (cancelled) return;
-        await paintTransposed(pdfPage, ctx, viewport, semitones, useFlats);
+        await paintTransposed(pdfPage, ctx, viewport, semitones, useFlats, chordShapes);
         const found = await pageLinks(doc, pdfPage, viewport);
         if (!cancelled) setLinks(found);
       } catch (err) {
@@ -130,7 +130,7 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
       }
     })();
     return () => { cancelled = true; try { taskRef.current?.cancel(); } catch { /* ignore */ } };
-  }, [status, page, renderTick, turn, pageTurns, semitones, useFlats]);
+  }, [status, page, renderTick, turn, pageTurns, semitones, useFlats, chordShapes]);
 
   const muted = dark ? 'text-gray-400' : 'text-gray-500';
 

@@ -20,6 +20,12 @@ export function shapesForName(name, instrument = DEFAULT_INSTRUMENT, custom, hid
   const hit = exact(name);
   if (hit.length) return hit;
 
+  // A bare "sus" is a sus4: "Dsus", "A7sus" (April Come She Will, Doctor Uke).
+  if (/sus$/.test(name || '')) {
+    const four = exact(`${name}4`);
+    if (four.length) return four;
+  }
+
   // SLASH CHORDS: play the chord, drop the bass.
   //
   // "Dm7/G" means a Dm7 with a G underneath it, and a ukulele has no string low

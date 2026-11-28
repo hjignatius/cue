@@ -8,7 +8,8 @@
 // Run: node scripts/pdfChordsCheck.mjs
 
 import { chordSpots, transposePrinted, withoutSection } from '../src/utils/pdfChordSpots.js';
-import { findGrid, findGrids, gridsInPaths, labelsOver, boxOnPage } from '../src/utils/pdfChordDiagrams.js';
+import { findGrid, findGrids, gridsInPaths, labelsOver, boxOnPage, readShape, nameShape } from '../src/utils/pdfChordDiagrams.js';
+import { shapesForName } from '../src/utils/chordLookup.js';
 
 let pass = 0, fail = 0;
 function check(label, got, want) {
@@ -137,6 +138,24 @@ const small = [84, 662, 100, 688];
 check('the frets spelled under it', labelsOver(small, [run('0232', 83, 654)], { names: false }).length, 1);
 check('the position number beside it', labelsOver(small, [run('3', 76, 678)], { names: false }).length, 1);
 check('the chord name over it stays', labelsOver(small, [run('G', 84, 689)], { names: false }).length, 0);
+
+// ---- Reading a diagram's shape --------------------------------------------
+// April Come She Will (Doctor Uke) prints its chords only as pictures, so each
+// is read and named, to be drawn again in the new key.
+check('the dots of a diagram are read', readShape(diagram([[0, 2], [1, 2], [2, 2]]))?.frets, [2, 2, 2, 0]);
+check('...a dot further down', readShape(diagram([[3, 3]]))?.frets, [0, 0, 0, 3]);
+check('...no dots is all open', readShape(diagram([]))?.frets, [0, 0, 0, 0]);
+check('a guitar diagram has six', readShape(diagram([[1, 1]], 6))?.frets.length, 6);
+check('a blank picture has no shape', readShape(picture(60, 90, () => {})), null);
+check('a shape in Cue\'s list is named from it', nameShape([2, 2, 2, 0]), 'D');
+check('...the plainer of two names for one shape', nameShape([0, 0, 0, 0]), 'Am7');
+check('a shape not in the list is named from its notes', nameShape([2, 2, 3, 0]), 'Dsus4');
+check('...and another', nameShape([0, 0, 3, 3]), 'Gsus4');
+check('a guitar shape', nameShape([-1, 3, 2, 0, 1, 0]), 'C');
+check('a three-string shape has no name', nameShape([0, 0, 0]), null);
+// Page 3 types "Dsus" and "A7sus", which mean sus4.
+check('"Dsus" plays the Dsus4 shape', shapesForName('Dsus', 'ukulele_gcea', [], new Set())[0]?.frets, [0, 2, 3, 0]);
+check('"A7sus" plays the A7sus4 shape', shapesForName('A7sus', 'ukulele_gcea', [], new Set())[0]?.frets, [0, 2, 0, 0]);
 
 // ---- 4. Where a diagram is on the page ------------------------------------
 // A 100x150 picture painted 50 wide and 75 tall at (300, 600).

@@ -7,7 +7,8 @@
 // zooms with the page, and the ink layer and links above it are untouched.
 
 import { chordSpots, transposePrinted } from './pdfChordSpots.js';
-import { findGrids, gridsInPaths, picturesIn, pixelsOf, boxOnPage, labelsOver } from './pdfChordDiagrams.js';
+import { findGrids, gridsInPaths, picturesIn, pixelsOf, boxOnPage, labelsOver, readShape, nameShape } from './pdfChordDiagrams.js';
+import { resolveChordShape } from './chordLookup.js';
 import { loadPdfjs } from './pdfjs.js';
 
 // The chords on each page of a document, found once per document and page.
@@ -50,8 +51,12 @@ function pictureOf(page, ref) {
 }
 
 /**
- * The page rectangles (page space, y up) the printed chord diagrams cover: each
- * picture that is a chord grid, and any chord name set in type just above it.
+ * The printed chord diagrams on a page: { hide, shapes }.
+ * `hide` is the page rectangles (page space, y up) they cover: each picture
+ * that is a chord grid, and any chord name set in type just above it.
+ * `shapes` is each picture of one diagram that Cue could read, as
+ * { rect, frets, name }: for a page whose chords are only pictures, which are
+ * drawn again in the new key (paintTransposed).
  */
 export async function gridsOnPage(page) {
   let byPage = grids.get(page.commonObjs);
@@ -61,6 +66,7 @@ export async function gridsOnPage(page) {
       const { OPS } = await loadPdfjs();
       const [ops, { items }] = await Promise.all([page.getOperatorList(), page.getTextContent()]);
       const rects = [];
+      const shapes = [];
       for (const pic of picturesIn(ops, OPS)) {
         try {
           const img = pic.image || await pictureOf(page, pic.ref);
@@ -75,7 +81,13 @@ export async function gridsOnPage(page) {
           const whole = boxOnPage([0, 0, px.width, px.height], px.width, px.height, pic.m);
           const area = (r) => (r[2] - r[0]) * (r[3] - r[1]);
           const drawn = boxes.reduce((sum, b) => sum + area(b), 0);
-          rects.push(...(area(whole) <= 4 * drawn ? [whole] : boxes));
+          const own = area(whole) <= 4 * drawn;
+          rects.push(...(own ? [whole] : boxes));
+          if (own && boxes.length === 1) {
+            const read = readShape(px);
+            const name = read && nameShape(read.frets);
+            if (name) shapes.push({ rect: whole, frets: read.frets, name });
+          }
           for (const box of boxes) rects.push(...labelsOver(box, items));
         } catch { /* a picture that can't be read stays as printed */ }
       }
@@ -83,10 +95,108 @@ export async function gridsOnPage(page) {
       try {
         for (const box of gridsInPaths(ops, OPS)) rects.push(box, ...labelsOver(box, items, { names: false }));
       } catch { /* drawn some way Cue can't follow: left as printed */ }
-      return rects;
-    })().catch(() => []));
+      return { hide: rects, shapes: sameSize(shapes) };
+    })().catch(() => ({ hide: [], shapes: [] })));
   }
   return byPage.get(page.pageNumber);
+}
+
+// The diagrams of a page's chord list are printed one size. A picture much
+// bigger or smaller is something else drawn as a grid ("SING A", the note to
+// start on), and is left as printed.
+function sameSize(shapes) {
+  if (!shapes.length) return shapes;
+  const area = (s) => (s.rect[2] - s.rect[0]) * (s.rect[3] - s.rect[1]);
+  const usual = shapes.map(area).sort((a, b) => a - b)[shapes.length >> 1];
+  return shapes.filter(s => area(s) >= 0.75 * usual && area(s) <= 1.25 * usual);
+}
+
+// The shape a chord is drawn with, on a diagram of `strings` strings: the
+// player's own (`shapeOf`) when their instrument has that many, else Cue's
+// first for a ukulele or a guitar. Null when there is none.
+function fretsFor(name, strings, { shapeOf, strings: theirs } = {}) {
+  if (shapeOf && theirs === strings) {
+    const frets = shapeOf(name);
+    if (frets?.length === strings) return frets;
+  }
+  try {
+    return resolveChordShape(name, {}, strings === 6 ? 'guitar' : 'ukulele_gcea')?.frets || null;
+  } catch { return null; }
+}
+
+/**
+ * A chord diagram drawn the way Cue's chord panel draws one (ChordDiagram.jsx),
+ * in the page's ink, filling `rect` (page space, y up). With no shape, the
+ * name alone.
+ */
+function drawDiagram(ctx, viewport, rect, name, frets, strings, ink) {
+  const n = frets?.length || strings;
+  const W = 20 + 10 * (n - 1), H = 72;
+  const [x0, y0, x1, y1] = rect;
+  const s = Math.min((x1 - x0) / W, (y1 - y0) / H);
+  ctx.save();
+  ctx.transform(...viewport.transform);
+  // Diagram units from here on, y down from its top left, as in the SVG.
+  ctx.translate((x0 + x1) / 2 - (W * s) / 2, (y0 + y1) / 2 + (H * s) / 2);
+  ctx.scale(s, -s);
+  ctx.fillStyle = ink;
+  ctx.strokeStyle = ink;
+  const font = Math.min(12, W / (Math.max(1, name.length) * 0.62));
+  ctx.font = `bold ${font}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  if (!frets) {
+    ctx.fillText(name, W / 2, H / 2 + font / 3);
+    ctx.restore();
+    return;
+  }
+  ctx.fillText(name, W / 2, 6 + font);
+  const used = frets.filter(f => f > 0);
+  const max = used.length ? Math.max(...used) : 0;
+  const min = used.length ? Math.min(...used) : 1;
+  const rows = Math.min(5, Math.max(4, used.length ? max - min + 1 : 4));
+  const row = 40 / rows;
+  const start = max <= rows ? 1 : Math.max(min, max - rows + 1);
+  const nut = 28;
+  const x = (i) => 10 + 10 * i;
+  if (start === 1) ctx.fillRect(9, nut, 10 * (n - 1) + 2, 2.5);
+  else {
+    ctx.font = '6px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(String(start), 6, nut + row * 0.7);
+    ctx.fillRect(9, nut, 10 * (n - 1) + 2, 1);
+  }
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  for (let f = 1; f <= rows; f++) { ctx.moveTo(10, nut + f * row); ctx.lineTo(x(n - 1), nut + f * row); }
+  for (let i = 0; i < n; i++) { ctx.moveTo(x(i), nut); ctx.lineTo(x(i), nut + rows * row); }
+  ctx.stroke();
+  frets.forEach((f, i) => {
+    const cy = nut - 2.5 - 1.5;
+    if (f === 0) {
+      ctx.lineWidth = 0.96;
+      ctx.beginPath(); ctx.arc(x(i), cy, 2.5, 0, 2 * Math.PI); ctx.stroke();
+    } else if (f < 0) {
+      const r = 2.1;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x(i) - r, cy - r); ctx.lineTo(x(i) + r, cy + r);
+      ctx.moveTo(x(i) + r, cy - r); ctx.lineTo(x(i) - r, cy + r);
+      ctx.stroke();
+    } else {
+      const k = f - start + 1;
+      if (k < 1 || k > rows) return;
+      ctx.beginPath(); ctx.arc(x(i), nut + (k - 0.5) * row, 3.5, 0, 2 * Math.PI); ctx.fill();
+    }
+  });
+  ctx.restore();
+}
+
+// A page rectangle as whole device pixels, so a cover's edge isn't a faint
+// line of half-covered ones.
+function devicePixels(viewport, r, pad = 1) {
+  const box = viewport.convertToViewportRectangle([r[0] - pad, r[1] - pad, r[2] + pad, r[3] + pad]);
+  return [Math.floor(Math.min(box[0], box[2])), Math.floor(Math.min(box[1], box[3])), Math.ceil(Math.max(box[0], box[2])), Math.ceil(Math.max(box[1], box[3]))];
 }
 
 // How bright a pixel is, 0..255.
@@ -138,20 +248,22 @@ function faceOf(page, spot, styles) {
 /**
  * Draw the page's chords moved by `semitones` onto `ctx`, which pdf.js has just
  * rendered `page` into with `viewport`. Returns how many chords were redrawn.
+ *
+ * A page whose chords are only pictures of diagrams, with no chord printed in
+ * type ("April Come She Will", Doctor Uke), has each picture read and drawn
+ * again as the moved chord's diagram. `shapes` says which shape that is:
+ * { shapeOf(name) → frets, strings } for the player's instrument.
  */
-export async function paintTransposed(page, ctx, viewport, semitones, useFlats) {
+export async function paintTransposed(page, ctx, viewport, semitones, useFlats, shapes) {
   if (!semitones || !(((semitones % 12) + 12) % 12)) return 0;
   const { spots, styles } = await spotsOnPage(page);
-  if (!spots.length) return 0;
+  if (!spots.length) return replaceDiagrams(page, ctx, viewport, semitones, useFlats, shapes);
   // The printed diagrams show the old key's shapes, so they're hidden; Cue's
   // chord panel shows the new ones. A name printed over a diagram goes with it.
-  const hide = await gridsOnPage(page);
+  const { hide } = await gridsOnPage(page);
   // Covered first, so a name redrawn beside a diagram is never clipped by it.
   for (const r of hide) {
-    const pad = 1;
-    const box = viewport.convertToViewportRectangle([r[0] - pad, r[1] - pad, r[2] + pad, r[3] + pad]);
-    // Whole pixels, so its edge isn't a faint line of half-covered ones.
-    const device = [Math.floor(Math.min(box[0], box[2])), Math.floor(Math.min(box[1], box[3])), Math.ceil(Math.max(box[0], box[2])), Math.ceil(Math.max(box[1], box[3]))];
+    const device = devicePixels(viewport, r);
     const c = colours(ctx, device);
     if (!c) continue;
     ctx.save();
@@ -203,6 +315,26 @@ export async function paintTransposed(page, ctx, viewport, semitones, useFlats) 
   return drawn;
 }
 
+// A page whose chords are only diagrams: each one Cue read is covered and drawn
+// again for the moved chord.
+async function replaceDiagrams(page, ctx, viewport, semitones, useFlats, shapes) {
+  const { shapes: printed } = await gridsOnPage(page);
+  let drawn = 0;
+  for (const shape of printed) {
+    const device = devicePixels(viewport, shape.rect);
+    const c = colours(ctx, device);
+    if (!c) continue;
+    const name = transposePrinted(shape.name, semitones, useFlats);
+    ctx.save();
+    ctx.fillStyle = c.paper;
+    ctx.fillRect(device[0], device[1], device[2] - device[0], device[3] - device[1]);
+    ctx.restore();
+    drawDiagram(ctx, viewport, shape.rect, name, fretsFor(name, shape.frets.length, shapes), shape.frets.length, c.ink);
+    drawn++;
+  }
+  return drawn;
+}
+
 /**
  * The chords Cue can move on a document's pages, each name once, in the order
  * they're first printed, in plain b and # (for the editor's note, and for the
@@ -211,8 +343,12 @@ export async function paintTransposed(page, ctx, viewport, semitones, useFlats) 
 export async function printedChords(doc) {
   const names = [];
   for (let p = 1; p <= doc.numPages; p++) {
-    for (const spot of (await spotsOnPage(await doc.getPage(p))).spots) {
-      const name = spot.text.replace(/♭/g, 'b').replace(/♯/g, '#');
+    const page = await doc.getPage(p);
+    const { spots } = await spotsOnPage(page);
+    // A page with no chord in type: the chords of its diagrams.
+    const found = spots.length ? spots.map(s => s.text) : (await gridsOnPage(page)).shapes.map(s => s.name);
+    for (const printed of found) {
+      const name = printed.replace(/♭/g, 'b').replace(/♯/g, '#');
       if (!names.includes(name)) names.push(name);
     }
   }
