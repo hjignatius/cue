@@ -157,6 +157,117 @@ export function findGrids(img) {
   return out;
 }
 
+/**
+ * The chord grids a page draws with lines rather than pictures (the 4th Peg
+ * Holiday Songbook's small diagrams over its lyrics): four or six evenly spaced
+ * strings of one length, crossed by at least three frets. Returns each as a
+ * page rectangle, y up, taking in the dots and the open-string circles drawn
+ * on and around it.
+ */
+export function gridsInPaths(opList, OPS) {
+  const lines = [];   // stroked straight segments: [x0, y0, x1, y1]
+  const shapes = [];  // every painted path's bounds
+  let m = [1, 0, 0, 1, 0, 0];
+  const stack = [];
+  let pending = null; // the path built, waiting for how it's painted
+  const at = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  const STROKES = new Set([OPS.stroke, OPS.closeStroke, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
+  const FILLS = new Set([OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
+  opList.fnArray.forEach((fn, i) => {
+    const a = opList.argsArray[i];
+    if (fn === OPS.save) stack.push(m);
+    else if (fn === OPS.restore) m = stack.pop() || m;
+    else if (fn === OPS.transform) m = mul(m, a);
+    else if (fn === OPS.paintFormXObjectBegin) { stack.push(m); if (a?.[0]) m = mul(m, a[0]); }
+    else if (fn === OPS.paintFormXObjectEnd) m = stack.pop() || m;
+    else if (fn === OPS.constructPath) {
+      const ops = a?.[0] || [], c = a?.[1] || [];
+      const segs = [], rects = [], pts = [];
+      let k = 0, cur = null;
+      for (const op of ops) {
+        if (op === OPS.moveTo) { cur = at(c[k], c[k + 1]); pts.push(cur); k += 2; }
+        else if (op === OPS.lineTo) { const p = at(c[k], c[k + 1]); if (cur) segs.push([...cur, ...p]); cur = p; pts.push(p); k += 2; }
+        else if (op === OPS.curveTo) { for (let j = 0; j < 6; j += 2) pts.push(at(c[k + j], c[k + j + 1])); cur = pts.at(-1); k += 6; }
+        else if (op === OPS.curveTo2 || op === OPS.curveTo3) { for (let j = 0; j < 4; j += 2) pts.push(at(c[k + j], c[k + j + 1])); cur = pts.at(-1); k += 4; }
+        else if (op === OPS.rectangle) {
+          const [x, y, w, h] = [c[k], c[k + 1], c[k + 2], c[k + 3]];
+          const q = [at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h)];
+          pts.push(...q); rects.push(q); cur = q[0]; k += 4;
+        }
+      }
+      pending = { segs, rects, pts };
+    } else if (pending && (STROKES.has(fn) || FILLS.has(fn))) {
+      const { segs, rects, pts } = pending;
+      if (STROKES.has(fn)) {
+        lines.push(...segs);
+        for (const q of rects) for (let j = 0; j < 4; j++) lines.push([...q[j], ...q[(j + 1) % 4]]);
+      } else {
+        // A filled sliver is a line drawn as a box.
+        for (const q of rects) {
+          const xs = q.map(p => p[0]), ys = q.map(p => p[1]);
+          const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+          if (w < 1.2 && h > 4 * w) lines.push([(Math.min(...xs) + Math.max(...xs)) / 2, Math.min(...ys), (Math.min(...xs) + Math.max(...xs)) / 2, Math.max(...ys)]);
+          else if (h < 1.2 && w > 4 * h) lines.push([Math.min(...xs), (Math.min(...ys) + Math.max(...ys)) / 2, Math.max(...xs), (Math.min(...ys) + Math.max(...ys)) / 2]);
+        }
+      }
+      if (pts.length) {
+        const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+        shapes.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+      }
+      pending = null;
+    } else if (fn === OPS.endPath) pending = null;
+  });
+
+  const near = (a, b, tol) => Math.abs(a - b) <= tol;
+  const verticals = [], horizontals = [];
+  for (const [ax, ay, bx, by] of lines) {
+    if (near(ax, bx, 0.05) && Math.abs(by - ay) > 2) verticals.push({ x: ax, y0: Math.min(ay, by), y1: Math.max(ay, by) });
+    else if (near(ay, by, 0.05) && Math.abs(bx - ax) > 2) horizontals.push({ y: ay, x0: Math.min(ax, bx), x1: Math.max(ax, bx) });
+  }
+  // Strings: verticals of one length, side by side.
+  const groups = [];
+  for (const v of verticals) {
+    const g = groups.find(g => near(g.y0, v.y0, 0.5) && near(g.y1, v.y1, 0.5));
+    if (g) g.xs.push(v.x); else groups.push({ y0: v.y0, y1: v.y1, xs: [v.x] });
+  }
+  const out = [];
+  for (const g of groups) {
+    const xs = [...new Set(g.xs.map(x => Math.round(x * 100) / 100))].sort((a, b) => a - b);
+    // Runs of evenly spaced strings; a wider gap starts the next diagram.
+    let run = [xs[0]];
+    const finish = () => {
+      if (run.length !== 4 && run.length !== 6) return;
+      const gap = (run.at(-1) - run[0]) / (run.length - 1);
+      const len = g.y1 - g.y0;
+      if (gap <= 0 || len < 1.5 * gap) return;
+      const frets = new Set(horizontals
+        .filter(h => h.y >= g.y0 - 0.5 && h.y <= g.y1 + 0.5 && h.x0 <= run[0] + 0.3 * gap && h.x1 >= run.at(-1) - 0.3 * gap)
+        .map(h => Math.round(h.y * 4) / 4));
+      if (frets.size < 3) return;
+      // The dots, the open-string circles over the nut and anything else drawn
+      // on or just around the grid go with it.
+      const zone = [run[0] - gap, g.y0 - gap, run.at(-1) + gap, g.y1 + 1.4 * gap];
+      const box = [run[0], g.y0, run.at(-1), g.y1];
+      for (const s of shapes) {
+        const cx = (s[0] + s[2]) / 2, cy = (s[1] + s[3]) / 2;
+        if (cx < zone[0] || cx > zone[2] || cy < zone[1] || cy > zone[3]) continue;
+        if (s[2] - s[0] > 3 * (run.at(-1) - run[0] + 2 * gap)) continue;
+        box[0] = Math.min(box[0], s[0]); box[1] = Math.min(box[1], s[1]);
+        box[2] = Math.max(box[2], s[2]); box[3] = Math.max(box[3], s[3]);
+      }
+      out.push(box);
+    };
+    for (let k = 1; k < xs.length; k++) {
+      const step = xs[k] - xs[k - 1];
+      const first = run.length > 1 ? run[1] - run[0] : step;
+      if (Math.abs(step - first) <= 0.15 * first && run.length < 6) run.push(xs[k]);
+      else { finish(); run = [xs[k]]; }
+    }
+    finish();
+  }
+  return out;
+}
+
 // Multiply two pdf transforms.
 const mul = (a, b) => [
   a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1],
@@ -233,18 +344,13 @@ export function pixelsOf(img) {
   return { width: w, height: h, data: out };
 }
 
-// A mark printed under a diagram: an asterisk for a footnote, a fret number.
-const MARK = /^[*•†‡✱\d\s]{1,6}$/u;
+// A mark printed by a diagram: an asterisk for a footnote, a fret number, the
+// frets spelled out under it ("0232", "x232").
+const MARK = /^[*•†‡✱\dxX,\s]{1,8}$/u;
 
-/**
- * The text that goes with a diagram from outside the picture: a name set in
- * type just above it ("Dmin"), a mark just under it ("*"), within its width.
- * Returns page rectangles to hide with it.
- */
-// A chord name or a piece of one: "C", "Dmin", "maj7", "G7".
 const LABEL = /^(?:[A-G][#b♯♭]?)?[A-Za-z0-9#♯♭°+/]*$/u;
 
-export function labelsOver(box, items) {
+export function labelsOver(box, items, { names = true } = {}) {
   const [x0, y0, x1, y1] = box;
   const w = x1 - x0, h = y1 - y0;
   const out = [];
@@ -257,13 +363,16 @@ export function labelsOver(box, items) {
     const ix0 = it.transform[4], ix1 = ix0 + (it.width || 0);
     const base = it.transform[5];
     const mid = (ix0 + ix1) / 2;
-    if (ix1 - ix0 > 1.2 * w || mid < x0 - 0.1 * w || mid > x1 + 0.1 * w) continue;
+    const over = mid >= x0 - 0.1 * w && mid <= x1 + 0.1 * w;
     // A name: its baseline just over the picture's top, or inside it; a lyric
     // line above a row of diagrams sits further off. A mark: just under it
-    // ("*" under the diagrams Farmers Market book 3 calls optional).
-    const above = label && base >= y1 - 0.5 * h && base <= y1 + 0.8 * size;
-    const below = mark && base >= y0 - 1.4 * size && base <= y0;
-    if (!above && !below) continue;
+    // ("*" under the diagrams Farmers Market book 3 calls optional, "0232"
+    // under the 4th Peg's), or just to its left (the "3" of a grid that starts
+    // at the third fret).
+    const above = names && label && over && ix1 - ix0 <= 1.2 * w && base >= y1 - 0.5 * h && base <= y1 + 0.8 * size;
+    const below = mark && over && ix1 - ix0 <= 1.8 * w && base >= y0 - 1.4 * size && base <= y0;
+    const beside = mark && ix1 <= x0 + 0.2 * w && ix0 >= x0 - 0.8 * w && base >= y0 && base <= y1;
+    if (!above && !below && !beside) continue;
     out.push([ix0, base - 0.25 * size, ix1, base + 0.85 * size]);
   }
   return out;

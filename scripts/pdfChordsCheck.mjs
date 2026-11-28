@@ -8,7 +8,7 @@
 // Run: node scripts/pdfChordsCheck.mjs
 
 import { chordSpots, transposePrinted, withoutSection } from '../src/utils/pdfChordSpots.js';
-import { findGrid, findGrids, labelsOver, boxOnPage } from '../src/utils/pdfChordDiagrams.js';
+import { findGrid, findGrids, gridsInPaths, labelsOver, boxOnPage } from '../src/utils/pdfChordDiagrams.js';
 
 let pass = 0, fail = 0;
 function check(label, got, want) {
@@ -111,6 +111,32 @@ check('four diagrams in one picture are four grids', findGrids(strip(4)).length,
 check('...each where it is drawn', findGrids(strip(2)).map(b => b[0]), [20, 116]);
 check('one diagram alone is one grid', findGrids(diagram([[3, 3]])).length, 1);
 check('a blank picture has none', findGrids(picture(60, 90, () => {})).length, 0);
+
+// ---- Diagrams drawn with lines -------------------------------------------
+// The 4th Peg Holiday Songbook draws small grids over its lyrics with lines:
+// 4 strings 5.2 apart and 5 frets, a filled dot, an open-string circle.
+const OPS = { save: 1, restore: 2, transform: 3, constructPath: 4, moveTo: 5, lineTo: 6, curveTo: 7, rectangle: 8, stroke: 9, fill: 10, endPath: 11, paintFormXObjectBegin: 12, paintFormXObjectEnd: 13 };
+function drawnGrid(x, y, { strings = 4, gap = 5.2, frets = 5, fret = 5.2 } = {}) {
+  const ops = [], c = [];
+  const len = frets * fret;
+  for (let k = 0; k < strings; k++) { ops.push(OPS.moveTo, OPS.lineTo); c.push(x + k * gap, y, x + k * gap, y + len); }
+  for (let f = 0; f <= frets; f++) { ops.push(OPS.moveTo, OPS.lineTo); c.push(x, y + f * fret, x + (strings - 1) * gap, y + f * fret); }
+  return { fnArray: [OPS.constructPath, OPS.stroke, OPS.constructPath, OPS.fill],
+    argsArray: [[ops, c], null, [[OPS.moveTo, OPS.curveTo], [x + 2 * gap + 0.9, y + 7, x + 2 * gap + 0.9, y + 8, x + 2 * gap, y + 9, x + 2 * gap - 0.9, y + 8]], null] };
+}
+const join = (...lists) => ({ fnArray: lists.flatMap(l => l.fnArray), argsArray: lists.flatMap(l => l.argsArray) });
+check('a grid drawn with lines is found', gridsInPaths(drawnGrid(84, 662), OPS).length, 1);
+check('...covering its strings and frets', gridsInPaths(drawnGrid(84, 662), OPS)[0].map(v => Math.round(v)), [84, 662, 100, 688]);
+check('two side by side are two', gridsInPaths(join(drawnGrid(84, 662), drawnGrid(120, 662)), OPS).length, 2);
+check('a guitar grid drawn with lines', gridsInPaths(drawnGrid(84, 662, { strings: 6 }), OPS).length, 1);
+check('a table ruled in three columns is not', gridsInPaths(drawnGrid(84, 662, { strings: 3 }), OPS).length, 0);
+check('strings with only two frets across are not', gridsInPaths(drawnGrid(84, 662, { frets: 1, fret: 26 }), OPS).length, 0);
+// The frets spelled under it ("0232") and the "3" of a grid at the third fret go
+// with it; the chord name over it is the song's own and stays, to be moved.
+const small = [84, 662, 100, 688];
+check('the frets spelled under it', labelsOver(small, [run('0232', 83, 654)], { names: false }).length, 1);
+check('the position number beside it', labelsOver(small, [run('3', 76, 678)], { names: false }).length, 1);
+check('the chord name over it stays', labelsOver(small, [run('G', 84, 689)], { names: false }).length, 0);
 
 // ---- 4. Where a diagram is on the page ------------------------------------
 // A 100x150 picture painted 50 wide and 75 tall at (300, 600).

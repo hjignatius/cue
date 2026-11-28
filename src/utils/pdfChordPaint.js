@@ -7,7 +7,7 @@
 // zooms with the page, and the ink layer and links above it are untouched.
 
 import { chordSpots, transposePrinted } from './pdfChordSpots.js';
-import { findGrids, picturesIn, pixelsOf, boxOnPage, labelsOver } from './pdfChordDiagrams.js';
+import { findGrids, gridsInPaths, picturesIn, pixelsOf, boxOnPage, labelsOver } from './pdfChordDiagrams.js';
 import { loadPdfjs } from './pdfjs.js';
 
 // The chords on each page of a document, found once per document and page.
@@ -79,13 +79,15 @@ export async function gridsOnPage(page) {
           for (const box of boxes) rects.push(...labelsOver(box, items));
         } catch { /* a picture that can't be read stays as printed */ }
       }
+      // Diagrams drawn with lines rather than pictures.
+      try {
+        for (const box of gridsInPaths(ops, OPS)) rects.push(box, ...labelsOver(box, items, { names: false }));
+      } catch { /* drawn some way Cue can't follow: left as printed */ }
       return rects;
     })().catch(() => []));
   }
   return byPage.get(page.pageNumber);
 }
-
-const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
 // How bright a pixel is, 0..255.
 const lum = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
@@ -144,9 +146,25 @@ export async function paintTransposed(page, ctx, viewport, semitones, useFlats) 
   // The printed diagrams show the old key's shapes, so they're hidden; Cue's
   // chord panel shows the new ones. A name printed over a diagram goes with it.
   const hide = await gridsOnPage(page);
+  // Covered first, so a name redrawn beside a diagram is never clipped by it.
+  for (const r of hide) {
+    const pad = 1;
+    const box = viewport.convertToViewportRectangle([r[0] - pad, r[1] - pad, r[2] + pad, r[3] + pad]);
+    // Whole pixels, so its edge isn't a faint line of half-covered ones.
+    const device = [Math.floor(Math.min(box[0], box[2])), Math.floor(Math.min(box[1], box[3])), Math.ceil(Math.max(box[0], box[2])), Math.ceil(Math.max(box[1], box[3]))];
+    const c = colours(ctx, device);
+    if (!c) continue;
+    ctx.save();
+    ctx.fillStyle = c.paper;
+    ctx.fillRect(device[0], device[1], device[2] - device[0], device[3] - device[1]);
+    ctx.restore();
+  }
   let drawn = 0;
   for (const spot of spots) {
-    if (hide.some(r => overlaps(r, [spot.x, spot.bottom, spot.x1, spot.top]))) continue;
+    // A name that is part of a hidden diagram goes with it; one that only
+    // touches a diagram's edge (an open-string circle under it) still moves.
+    const cx = (spot.x + spot.x1) / 2, cy = (spot.bottom + spot.top) / 2;
+    if (hide.some(r => cx > r[0] && cx < r[2] && cy > r[1] && cy < r[3])) continue;
     const name = transposePrinted(spot.text, semitones, useFlats);
     if (name === spot.text) continue;
     const label = name + (spot.tail || '');
@@ -181,18 +199,6 @@ export async function paintTransposed(page, ctx, viewport, semitones, useFlats) 
     ctx.fillText(label, 0, 0, room);
     ctx.restore();
     drawn++;
-  }
-  for (const r of hide) {
-    const pad = 1;
-    const box = viewport.convertToViewportRectangle([r[0] - pad, r[1] - pad, r[2] + pad, r[3] + pad]);
-    // Whole pixels, so its edge isn't a faint line of half-covered ones.
-    const device = [Math.floor(Math.min(box[0], box[2])), Math.floor(Math.min(box[1], box[3])), Math.ceil(Math.max(box[0], box[2])), Math.ceil(Math.max(box[1], box[3]))];
-    const c = colours(ctx, device);
-    if (!c) continue;
-    ctx.save();
-    ctx.fillStyle = c.paper;
-    ctx.fillRect(device[0], device[1], device[2] - device[0], device[3] - device[1]);
-    ctx.restore();
   }
   return drawn;
 }
