@@ -121,11 +121,17 @@ function chordsInRow(text) {
 
 // A chord in a lyric is in brackets: "[G]Over", "(C)Silent". The name, and its
 // closing bracket, which moves along when the new name is longer.
+//
+// A key named in a note is not a chord being played: "For original key (C#),
+// capo first fret", "to play album key (C#)". It stays as printed, and out of
+// the chord panel.
+const NAMES_A_KEY = /\bkey(?:\s+of)?\s*$/i;
 function chordsInLyric(text) {
   const out = [];
   const flat = plain(text);
   for (const m of flat.matchAll(/[[(]([A-G][^\])\s]*)[\])]/g)) {
-    if (WHOLE_CHORD.test(m[1])) out.push([m.index + 1, m.index + 1 + m[1].length, 1]);
+    if (!WHOLE_CHORD.test(m[1]) || NAMES_A_KEY.test(flat.slice(0, m.index))) continue;
+    out.push([m.index + 1, m.index + 1 + m[1].length, 1]);
   }
   return out;
 }

@@ -26,6 +26,10 @@ const names = (items) => chordSpots(items).map(s => s.text);
 check('a row of chords', names([run('C    F    G7', 0)]), ['C', 'F', 'G7']);
 check('a lyric with chords in brackets', names([run('[G]Over the [D7]river', 0)]), ['G', 'D7']);
 check('a lyric that opens with a chord name is still a lyric', names([run('A long time ago', 0)]), []);
+// "For original key (C#), capo first fret": a key named in a note, not a chord.
+check('a key named in a note is not a chord', names([run('For original key (C#), capo first fret', 0)]), []);
+check('...nor "key of (E)"', names([run('to play in the key of (E) capo 4', 0)]), []);
+check('a chord after other words still is', names([run('the bare ne(G7)cessities', 0)]), ['G7']);
 
 // Howard's bug: a row abbreviated "V1:" was skipped, so its chords stayed put.
 check('"V1:" before a row of chords', names([run('V1: C   F   G7', 0)]), ['C', 'F', 'G7']);
