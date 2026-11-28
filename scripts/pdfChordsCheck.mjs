@@ -8,7 +8,7 @@
 // Run: node scripts/pdfChordsCheck.mjs
 
 import { chordSpots, transposePrinted, withoutSection } from '../src/utils/pdfChordSpots.js';
-import { findGrid, findGrids, gridsInPaths, labelsOver, boxOnPage, readShape, nameShape } from '../src/utils/pdfChordDiagrams.js';
+import { findGrid, findGrids, gridsInPaths, labelsOver, boxOnPage, readShape, nameShape, spellsShape, chordTables } from '../src/utils/pdfChordDiagrams.js';
 import { shapesForName } from '../src/utils/chordLookup.js';
 import { scrambledFonts, readItems } from '../src/utils/pdfGlyphText.js';
 import { GLYPH_PRINTS } from '../src/data/glyphPrints.js';
@@ -212,6 +212,27 @@ check('an asterisk just under its diagram', labelsOver(box, [run('*', 112, 590)]
 check('a fret number just under it', labelsOver(box, [run('3', 112, 592)]).length, 1);
 check('a word under it is not', labelsOver(box, [run('Optional', 100, 590)]).length, 0);
 check('an asterisk well below is not', labelsOver(box, [run('*', 112, 560)]).length, 0);
+
+// ---- Columns that share a line --------------------------------------------
+// A row of chords and, far to its right, a lyric: two columns, not one line.
+check('a row of chords beside a lyric far off', names([run('G7   C', 0), run('Then how the reindeer loved him', 300)]), ['G7', 'C']);
+// Rudolph's last row of chords, with the shape box beside it a little higher.
+check('a row of chords beside a shape box set higher',
+  names([run('G7  G7  C', 0), run('G#dim7 = 1 2 1 2', 90, 103)]), ['G7', 'G7', 'C']);
+check('a superscript a little higher stays on its row', names([run('C  D#', 0), { ...run('7', 30, 104), transform: [6, 0, 0, 6, 30, 104] }]), ['C', 'D#7']);
+
+// ---- Shapes spelled out in type ------------------------------------------
+check('"= 2 2 1 3" spells a shape', spellsShape('Dm7 = 2 2 1 3'), true);
+check('...and a guitar\'s six', spellsShape('= X 5 7 5 6 5'), true);
+check('...and run together', spellsShape('C = 0003'), true);
+check('a row of numbers alone does not', spellsShape('1 2 3 4'), false);
+check('nor a lyric with an equals sign', spellsShape('love = all you need'), false);
+const spelled = [run('= 0 0 0 3', 60, 500), run('= 2 2 1 3', 60, 480), run('= 0 2 1 2', 60, 460)];
+check('a frame around three spelled shapes is hidden',
+  chordTables(spelled, [[40, 440, 160, 530], [0, 0, 612, 792]]), [[40, 440, 160, 530]]);
+check('without a frame, the shapes and their names',
+  chordTables([...spelled, run('C', 40, 500), run('Dm7', 30, 480), run('D7', 40, 460)]).length, 1);
+check('two spelled shapes are not a table', chordTables(spelled.slice(0, 2)), []);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

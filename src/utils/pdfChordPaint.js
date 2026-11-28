@@ -7,7 +7,7 @@
 // zooms with the page, and the ink layer and links above it are untouched.
 
 import { chordSpots, transposePrinted } from './pdfChordSpots.js';
-import { findGrids, gridsInPaths, picturesIn, pixelsOf, boxOnPage, labelsOver, readShape, nameShape } from './pdfChordDiagrams.js';
+import { findGrids, gridsInPaths, picturesIn, pixelsOf, boxOnPage, labelsOver, readShape, nameShape, pathsOf, chordTables } from './pdfChordDiagrams.js';
 import { resolveChordShape } from './chordLookup.js';
 import { loadPdfjs } from './pdfjs.js';
 import { documentReader } from './pdfGlyphText.js';
@@ -72,7 +72,7 @@ const grids = new WeakMap();
 //
 // Bump the version when pdfChordDiagrams.js changes what it finds, so pages
 // read by the old rules are read again.
-const KEPT = 'cue_pdf_diagrams_v2';
+const KEPT = 'cue_pdf_diagrams_v3';
 const MAX_KEPT = 400;           // pages; the oldest used go first
 const fileOf = new WeakMap();   // a document's commonObjs → its file's key
 let kept = null;
@@ -200,6 +200,10 @@ function readDiagrams(page) {
       try {
         for (const box of gridsInPaths(ops, OPS)) rects.push(box, ...labelsOver(box, items, { names: false }));
       } catch { whole = false; /* drawn some way Cue can't follow: left as printed */ }
+      // Shapes spelled out in type, "Dm7 = 2 2 1 3", box and all.
+      try {
+        rects.push(...chordTables(items, pathsOf(ops, OPS).shapes, page.view));
+      } catch { whole = false; }
       return { found: { hide: rects, shapes: sameSize(shapes) }, whole };
   })().catch(() => null);
 }

@@ -23,6 +23,12 @@ import { transposeChord } from './transpose.js';
 const ROW_TOLERANCE = 0.3;      // of the text's size
 // A gap this wide between runs, in sizes, is a space even if none was typed.
 const SPACE_GAP = 0.2;
+// A gap this wide parts two columns that happen to share a line: a box of
+// chords beside the lyrics (the Green Bay Ukulele Club's "Simplified
+// Progression" in Rudolph, whose rows of chords were read as part of the
+// lyric line beside them, and left in the old key).
+const COLUMN_GAP = 4;
+const STEP_GAP = 1.5;
 // A heading is set much larger than a page's chords and lyrics ("A" over the
 // songs that start with it, in an index).
 const HEADING = 1.6;
@@ -81,6 +87,27 @@ function rowsOf(items, measure) {
     if (row) { row.items.push(it); row.size = Math.max(row.size, size); }
     else rows.push({ y, size, items: [it] });
   }
+  // Each line parted into its columns.
+  const parted = [];
+  for (const row of rows) {
+    row.items.sort((a, b) => a.transform[4] - b.transform[4]);
+    let part = null, end = -Infinity, prev = null;
+    for (const it of row.items) {
+      const x = it.transform[4], gap = x - end, size = Math.max(row.size, 1);
+      // A narrower gap parts them too where the line steps up or down between
+      // two runs of one size: Rudolph's last row of chords and the shape box
+      // beside it, set 3 points higher.
+      const steps = prev && Math.abs(sizeOf(prev) - sizeOf(it)) < 0.1 * size
+        && Math.abs(prev.transform[5] - it.transform[5]) > 0.1 * size;
+      if (!part || gap > COLUMN_GAP * size || (steps && gap > STEP_GAP * size)) { part = { y: it.transform[5], size: 0, items: [] }; parted.push(part); }
+      part.items.push(it);
+      part.size = Math.max(part.size, sizeOf(it));
+      end = Math.max(end, x + (it.width || 0));
+      prev = it;
+    }
+  }
+  rows.length = 0;
+  rows.push(...parted);
   for (const row of rows) {
     row.items.sort((a, b) => a.transform[4] - b.transform[4]);
     const letters = [];

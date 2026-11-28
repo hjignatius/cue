@@ -210,6 +210,16 @@ export function findGrids(img) {
  * on and around it.
  */
 export function gridsInPaths(opList, OPS) {
+  const { lines, shapes } = pathsOf(opList, OPS);
+  return gridsIn(lines, shapes);
+}
+
+/**
+ * What a page draws with paths, in page space: `lines`, its straight strokes
+ * as [x0, y0, x1, y1] (a filled sliver counts as one), and `shapes`, every
+ * painted path's bounds.
+ */
+export function pathsOf(opList, OPS) {
   const lines = [];   // stroked straight segments: [x0, y0, x1, y1]
   const shapes = [];  // every painted path's bounds
   let m = [1, 0, 0, 1, 0, 0];
@@ -262,7 +272,10 @@ export function gridsInPaths(opList, OPS) {
       pending = null;
     } else if (fn === OPS.endPath) pending = null;
   });
+  return { lines, shapes };
+}
 
+function gridsIn(lines, shapes) {
   const near = (a, b, tol) => Math.abs(a - b) <= tol;
   const verticals = [], horizontals = [];
   for (const [ax, ay, bx, by] of lines) {
@@ -469,4 +482,69 @@ export function nameShape(frets) {
     }
   }
   return null;
+}
+
+// ---- Shapes spelled out in type -------------------------------------------
+//
+// A list of chord shapes typed as frets, "Dm7 = 2 2 1 3", "G7 = 3 5 3 4 3 X"
+// (the Green Bay Ukulele Club's "Ukulele Chords" and "Guitar Chords" boxes in
+// Rudolph): the old key's shapes, so wrong once the song is moved. Hidden
+// like a printed diagram, whole box and all.
+
+// Four or six frets, spaced or not: "2 2 1 3", "X 5 7 5 6 5", "0232", "x32010".
+const FRETS = /^(?:(?:1?\d|[xX])(?:\s+(?:1?\d|[xX])){3}(?:(?:\s+(?:1?\d|[xX])){2})?|[\dxX]{4}|[\dxX]{6})$/;
+// After "=" or ":", or with the chord's name before it in one run.
+const SPELLED = /^\s*(?:\S+\s*)?[=:]\s*(.+?)\s*$/;
+
+/** Whether a run of type spells out a chord shape. */
+export function spellsShape(str) {
+  const m = String(str || '').match(SPELLED);
+  return !!m && FRETS.test(m[1]);
+}
+
+/**
+ * The page rectangles of the shape lists typed on a page: where three or more
+ * spelled shapes sit in a drawn frame, the frame (`shapes` from pathsOf, the
+ * largest that isn't most of the page); else the spellings, the names on
+ * their lines and a heading just over them.
+ */
+export function chordTables(items, shapes = [], page = [0, 0, 612, 792]) {
+  const sizeOf = (it) => Math.abs(it.transform?.[3] || 0) || 10;
+  const boxOf = (it) => [it.transform[4], it.transform[5] - 0.25 * sizeOf(it), it.transform[4] + (it.width || 0), it.transform[5] + 0.85 * sizeOf(it)];
+  const spelled = items.filter(it => it?.str && spellsShape(it.str));
+  if (spelled.length < 3) return [];
+  const centre = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+  const inside = (b, [x, y]) => x > b[0] && x < b[2] && y > b[1] && y < b[3];
+  const pageArea = (page[2] - page[0]) * (page[3] - page[1]);
+  const area = (b) => (b[2] - b[0]) * (b[3] - b[1]);
+  const out = [];
+  const left = new Set(spelled);
+  // In a frame: the largest frame round three or more of them.
+  const frames = shapes
+    .filter(b => area(b) < 0.5 * pageArea)
+    .map(b => ({ b, held: spelled.filter(it => inside(b, centre(boxOf(it)))) }))
+    .filter(f => f.held.length >= 3)
+    .sort((a, b) => area(b.b) - area(a.b));
+  for (const f of frames) {
+    if (!f.held.some(it => left.has(it))) continue;
+    out.push(f.b);
+    f.held.forEach(it => left.delete(it));
+  }
+  // Without one: the spellings with the names beside them, and a heading.
+  const loose = [...left];
+  if (loose.length >= 3) {
+    const rows = loose.map(boxOf);
+    let box = [Math.min(...rows.map(b => b[0])), Math.min(...rows.map(b => b[1])), Math.max(...rows.map(b => b[2])), Math.max(...rows.map(b => b[3]))];
+    const size = Math.max(...loose.map(sizeOf));
+    for (const it of items) {
+      if (!it?.str?.trim() || left.has(it)) continue;
+      const b = boxOf(it);
+      const [, cy] = centre(b);
+      const onLine = loose.some(s => Math.abs(s.transform[5] - it.transform[5]) < 0.5 * size) && b[2] <= box[2] + size && b[0] >= box[0] - 8 * size;
+      const heading = /chord/i.test(it.str) && cy > box[3] && cy < box[3] + 3 * size && b[0] < box[2] && b[2] > box[0];
+      if (onLine || heading) box = [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])];
+    }
+    out.push(box);
+  }
+  return out;
 }
