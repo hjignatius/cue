@@ -10,6 +10,8 @@
 import { chordSpots, transposePrinted, withoutSection } from '../src/utils/pdfChordSpots.js';
 import { findGrid, findGrids, gridsInPaths, labelsOver, boxOnPage, readShape, nameShape } from '../src/utils/pdfChordDiagrams.js';
 import { shapesForName } from '../src/utils/chordLookup.js';
+import { scrambledFonts, readItems } from '../src/utils/pdfGlyphText.js';
+import { GLYPH_PRINTS } from '../src/data/glyphPrints.js';
 
 let pass = 0, fail = 0;
 function check(label, got, want) {
@@ -156,6 +158,42 @@ check('a three-string shape has no name', nameShape([0, 0, 0]), null);
 // Page 3 types "Dsus" and "A7sus", which mean sus4.
 check('"Dsus" plays the Dsus4 shape', shapesForName('Dsus', 'ukulele_gcea', [], new Set())[0]?.frets, [0, 2, 3, 0]);
 check('"A7sus" plays the A7sus4 shape', shapesForName('A7sus', 'ukulele_gcea', [], new Set())[0]?.frets, [0, 2, 0, 0]);
+
+// ---- Text whose fonts don't say which letter is which ---------------------
+// Richard G's pages in the Happy Ukulele Songbook (Hotel California) and Puff
+// the Magic Dragon: Word embedded the fonts with no letter tables, so pdf.js
+// passes on glyph numbers. Each glyph is known by its outline (fontGlyphs.js);
+// here a made-up font numbered in first-use order stands in for one.
+const cut = (letters, width = 500) => ({
+  letter: (code) => letters[code] ?? null,
+  width: () => width,
+});
+// "[F]oo bar": [=1 F=2 ]=3 o=4 space=5 b=6 a=7 r=8, and "C" as code 10, which
+// pdf.js takes for a line break and passes on as a space.
+const font = cut({ 1: '[', 2: 'F', 3: ']', 4: 'o', 5: ' ', 6: 'b', 7: 'a', 8: 'r', 10: 'C' });
+const coded = (codes, x = 0, f = 'g1') => ({ str: String.fromCodePoint(...codes), transform: [10, 0, 0, 10, x, 100], width: codes.length * 5, fontName: f });
+const scrambled = [coded([1, 2, 3, 4, 4, 5, 6, 7, 8])];
+check('glyph numbers read as nonsense', [...scrambledFonts(scrambled)], ['g1']);
+check('ordinary text does not', [...scrambledFonts([run('[G] Over the river', 0)])], []);
+check('...nor curly quotes and dashes', [...scrambledFonts([run('“Don’t” – said', 0)])], []);
+check('read through the font', readItems(scrambled, [font])[0].str, '[F]oo bar');
+check('a run that reads already is left alone', readItems([run('[G] Over', 0), ...scrambled], [font])[0].str, '[G] Over');
+check('the font is told apart by its widths',
+  readItems(scrambled, [cut({ 1: 'x', 2: 'y', 3: 'z', 4: 'q', 5: ' ', 6: 'w', 7: 'v', 8: 'u' }, 900), font])[0].str, '[F]oo bar');
+// "(C)": "(" =1, "C" = code 10, ")" = 3. pdf.js gives "(", then " " a point
+// wide, then ")": the codes drawn say the space was the C.
+const paren = cut({ 1: '(', 3: ')', 10: 'C', 5: ' ' });
+const lost = [coded([1], 0), { ...coded([0x20], 5), width: 1 }, coded([3], 10)];
+const readParen = readItems(lost, [paren], { codes: new Map([['g1', [1, 10, 3]]]) });
+check('a letter pdf.js took for a space is read from the codes drawn', readParen.map(it => it.str).join(''), '(C)');
+check('...and given its width, so "(C)" stays one word', readParen[1].width, 5);
+check('a space pdf.js put in a gap stays a space',
+  readItems([coded([1], 0), { ...coded([0x20], 5), width: 1 }, coded([3], 10)], [paren], { codes: new Map([['g1', [1, 3]]]) })[1].str, ' ');
+check('the chord in it is found', names(readParen), ['C']);
+check('the font of its own name is used', readItems(scrambled, [{ ...cut({}), name: 'X' }, { ...font, name: 'AAAACY+Comic' }], { names: new Map([['g1', 'AAAACY+Comic']]) })[0].str, '[F]oo bar');
+check('letters are placed by their widths in the font',
+  chordSpots([{ ...coded([1, 2, 3]), str: '[F]', width: 30, advances: [250, 500, 250] }]).map(s => [s.x, s.x1]), [[7.5, 30]]);
+check('the letter prints are there to read with', GLYPH_PRINTS.split('\n').length > 10000, true);
 
 // ---- 4. Where a diagram is on the page ------------------------------------
 // A 100x150 picture painted 50 wide and 75 tall at (300, 600).

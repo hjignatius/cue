@@ -10,9 +10,29 @@ import { chordSpots, transposePrinted } from './pdfChordSpots.js';
 import { findGrids, gridsInPaths, picturesIn, pixelsOf, boxOnPage, labelsOver, readShape, nameShape } from './pdfChordDiagrams.js';
 import { resolveChordShape } from './chordLookup.js';
 import { loadPdfjs } from './pdfjs.js';
+import { documentReader } from './pdfGlyphText.js';
 
 // The chords on each page of a document, found once per document and page.
 const found = new WeakMap();
+
+// Each document's reader of text whose fonts don't say which letter is which
+// (pdfGlyphText.js), by its pages' commonObjs.
+const readers = new WeakMap();
+// Each page's text, read once: { items, styles }.
+const texts = new WeakMap();
+
+/** A page's text, readable even where its fonts lack letter tables. */
+export function textOf(page) {
+  let byPage = texts.get(page.commonObjs);
+  if (!byPage) { byPage = new Map(); texts.set(page.commonObjs, byPage); }
+  if (!byPage.has(page.pageNumber)) {
+    byPage.set(page.pageNumber, page.getTextContent({ disableNormalization: true }).then(async (tc) => {
+      const read = readers.get(page.commonObjs);
+      return { items: read ? await read(page, tc.items) : tc.items, styles: tc.styles };
+    }));
+  }
+  return byPage.get(page.pageNumber);
+}
 
 // A canvas to measure type on, so a run's letters can be placed by their real
 // widths rather than an equal share each.
@@ -31,7 +51,7 @@ export async function spotsOnPage(page) {
   let byPage = found.get(page.commonObjs);
   if (!byPage) { byPage = new Map(); found.set(page.commonObjs, byPage); }
   if (!byPage.has(page.pageNumber)) {
-    byPage.set(page.pageNumber, page.getTextContent().then(tc => ({
+    byPage.set(page.pageNumber, textOf(page).then(tc => ({
       spots: chordSpots(tc.items, { styles: tc.styles, measure: measurer(tc.styles) }),
       styles: tc.styles,
     })));
@@ -52,7 +72,7 @@ const grids = new WeakMap();
 //
 // Bump the version when pdfChordDiagrams.js changes what it finds, so pages
 // read by the old rules are read again.
-const KEPT = 'cue_pdf_diagrams_v1';
+const KEPT = 'cue_pdf_diagrams_v2';
 const MAX_KEPT = 400;           // pages; the oldest used go first
 const fileOf = new WeakMap();   // a document's commonObjs → its file's key
 let kept = null;
@@ -101,9 +121,12 @@ export async function openSongPdf(data) {
   const key = await fileKey(data);   // before pdf.js takes the bytes
   const pdfjs = await loadPdfjs();
   const doc = await pdfjs.getDocument({ data }).promise;
-  if (key) {
-    try { fileOf.set((await doc.getPage(1)).commonObjs, key); } catch { /* not remembered */ }
-  }
+  try {
+    const { commonObjs } = await doc.getPage(1);
+    if (key) fileOf.set(commonObjs, key);
+    // Text in fonts with no letter tables is read from the file itself.
+    readers.set(commonObjs, documentReader(() => doc.getData(), pdfjs.OPS));
+  } catch { /* read as pdf.js reads it */ }
   return doc;
 }
 
@@ -146,7 +169,7 @@ function readDiagrams(page) {
   let whole = true;
   return (async () => {
       const { OPS } = await loadPdfjs();
-      const [ops, { items }] = await Promise.all([page.getOperatorList(), page.getTextContent()]);
+      const [ops, { items }] = await Promise.all([page.getOperatorList(), textOf(page)]);
       const rects = [];
       const shapes = [];
       for (const pic of picturesIn(ops, OPS)) {

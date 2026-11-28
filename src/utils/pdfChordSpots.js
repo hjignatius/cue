@@ -46,6 +46,16 @@ const sizeOf = (it) => Math.abs(it.transform?.[3] || 0) || it.height || 0;
 function letterEdges(it, measure) {
   const chars = [...it.str];
   const total = it.width > 0 ? it.width : sizeOf(it) * 0.55 * chars.length;
+  // Each letter's own width, where the run says (text read from its glyphs,
+  // pdfGlyphText.js): exact, as the font has it.
+  const own = it.advances;
+  if (own?.length === chars.length && own.some(w => w > 0)) {
+    const sum = own.reduce((a, b) => a + b, 0);
+    const edges = [0];
+    let at = 0;
+    for (const w of own) { at += w; edges.push((at / sum) * total); }
+    return edges;
+  }
   if (!measure || chars.length < 2) {
     const w = total / Math.max(chars.length, 1);
     return chars.map((_, k) => k * w).concat(total);
