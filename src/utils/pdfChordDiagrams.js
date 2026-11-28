@@ -97,6 +97,66 @@ export function findGrid({ width: W, height: H, data }) {
   return [bx0, by0, bx1 + 1, by1 + 1];
 }
 
+// A part of a picture, as a picture of its own.
+function crop({ width: W, data }, x0, y0, x1, y1) {
+  const w = x1 - x0, h = y1 - y0;
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) out.set(data.subarray(((y0 + y) * W + x0) * 4, ((y0 + y) * W + x1) * 4), y * w * 4);
+  return { width: w, height: h, data: out };
+}
+
+// The stretches along one side of a picture that have ink in them, split where
+// at least `gap` blank lines run across: [[from, to), ...].
+function inkedSpans(img, across, gap) {
+  const { width: W, height: H, data } = img;
+  const n = across ? W : H, m = across ? H : W;
+  const spans = [];
+  let start = -1, blank = 0;
+  for (let a = 0; a < n; a++) {
+    let ink = false;
+    for (let b = 0; b < m && !ink; b++) {
+      const p = across ? b * W + a : a * W + b;
+      const i = p * 4;
+      ink = 255 - (data[i + 3] / 255) * (255 - lum(data, i)) < 215;
+    }
+    if (ink) { if (start < 0) start = a; blank = 0; }
+    else if (start >= 0 && ++blank >= gap) { spans.push([start, a - blank + 1]); start = -1; blank = 0; }
+  }
+  if (start >= 0) spans.push([start, n - blank]);
+  return spans;
+}
+
+/**
+ * Every chord grid in a picture, as pixel boxes [x0, y0, x1, y1]. Some books
+ * print a whole row of diagrams as one picture ("C Am Dm G7" in Farmers Market
+ * book 3), so a picture that isn't one grid is cut where blank space runs from
+ * top to bottom, and each piece looked at; a piece that still isn't one is cut
+ * again where blank space runs across it, for diagrams set in rows. A name over
+ * its grid is only a little way above it, so it stays with it.
+ */
+export function findGrids(img) {
+  const whole = findGrid(img);
+  if (whole) return [whole];
+  const { width: W, height: H } = img;
+  if (!W || !H || !img.data) return [];
+  const out = [];
+  const columns = inkedSpans(img, true, Math.max(2, Math.round(0.03 * H)));
+  if (columns.length < 2 || columns.length > 40) return out;
+  for (const [x0, x1] of columns) {
+    if (x1 - x0 < 8) continue;
+    const piece = crop(img, x0, 0, x1, H);
+    const one = findGrid(piece);
+    if (one) { out.push([one[0] + x0, one[1], one[2] + x0, one[3]]); continue; }
+    const rows = inkedSpans(piece, false, Math.max(2, Math.round(0.25 * (x1 - x0))));
+    if (rows.length < 2 || rows.length > 20) continue;
+    for (const [y0, y1] of rows) {
+      const g = findGrid(crop(piece, 0, y0, piece.width, y1));
+      if (g) out.push([g[0] + x0, g[1] + y0, g[2] + x0, g[3] + y0]);
+    }
+  }
+  return out;
+}
+
 // Multiply two pdf transforms.
 const mul = (a, b) => [
   a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1],

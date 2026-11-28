@@ -7,7 +7,7 @@
 // zooms with the page, and the ink layer and links above it are untouched.
 
 import { chordSpots, transposePrinted } from './pdfChordSpots.js';
-import { findGrid, picturesIn, pixelsOf, boxOnPage, labelsOver } from './pdfChordDiagrams.js';
+import { findGrids, picturesIn, pixelsOf, boxOnPage, labelsOver } from './pdfChordDiagrams.js';
 import { loadPdfjs } from './pdfjs.js';
 
 // The chords on each page of a document, found once per document and page.
@@ -65,16 +65,18 @@ export async function gridsOnPage(page) {
         try {
           const img = pic.image || await pictureOf(page, pic.ref);
           const px = pixelsOf(img);
-          const grid = px && findGrid(px);
-          if (!grid) continue;
-          const box = boxOnPage(grid, px.width, px.height, pic.m);
-          // The whole picture, when it's about the diagram's size: its own
-          // background is seldom quite the page's white, and its edge would
-          // show. A page-sized picture with one diagram on it is cut to the
-          // diagram.
+          const found = px ? findGrids(px) : [];
+          if (!found.length) continue;
+          const boxes = found.map(g => boxOnPage(g, px.width, px.height, pic.m));
+          // The whole picture, when it's about the size of the diagrams on it:
+          // its own background is seldom quite the page's white, and its edge
+          // would show. A page-sized picture with one diagram on it is cut to
+          // the diagram.
           const whole = boxOnPage([0, 0, px.width, px.height], px.width, px.height, pic.m);
           const area = (r) => (r[2] - r[0]) * (r[3] - r[1]);
-          rects.push(area(whole) <= 4 * area(box) ? whole : box, ...labelsOver(box, items));
+          const drawn = boxes.reduce((sum, b) => sum + area(b), 0);
+          rects.push(...(area(whole) <= 4 * drawn ? [whole] : boxes));
+          for (const box of boxes) rects.push(...labelsOver(box, items));
         } catch { /* a picture that can't be read stays as printed */ }
       }
       return rects;

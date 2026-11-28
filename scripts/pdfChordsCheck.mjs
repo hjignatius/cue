@@ -8,7 +8,7 @@
 // Run: node scripts/pdfChordsCheck.mjs
 
 import { chordSpots, transposePrinted, withoutSection } from '../src/utils/pdfChordSpots.js';
-import { findGrid, labelsOver, boxOnPage } from '../src/utils/pdfChordDiagrams.js';
+import { findGrid, findGrids, labelsOver, boxOnPage } from '../src/utils/pdfChordDiagrams.js';
 
 let pass = 0, fail = 0;
 function check(label, got, want) {
@@ -84,6 +84,24 @@ check('a ruled table of three columns is not',
 check('a photo-like scatter is not', findGrid(picture(60, 90, (ink) => {
   for (let k = 0; k < 400; k++) { const x = (k * 37) % 60, y = (k * 53) % 90; ink(x, y, x + 2, y + 2); }
 })), null);
+
+// Several diagrams in one picture: Farmers Market book 3 prints "C Am Dm G7" as
+// one, and only the diagrams that were pictures of their own were hidden.
+function strip(count, gapPx = 20) {
+  const one = diagram([[3, 3]]);
+  const w = one.width * count + gapPx * (count - 1);
+  const data = new Uint8ClampedArray(w * one.height * 4).fill(255);
+  for (let k = 0; k < count; k++) {
+    for (let y = 0; y < one.height; y++) {
+      data.set(one.data.subarray(y * one.width * 4, (y + 1) * one.width * 4), (y * w + k * (one.width + gapPx)) * 4);
+    }
+  }
+  return { width: w, height: one.height, data };
+}
+check('four diagrams in one picture are four grids', findGrids(strip(4)).length, 4);
+check('...each where it is drawn', findGrids(strip(2)).map(b => b[0]), [20, 116]);
+check('one diagram alone is one grid', findGrids(diagram([[3, 3]])).length, 1);
+check('a blank picture has none', findGrids(picture(60, 90, () => {})).length, 0);
 
 // ---- 4. Where a diagram is on the page ------------------------------------
 // A 100x150 picture painted 50 wide and 75 tall at (300, 600).
