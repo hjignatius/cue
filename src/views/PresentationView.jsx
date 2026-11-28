@@ -491,10 +491,16 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   const song  = songs[index];
   const total = songs.length;
   const meta  = song?.metadata || {};
-  // Transpose is locked OFF for a PDF: its printed chords can't move, so the
-  // diagrams must render at the key the chords were entered in (View Key would
-  // otherwise drift the shapes away from the sheet).
-  const semitones = isPdfSong(song) ? 0 : displaySemitones(meta, song?.displayKey);
+  // A PDF moves only when Cue found its printed chords (pdfChordPaint.js): then
+  // its page is drawn in the View Key and the chord panel follows. A scan stays
+  // in its printed key, panel too. No capo on a PDF: the panel matches the page.
+  // Counted per song, keyed by id, so the last song's count can't move this one.
+  const [pdfChords, setPdfChords] = useState({ id: null, n: 0 });
+  const pdfMoves = isPdfSong(song) && pdfChords.id === song?.id && pdfChords.n > 0;
+  const semitones = isPdfSong(song)
+    ? (pdfMoves ? semitonesBetween(meta.key, song?.displayKey) : 0)
+    : displaySemitones(meta, song?.displayKey);
+  const onPdfChords = useCallback((n) => setPdfChords({ id: song?.id, n }), [song?.id]);
   // Accidental spelling for transposed chords/diagrams — auto follows the View Key.
   const useFlats = flatsForKey(accidentals, song?.displayKey);
   // The View Key drives the info block, so it updates live on transpose. Declared
@@ -1417,6 +1423,9 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
           onTapPrev={() => pdfTapTurn(-1)}
           onTapNext={() => pdfTapTurn(1)}
           onGoPage={setPdfPage}
+          semitones={semitones}
+          useFlats={useFlats}
+          onChords={onPdfChords}
           dark={dark}
         />
       )}
@@ -1436,7 +1445,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       {songIsPdf && mode === 'scroll' && (
         <div ref={scrollRef} onTouchStart={takeOverFromGlide} onWheel={takeOverFromGlide} className="absolute inset-0 overflow-y-auto px-4 md:px-8 py-4">
           <div className="relative">
-            <PdfPageStack songId={song?.id} turn={song?.pdfRotate} pageTurns={song?.pdfPageTurns} onReady={setPdfCount} dark={dark} />
+            <PdfPageStack songId={song?.id} turn={song?.pdfRotate} pageTurns={song?.pdfPageTurns} onReady={setPdfCount} semitones={semitones} useFlats={useFlats} onChords={onPdfChords} dark={dark} />
             {song?.id && !inkOff && (
               <PdfAnnotationCanvas key={`pdf-${song.id}`} songId={song.id} annotating={annotating} dark={dark} onCleared={stopAnnotating} />
             )}

@@ -7,6 +7,7 @@ import { pageTurn } from '../utils/pageTurns.js';
 import { loadPdfBlob } from '../utils/storage.js';
 import { downloadPdfBlob } from '../lib/pdfSync.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { paintTransposed, countSpots } from '../utils/pdfChordPaint.js';
 
 // Renders ONE PDF page fit to the container WIDTH (not continuous scroll) at
 // scale × devicePixelRatio for retina crispness. CONTROLLED: the parent owns the
@@ -16,7 +17,8 @@ import { useAuth } from '../context/AuthContext.jsx';
 // never throws into Present mode. Tap zones (left = previous, right = next) call
 // the parent so page-turn stays unified with the pedal/keyboard handler. A song
 // that can't open counts as one page, so the parent isn't left waiting on it.
-export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady, onTapPrev, onTapNext, onGoPage, dark }) {
+// `semitones`, `useFlats` and `onChords` as for PdfPageStack.
+export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady, onTapPrev, onTapNext, onGoPage, semitones = 0, useFlats = false, onChords, dark }) {
   const { user } = useAuth();
   const wrapRef   = useRef(null);
   const canvasRef = useRef(null);
@@ -62,6 +64,7 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
         docRef.current = doc;
         onReady?.(doc.numPages);
         setStatus('ready');
+        if (onChords) countSpots(doc).then(n => { if (!cancelled) onChords(n); }).catch(() => {});
       } catch (err) {
         console.error('[PdfSongView] failed to load PDF', err);
         if (!cancelled) { setStatus('error'); onReady?.(1); }
@@ -111,9 +114,12 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
         canvas.style.height = Math.floor(viewport.height / dpr) + 'px';
         try { taskRef.current?.cancel(); } catch { /* ignore */ }
         setLinks([]);
-        const task = pdfPage.render({ canvasContext: canvas.getContext('2d'), viewport });
+        const ctx = canvas.getContext('2d', { willReadFrequently: !!semitones });
+        const task = pdfPage.render({ canvasContext: ctx, viewport });
         taskRef.current = task;
         await task.promise;
+        if (cancelled) return;
+        await paintTransposed(pdfPage, ctx, viewport, semitones, useFlats);
         const found = await pageLinks(doc, pdfPage, viewport);
         if (!cancelled) setLinks(found);
       } catch (err) {
@@ -124,7 +130,7 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
       }
     })();
     return () => { cancelled = true; try { taskRef.current?.cancel(); } catch { /* ignore */ } };
-  }, [status, page, renderTick, turn, pageTurns]);
+  }, [status, page, renderTick, turn, pageTurns, semitones, useFlats]);
 
   const muted = dark ? 'text-gray-400' : 'text-gray-500';
 

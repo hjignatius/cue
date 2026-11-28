@@ -5,6 +5,7 @@ import { pageLinks } from '../utils/pdfLinks.js';
 import PdfLinkLayer from './PdfLinkLayer.jsx';
 import { pageTurn } from '../utils/pageTurns.js';
 import { loadPdfBlob } from '../utils/storage.js';
+import { paintTransposed, countSpots } from '../utils/pdfChordPaint.js';
 import { downloadPdfBlob } from '../lib/pdfSync.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -22,7 +23,11 @@ import { useAuth } from '../context/AuthContext.jsx';
 // `turn` turns every page; `pageTurns` adds to it page by page (pageTurns.js).
 // `onTurnPage(n)` is the editor's: it puts a rotate button on each page of a PDF
 // with more than one. A PDF with one has the Rotate above it, which does the same.
-export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pageTurns, onTurnPage, onReady, dark }) {
+//
+// `semitones` shows the page in another key: its printed chords are covered and
+// drawn again, moved (pdfChordPaint.js). `onChords(n)` reports how many chords
+// Cue found to move, 0 for a scan, once the document has opened.
+export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pageTurns, onTurnPage, onReady, semitones = 0, useFlats = false, onChords, dark }) {
   const { user } = useAuth();
   const wrapRef = useRef(null);
   const docRef  = useRef(null);
@@ -72,6 +77,7 @@ export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pag
         setNumPages(doc.numPages);
         onReady?.(doc.numPages);
         setStatus('ready');
+        if (onChords) countSpots(doc).then(n => { if (!cancelled) onChords(n); }).catch(() => {});
       } catch (err) {
         console.error('[PdfPageStack] failed to load PDF', err);
         if (!cancelled) setStatus('error');
@@ -113,7 +119,7 @@ export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pag
           const page = await doc.getPage(n);
           if (cancelled) return;
           const rotation = pageRotation(page, turn + pageTurn(pageTurns, n));
-          const drawing = `${cssWidth}|${dpr}|${rotation}`;
+          const drawing = `${cssWidth}|${dpr}|${rotation}|${semitones}|${useFlats}`;
           if (drawnRef.current.get(n) === drawing) continue;
           drawnRef.current.delete(n);
           const base = page.getViewport({ scale: 1, rotation });
@@ -122,9 +128,12 @@ export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pag
           canvas.height = Math.floor(viewport.height);
           canvas.style.width  = cssWidth + 'px';
           canvas.style.height = Math.floor(viewport.height / dpr) + 'px';
-          const task = page.render({ canvasContext: canvas.getContext('2d'), viewport });
+          const ctx = canvas.getContext('2d', { willReadFrequently: !!semitones });
+          const task = page.render({ canvasContext: ctx, viewport });
           tasks.push(task);
           await task.promise;
+          if (cancelled) return;
+          await paintTransposed(page, ctx, viewport, semitones, useFlats);
           drawnRef.current.set(n, drawing);
           const found = await pageLinks(doc, page, viewport);
           if (!cancelled) setLinks(prev => (found.length || prev[n] ? { ...prev, [n]: found } : prev));
@@ -134,7 +143,7 @@ export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pag
       }
     })();
     return () => { cancelled = true; tasks.forEach(t => { try { t.cancel(); } catch { /* ignore */ } }); };
-  }, [status, numPages, renderTick, turn, pageTurns]);
+  }, [status, numPages, renderTick, turn, pageTurns, semitones, useFlats]);
 
   // A link to another page of this PDF: bring that page up to the top.
   const goPage = (n) => wrapRef.current?.querySelector(`canvas[data-page="${n}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });

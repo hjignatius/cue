@@ -470,6 +470,9 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   const [pdfRotate, setPdfRotate] = useState(song?.pdfRotate || 0);
   const [pdfPageTurns, setPdfPageTurns] = useState(song?.pdfPageTurns || {});
   const [pdfPages, setPdfPages] = useState(0);
+  // How many chords Cue found printed in the PDF's text, so it can show the page
+  // in another key. 0 for a scan; null until the PDF has opened.
+  const [pdfChordCount, setPdfChordCount] = useState(null);
   const [pdfErr, setPdfErr]         = useState('');
   // Per-song Full Page mode (top-level song field, not metadata). Off by default:
   // continuous scroll. On: discrete full pages. Applies to text and pdf alike.
@@ -1722,12 +1725,28 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     </div>
   );
 
+  // A PDF moves only when Cue found its printed chords: then the page is drawn in
+  // the Transpose key and the chord panel follows it. A scan can't move, so its
+  // panel stays at the printed key too. The capo is left out on a PDF: the page
+  // shows what is printed, in the new key, and the panel matches the page.
+  const pdfSemitones = songType === 'pdf' && pdfChordCount > 0 ? semitonesBetween(metadata.key, effectiveDisplayKey) : 0;
+  const chordSemitones = songType === 'pdf' ? pdfSemitones : displaySemitones(metadata, effectiveDisplayKey);
+  // Accidental spelling for transposed diagram labels — auto follows the Transpose key.
+  const chordUseFlats = flatsForKey(accidentals, effectiveDisplayKey);
+
   // A pdf song previews the sheet itself — continuous, fit to width. The text
   // pane stays available either way: a pdf song's text feeds the chord panel.
   // `pendingPdf` renders a file Save has not written to the pdfs store yet.
   const pdfPreview = (
     <>
       <div className="flex items-center justify-end gap-2 mb-2">
+        {/* Why Transpose isn't moving the page, when it can't. */}
+        {displayKey && pdfChordCount === 0 && (
+          <span className={`mr-auto text-xs ${dark ? 'text-amber-400' : 'text-amber-600'}`}>This PDF is a picture of the page, so Cue can’t move its chords</span>
+        )}
+        {displayKey && pdfChordCount > 0 && !metadata.key && (
+          <span className={`mr-auto text-xs ${dark ? 'text-amber-400' : 'text-amber-600'}`}>Set the song’s Key to show the page in another key</span>
+        )}
         {(pdfRotate !== 0 || hasPageTurns(pdfPageTurns)) && hasAnnotation && (
           <span className={`text-xs ${dark ? 'text-amber-400' : 'text-amber-600'}`}>Ink doesn’t turn with the page</span>
         )}
@@ -1757,6 +1776,9 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
           pageTurns={pdfPageTurns}
           onTurnPage={(n) => { setPdfPageTurns(t => nextPageTurns(t, n)); setIsDirty(true); }}
           onReady={setPdfPages}
+          semitones={pdfSemitones}
+          useFlats={chordUseFlats}
+          onChords={setPdfChordCount}
           dark={dark}
         />
         {hasAnnotation && songId && (
@@ -1772,12 +1794,6 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     </>
   );
 
-  // Transpose is locked OFF for a PDF: its chords are entered to match the fixed
-  // printed sheet, so the diagrams render at that key (View Key must not move them).
-  // The chord PANEL draws the shapes you finger, so it follows the capo too.
-  const chordSemitones = songType === 'pdf' ? 0 : displaySemitones(metadata, effectiveDisplayKey);
-  // Accidental spelling for transposed diagram labels — auto follows the Transpose key.
-  const chordUseFlats = flatsForKey(accidentals, effectiveDisplayKey);
 
   // Format control label: an empty editor invites a paste ("Sense Chords"); once
   // there is content it names the current (auto-sensed) format.
