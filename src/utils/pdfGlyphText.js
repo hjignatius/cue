@@ -5,7 +5,9 @@
 // pdf.js then hands on the numbers themselves, and a line reads "ĐƌŽƐƐ" or a
 // row of control codes. Cue found no chords on such a page, so it couldn't be
 // shown in another key (Hotel California and Puff the Magic Dragon in the
-// Happy Ukulele Songbook).
+// Happy Ukulele Songbook). macOS does the same with its own fonts, numbered
+// from "!" and with a table that says each number is itself (Til There Was
+// You in the Stormcloud Beatles book).
 //
 // Each number is a glyph in the embedded font, and a glyph's outline is the
 // original font's, so its letter is known from its print (fontGlyphs.js,
@@ -15,7 +17,7 @@
 // Only fonts that read as nonsense are touched, and only where nearly every
 // glyph is known; text that reads already is left as it is.
 
-import { glyphPrints } from './fontGlyphs.js';
+import { glyphPrints, codeGlyphs, fontStyle } from './fontGlyphs.js';
 
 // A letter pdf.js passes on from a font with no table: a control code (a font
 // cut down to the letters used, numbered 1, 2, 3...) or a number past the
@@ -24,8 +26,15 @@ const TYPOGRAPHIC = /[‐-‧‰-⁞€™♭♯ﬀ-ﬆ]/u;
 function nonsense(ch) {
   const c = ch.codePointAt(0);
   if (c === 0x20 || c === 0x0a || c === 0x0d || c === 0x09) return false;
-  return c < 0x20 || (c >= 0x100 && !TYPOGRAPHIC.test(ch));
+  return c < 0x20 || (c >= 0x7f && c < 0xa0) || (c >= 0x100 && !TYPOGRAPHIC.test(ch));
 }
+
+// A font cut down to the letters used and numbered from "!" (Quartz, macOS's
+// PDF maker, in the Stormcloud Beatles book's "Til There Was You"): its text
+// reads as "!\"!!!!#$%", nearly all marks and figures, and next to no
+// lower-case letter, which real words always have.
+const MARKS = /[!-@]/;
+const LOWER = /[a-z]/;
 
 /**
  * The pdf.js fonts (fontName) whose text on a page reads as nonsense: at
@@ -35,11 +44,18 @@ export function scrambledFonts(items) {
   const counts = new Map();
   for (const it of items) {
     if (!it?.str) continue;
-    const c = counts.get(it.fontName) || [0, 0];
-    for (const ch of it.str) { if (ch === ' ') continue; c[0]++; if (nonsense(ch)) c[1]++; }
+    const c = counts.get(it.fontName) || [0, 0, 0, 0];
+    for (const ch of it.str) {
+      if (ch === ' ') continue;
+      c[0]++;
+      if (nonsense(ch)) c[1]++;
+      if (MARKS.test(ch)) c[2]++;
+      if (LOWER.test(ch)) c[3]++;
+    }
     counts.set(it.fontName, c);
   }
-  return new Set([...counts].filter(([, [all, odd]]) => all >= 2 && odd / all >= 0.25).map(([f]) => f));
+  return new Set([...counts].filter(([, [all, odd, marks, lower]]) => (all >= 2 && odd / all >= 0.25)
+    || (all >= 8 && marks / all >= 0.5 && lower / all < 0.1)).map(([f]) => f));
 }
 
 let letterOf = null;
@@ -70,11 +86,21 @@ export function fontsWithoutLetters(lib, pdf, pageIndex, letterTable) {
   };
   const numberOf = (n) => (n instanceof PDFNumber ? n.asNumber() : null);
 
+  const named = (dict) => String(dict.get(PDFName.of('BaseFont')) || '').replace(/^\//, '');
+  const letterOf = (glyphs) => (g) => {
+    const p = g === null || g === undefined ? null : glyphs.print(g);
+    return p === ' ' ? ' ' : (p && letterTable.get(p)) || null;
+  };
+
+  // A font cut down for the page, with no letter table of its own: one drawn
+  // by its glyph numbers (Type0, Identity-H), or a simple TrueType font with
+  // its own numbering from "!".
   function font(dict) {
-    if (dict.get(PDFName.of('Subtype'))?.toString() !== '/Type0') return;
+    if (saysLetters(bytesOf(dict.lookup(PDFName.of('ToUnicode'))))) return;
+    const subtype = dict.get(PDFName.of('Subtype'))?.toString();
+    if (subtype === '/TrueType') return simple(dict);
+    if (subtype !== '/Type0') return;
     if (dict.get(PDFName.of('Encoding'))?.toString() !== '/Identity-H') return;
-    const table = bytesOf(dict.lookup(PDFName.of('ToUnicode')));
-    if (table && /begin(bfchar|bfrange)/.test(new TextDecoder('latin1').decode(table))) return;
     const desc = dict.lookup(PDFName.of('DescendantFonts'), PDFArray)?.lookup(0, PDFDict);
     const file = bytesOf(desc?.lookup(PDFName.of('FontDescriptor'), PDFDict)?.lookup(PDFName.of('FontFile2')));
     if (!file) return;
@@ -100,15 +126,22 @@ export function fontsWithoutLetters(lib, pdf, pageIndex, letterTable) {
         }
       }
     }
-    out.push({
-      name: String(dict.get(PDFName.of('BaseFont')) || '').replace(/^\//, ''),
-      letter(code) {
-        const g = glyphOf(code);
-        const p = g === null ? null : glyphs.print(g);
-        return p === ' ' ? ' ' : (p && letterTable.get(p)) || null;
-      },
-      width: (code) => widths.get(code) ?? fallback,
-    });
+    const letter = letterOf(glyphs);
+    out.push({ name: named(dict), ...fontStyle(file), letter: (code) => letter(glyphOf(code)), width: (code) => widths.get(code) ?? fallback });
+  }
+
+  function simple(dict) {
+    const desc = dict.lookup(PDFName.of('FontDescriptor'));
+    const file = desc instanceof PDFDict ? bytesOf(desc.lookup(PDFName.of('FontFile2'))) : null;
+    if (!file) return;
+    const glyphs = glyphPrints(file);
+    const glyphOf = codeGlyphs(file);
+    const first = numberOf(dict.lookup(PDFName.of('FirstChar'))) ?? 0;
+    const w = dict.lookup(PDFName.of('Widths'));
+    const list = w instanceof PDFArray ? w.asArray().map(x => numberOf(pdf.context.lookup(x))) : [];
+    const missing = numberOf(desc.lookup(PDFName.of('MissingWidth'))) ?? 0;
+    const letter = letterOf(glyphs);
+    out.push({ name: named(dict), ...fontStyle(file), letter: (code) => letter(glyphOf(code)), width: (code) => list[code - first] ?? missing });
   }
 
   function walk(resources, depth) {
@@ -137,6 +170,25 @@ export function fontsWithoutLetters(lib, pdf, pageIndex, letterTable) {
   return out;
 }
 
+// Whether a font's ToUnicode says which letter each code is. One that only
+// says each code is itself (<21> to "!", <22> to '"'...) says nothing.
+export function saysLetters(table) {
+  if (!table) return false;
+  const text = new TextDecoder('latin1').decode(table);
+  for (const [, body] of text.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
+    for (const [, code, to] of body.matchAll(/<([0-9a-f]+)>\s*<([0-9a-f]+)>/gi)) {
+      if (parseInt(code, 16) !== parseInt(to, 16)) return true;
+    }
+  }
+  for (const [, body] of text.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
+    if (/\[/.test(body)) return true;
+    for (const [, from, , to] of body.matchAll(/<([0-9a-f]+)>\s*<([0-9a-f]+)>\s*<([0-9a-f]+)>/gi)) {
+      if (parseInt(from, 16) !== parseInt(to, 16)) return true;
+    }
+  }
+  return false;
+}
+
 const UNKNOWN = '�';
 
 /**
@@ -158,6 +210,9 @@ export function readItems(items, fonts, { names = new Map(), codes = new Map() }
   for (const name of scrambled) {
     const named = names.get(name) && fonts.find(f => f.name === names.get(name));
     if (named) { choice.set(name, named); continue; }
+    // A font known by name that has a letter table of its own reads already
+    // (a row of tab figures can look like nonsense), and isn't another's.
+    if (names.get(name)) continue;
     const runs = items.filter(it => it.fontName === name && it.str);
     let best = null;
     for (const font of fonts) {
@@ -230,11 +285,13 @@ export function readItems(items, fonts, { names = new Map(), codes = new Map() }
       const code = space !== ' ' && WHITE.find(c => font.letter(c) === space);
       if (code) found = font.width(code) * [...it.str].filter(ch => ch === ' ').length;
     }
+    // Bold or italic as the font says, where its name doesn't ("AAAACK+").
+    const face = { bold: !!font.bold, italic: !!font.italic };
     if (found && !it.str.trim()) {
       const scale = Math.hypot(it.transform[0], it.transform[1]) || 1;
-      return { ...it, str, width: (found * scale) / 1000, advances };
+      return { ...it, ...face, str, width: (found * scale) / 1000, advances };
     }
-    return { ...it, str, advances: advances.length === [...str].length ? advances : undefined };
+    return { ...it, ...face, str, advances: advances.length === [...str].length ? advances : undefined };
   });
 }
 

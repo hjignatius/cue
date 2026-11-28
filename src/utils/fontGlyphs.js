@@ -114,6 +114,14 @@ export function glyphPrints(bytes, base = 0) {
   };
 }
 
+/** Whether a font is bold or italic, as its header says (macStyle). */
+export function fontStyle(bytes, base = 0) {
+  const t = fontTables(bytes, base);
+  if (!t.head) return { bold: false, italic: false };
+  const style = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint16(t.head.off + 44);
+  return { bold: !!(style & 1), italic: !!(style & 2) };
+}
+
 /** A font's own letters, glyph → character, from its cmap (Windows Unicode). */
 export function glyphLetters(bytes, base = 0) {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -146,4 +154,47 @@ export function glyphLetters(bytes, base = 0) {
     }
   }
   return out;
+}
+
+/**
+ * A simple font's own numbering, code (0-255) → glyph, from its cmap: the Mac
+ * table (formats 0 and 6) or the symbol table (format 4, codes at 0xF000 or as
+ * they are), which is how a font cut down for a PDF says it. Null where it
+ * says nothing.
+ */
+export function codeGlyphs(bytes, base = 0) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const t = fontTables(bytes, base);
+  if (!t.cmap) return () => null;
+  const c = t.cmap.off;
+  const maps = [];
+  for (let i = 0; i < v.getUint16(c + 2); i++) {
+    const pid = v.getUint16(c + 4 + 8 * i), eid = v.getUint16(c + 6 + 8 * i);
+    const o = c + v.getUint32(c + 8 + 8 * i);
+    const format = v.getUint16(o);
+    if (pid === 1 && eid === 0 && format === 0) maps.push((code) => (code < 256 ? bytes[o + 6 + code] : 0));
+    else if (pid === 1 && eid === 0 && format === 6) {
+      const first = v.getUint16(o + 6), count = v.getUint16(o + 8);
+      maps.push((code) => (code >= first && code < first + count ? v.getUint16(o + 10 + 2 * (code - first)) : 0));
+    } else if (pid === 3 && eid === 0 && format === 4) {
+      const segs = v.getUint16(o + 6) / 2;
+      const ends = o + 14, starts = ends + 2 * segs + 2, deltas = starts + 2 * segs, ranges = deltas + 2 * segs;
+      const look = (ch) => {
+        for (let s = 0; s < segs; s++) {
+          const end = v.getUint16(ends + 2 * s), start = v.getUint16(starts + 2 * s);
+          if (ch > end || ch < start) continue;
+          const delta = v.getInt16(deltas + 2 * s), range = v.getUint16(ranges + 2 * s);
+          let g = range ? v.getUint16(ranges + 2 * s + range + 2 * (ch - start)) : ch;
+          if (g) g = (g + delta) & 0xffff;
+          return g;
+        }
+        return 0;
+      };
+      maps.push((code) => look(0xf000 | code) || look(code));
+    }
+  }
+  return (code) => {
+    for (const m of maps) { const g = m(code); if (g) return g; }
+    return null;
+  };
 }

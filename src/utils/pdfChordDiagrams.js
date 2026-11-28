@@ -407,33 +407,61 @@ export function pixelsOf(img) {
 const MARK = /^[*•†‡✱\dxX,\s]{1,8}$/u;
 
 const LABEL = /^(?:[A-G][#b♯♭]?)?[A-Za-z0-9#♯♭°+/]*$/u;
+// A chord's name and nothing else, for telling a row of names from a lyric.
+const CHORD_NAME = /^[A-G][#b♯♭]?(?:maj|min|m|M|dim|aug|sus|add|°|ø|\+|-|\d)*(?:\/[A-G][#b♯♭]?)?$/u;
 
 export function labelsOver(box, items, { names = true } = {}) {
   const [x0, y0, x1, y1] = box;
   const w = x1 - x0, h = y1 - y0;
   const out = [];
   for (const it of items || []) {
-    const s = it?.str?.trim();
-    if (!s || s.length > 8 || it.transform?.[1] || it.transform?.[2]) continue;
-    const label = LABEL.test(s), mark = MARK.test(s);
-    if (!label && !mark) continue;
+    if (!it?.str?.trim() || it.transform?.[1] || it.transform?.[2]) continue;
     const size = Math.abs(it.transform[3]) || it.height || 0;
-    const ix0 = it.transform[4], ix1 = ix0 + (it.width || 0);
     const base = it.transform[5];
-    const mid = (ix0 + ix1) / 2;
-    const over = mid >= x0 - 0.1 * w && mid <= x1 + 0.1 * w;
-    // A name: its baseline just over the picture's top, or inside it; a lyric
-    // line above a row of diagrams sits further off. A mark: just under it
-    // ("*" under the diagrams Farmers Market book 3 calls optional, "0232"
-    // under the 4th Peg's), or just to its left (the "3" of a grid that starts
-    // at the third fret).
-    const above = names && label && over && ix1 - ix0 <= 1.2 * w && base >= y1 - 0.5 * h && base <= y1 + 0.8 * size;
-    const below = mark && over && ix1 - ix0 <= 1.8 * w && base >= y0 - 1.4 * size && base <= y0;
-    const beside = mark && ix1 <= x0 + 0.2 * w && ix0 >= x0 - 0.8 * w && base >= y0 && base <= y1;
-    if (!above && !below && !beside) continue;
-    out.push([ix0, base - 0.25 * size, ix1, base + 0.85 * size]);
+    // Each word on its own: a run can be a whole row of names ("Fm  Fdim
+    // G7  Gaug" over Til There Was You's diagrams) or one with spaces after it.
+    for (const { s, ix0, ix1 } of wordsOf(it)) {
+      if (s.length > 8) continue;
+      const label = LABEL.test(s), mark = MARK.test(s);
+      if (!label && !mark) continue;
+      const mid = (ix0 + ix1) / 2;
+      const over = mid >= x0 - 0.1 * w && mid <= x1 + 0.1 * w;
+      // A name: its baseline just over the picture's top, or inside it; a lyric
+      // line above a row of diagrams sits further off. A mark: just under it
+      // ("*" under the diagrams Farmers Market book 3 calls optional, "0232"
+      // under the 4th Peg's), or just to its left (the "3" of a grid that starts
+      // at the third fret).
+      const above = names && label && over && ix1 - ix0 <= 1.2 * w && base >= y1 - 0.5 * h && base <= y1 + 0.8 * size;
+      const below = mark && over && ix1 - ix0 <= 1.8 * w && base >= y0 - 1.4 * size && base <= y0;
+      const beside = mark && ix1 <= x0 + 0.2 * w && ix0 >= x0 - 0.8 * w && base >= y0 && base <= y1;
+      if (!above && !below && !beside) continue;
+      out.push([ix0, base - 0.25 * size, ix1, base + 0.85 * size]);
+    }
   }
   return out;
+}
+
+// A run's words and where each is, for a run of names and marks only; any
+// other run (a lyric) is taken whole, as printed, spaces trimmed.
+function wordsOf(it) {
+  const chars = [...it.str];
+  const total = it.width || 0;
+  const own = it.advances?.length === chars.length && it.advances.some(a => a > 0) ? it.advances : null;
+  const sum = own ? own.reduce((a, b) => a + b, 0) : chars.length;
+  const edges = [0];
+  chars.forEach((_, k) => edges.push(edges[k] + ((own ? own[k] : 1) / (sum || 1)) * total));
+  const x = it.transform[4];
+  const words = [];
+  let k = 0;
+  for (const part of it.str.split(/(\s+)/)) {
+    const n = [...part].length;
+    if (part.trim()) words.push({ s: part, ix0: x + edges[k], ix1: x + edges[k + n] });
+    k += n;
+  }
+  if (words.length > 1 && !words.every(wd => CHORD_NAME.test(wd.s) || MARK.test(wd.s))) {
+    return [{ s: it.str.trim(), ix0: words[0].ix0, ix1: words.at(-1).ix1 }];
+  }
+  return words;
 }
 
 // ---- Naming a printed shape -----------------------------------------------

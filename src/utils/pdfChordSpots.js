@@ -199,11 +199,11 @@ const median = (xs) => {
  * `styles` is textContent.styles (for ascent/descent); `measure` is optional
  * (see letterEdges).
  *
- * Returns [{ text, tail, x, x1, y, size, top, bottom, fontName, limit, inline }]:
+ * Returns [{ text, tail, x, x1, y, size, top, bottom, fontName, limit, inline, bold?, italic? }]:
  * `text` as printed, `tail` its closing bracket if it has one, x..x1 across
  * both, y the baseline, top/bottom the box to cover,
  * `limit` how far right a longer name may reach before it runs into the next
- * thing printed on its row.
+ * thing printed on its row, and `bold`/`italic` where only the font file says.
  */
 export function chordSpots(items = [], { styles = {}, measure } = {}) {
   const rows = rowsOf(items, measure);
@@ -234,13 +234,17 @@ export function chordSpots(items = [], { styles = {}, measure } = {}) {
       const nextChord = ranges[k + 1] && row.letters[ranges[k + 1][0]];
       // Nothing after it: a few letters' room, which is plenty for any name.
       // Never Infinity, which canvas takes as a reason to draw nothing at all.
-      const limit = Math.max(last.x1, Math.min(next?.x ?? Infinity, nextChord?.x ?? Infinity, last.x1 + 3 * size) - 0.25 * size);
+      // A name may take up to half the space before what follows it, where
+      // that space is narrow (Til There Was You's "[C] bells").
+      const until = Math.min(next?.x ?? Infinity, nextChord?.x ?? Infinity, last.x1 + 3 * size);
+      const limit = Math.max(last.x1, until - Math.min(0.25 * size, 0.5 * (until - last.x1)));
       spots.push({
         text: letters.map(l => l.ch).join(''),
         tail: closing.map(l => l.ch).join(''),
         x: first.x, x1: last.x1, y: it.transform[5], size,
         top: it.transform[5] + ascent * size, bottom: it.transform[5] + descent * size,
         fontName: it.fontName, limit, inline: !isRow,
+        ...(it.bold ? { bold: true } : {}), ...(it.italic ? { italic: true } : {}),
       });
       taken.add(row);
     });

@@ -10,7 +10,7 @@
 import { chordSpots, transposePrinted, withoutSection } from '../src/utils/pdfChordSpots.js';
 import { findGrid, findGrids, gridsInPaths, labelsOver, boxOnPage, readShape, nameShape, spellsShape, chordTables } from '../src/utils/pdfChordDiagrams.js';
 import { shapesForName } from '../src/utils/chordLookup.js';
-import { scrambledFonts, readItems } from '../src/utils/pdfGlyphText.js';
+import { scrambledFonts, readItems, saysLetters } from '../src/utils/pdfGlyphText.js';
 import { GLYPH_PRINTS } from '../src/data/glyphPrints.js';
 
 let pass = 0, fail = 0;
@@ -193,6 +193,25 @@ check('the chord in it is found', names(readParen), ['C']);
 check('the font of its own name is used', readItems(scrambled, [{ ...cut({}), name: 'X' }, { ...font, name: 'AAAACY+Comic' }], { names: new Map([['g1', 'AAAACY+Comic']]) })[0].str, '[F]oo bar');
 check('letters are placed by their widths in the font',
   chordSpots([{ ...coded([1, 2, 3]), str: '[F]', width: 30, advances: [250, 500, 250] }]).map(s => [s.x, s.x1]), [[7.5, 30]]);
+// Til There Was You in the Stormcloud Beatles book: macOS cut each font down
+// and numbered it from "!", with a table saying each number is itself, so
+// "[C] bells" reads '#$%!&\'(()'.
+const bang = [{ str: '!"!!!!!!!!!!#$!!!!!!', transform: [12, 0, 0, 12, 80, 600], width: 60, fontName: 'g4' }];
+check('a font numbered from "!" reads as nonsense', [...scrambledFonts(bang)], ['g4']);
+check('...but not a lyric with marks in it', [...scrambledFonts([run('"Hey!" (3x) - 1, 2, 3, 4!', 0)])], []);
+const ascii = (s) => new TextEncoder().encode(s);
+check('a table saying each code is itself says nothing',
+  saysLetters(ascii('1 begincodespacerange <00><FF> endcodespacerange 1 beginbfrange <21><41><0021> endbfrange')), false);
+check('a real table says', saysLetters(ascii('1 beginbfrange <21><41><0041> endbfrange')), true);
+check('...a single letter too', saysLetters(ascii('2 beginbfchar <21><0021> <22><0043> endbfchar')), true);
+check('no table says nothing', saysLetters(null), false);
+const bangFont = { ...cut({ 0x21: ' ', 0x22: 'C', 0x23: 'E', 0x24: 'm' }), name: 'AAAACK+', bold: true };
+const readBang = readItems([{ ...bang[0], str: '!"!#$!"!#$' }], [bangFont], { names: new Map([['g4', 'AAAACK+']]) });
+check('a font numbered from "!" is read through', readBang[0].str, ' C Em C Em');
+check('...and is bold as its file says', readBang[0].bold, true);
+check('a bold font\'s chord is drawn bold', chordSpots([{ ...run('C  Em', 0), bold: true }])[0].bold, true);
+check('a font known by name with a table of its own is left alone',
+  readItems([{ ...bang[0], fontName: 'g5' }], [bangFont], { names: new Map([['g5', 'Helvetica']]) })[0].str, bang[0].str);
 check('the letter prints are there to read with', GLYPH_PRINTS.split('\n').length > 10000, true);
 
 // ---- 4. Where a diagram is on the page ------------------------------------
@@ -207,6 +226,9 @@ const box = [100, 600, 130, 640];
 check('a name just above its diagram', labelsOver(box, [run('Bm', 108, 642)]).length, 1);
 check('a lyric line further up is not', labelsOver(box, [run('G', 108, 660)]).length, 0);
 check('a word wider than the diagram is not', labelsOver(box, [run('Strumming', 95, 642)]).length, 0);
+check('a name in a row of names over the diagrams', labelsOver(box, [run('Fm    Bm    G7', 66, 642)]), [[102, 639.5, 114, 650.5]]);
+check('a name with spaces after it', labelsOver(box, [run('Bm        ', 108, 642)]), [[108, 639.5, 120, 650.5]]);
+check('a lyric over the diagrams is not split into names', labelsOver(box, [run('Bm is the way', 108, 642)]).length, 0);
 check('a name beside another diagram is not', labelsOver(box, [run('C', 160, 642)]).length, 0);
 check('an asterisk just under its diagram', labelsOver(box, [run('*', 112, 590)]).length, 1);
 check('a fret number just under it', labelsOver(box, [run('3', 112, 592)]).length, 1);
@@ -221,6 +243,8 @@ check('a row of chords beside a shape box set higher',
   names([run('G7  G7  C', 0), run('G#dim7 = 1 2 1 2', 90, 103)]), ['G7', 'G7', 'C']);
 check('a superscript a little higher stays on its row', names([run('C  D#', 0), { ...run('7', 30, 104), transform: [6, 0, 0, 6, 30, 104] }]), ['C', 'D#7']);
 
+check('a longer name may take half a narrow space after it',
+  chordSpots([run('[C]', 0), run('bells', 22)])[0].limit, 20);
 // ---- Shapes spelled out in type ------------------------------------------
 check('"= 2 2 1 3" spells a shape', spellsShape('Dm7 = 2 2 1 3'), true);
 check('...and a guitar\'s six', spellsShape('= X 5 7 5 6 5'), true);

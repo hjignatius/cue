@@ -72,7 +72,7 @@ const grids = new WeakMap();
 //
 // Bump the version when pdfChordDiagrams.js changes what it finds, so pages
 // read by the old rules are read again.
-const KEPT = 'cue_pdf_diagrams_v3';
+const KEPT = 'cue_pdf_diagrams_v4';
 const MAX_KEPT = 400;           // pages; the oldest used go first
 const fileOf = new WeakMap();   // a document's commonObjs → its file's key
 let kept = null;
@@ -172,12 +172,14 @@ function readDiagrams(page) {
       const [ops, { items }] = await Promise.all([page.getOperatorList(), textOf(page)]);
       const rects = [];
       const shapes = [];
+      // Pictures each of one diagram, and the pictures that aren't read as one.
+      const diagrams = [], others = [];
       for (const pic of picturesIn(ops, OPS)) {
         try {
           const img = pic.image || await pictureOf(page, pic.ref);
           const px = pixelsOf(img);
           const found = px ? findGrids(px) : [];
-          if (!found.length) continue;
+          if (!found.length) { others.push(boxOnPage([0, 0, 1, 1], 1, 1, pic.m)); continue; }
           const boxes = found.map(g => boxOnPage(g, px.width, px.height, pic.m));
           // The whole picture, when it's about the size of the diagrams on it:
           // its own background is seldom quite the page's white, and its edge
@@ -188,6 +190,7 @@ function readDiagrams(page) {
           const drawn = boxes.reduce((sum, b) => sum + area(b), 0);
           const own = area(whole) <= 4 * drawn;
           rects.push(...(own ? [whole] : boxes));
+          if (own && boxes.length === 1) diagrams.push(whole);
           if (own && boxes.length === 1) {
             const read = readShape(px);
             const name = read && nameShape(read.frets);
@@ -195,6 +198,12 @@ function readDiagrams(page) {
           }
           for (const box of boxes) rects.push(...labelsOver(box, items));
         } catch { whole = false; /* a picture that can't be read stays as printed */ }
+      }
+      // A picture the size of the diagrams beside it, in their row, is one
+      // too, drawn too oddly to read (Til There Was You's Em, its strings
+      // stopping short).
+      for (const box of others) {
+        if (diagrams.some(d => alike(d, box))) rects.push(box, ...labelsOver(box, items));
       }
       // Diagrams drawn with lines rather than pictures.
       try {
@@ -206,6 +215,14 @@ function readDiagrams(page) {
       } catch { whole = false; }
       return { found: { hide: rects, shapes: sameSize(shapes) }, whole };
   })().catch(() => null);
+}
+
+// Two boxes of one size, side by side in one row.
+function alike(a, b) {
+  const w = (r) => r[2] - r[0], h = (r) => r[3] - r[1];
+  const overlap = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+  return Math.abs(w(a) - w(b)) <= 0.15 * w(a) && Math.abs(h(a) - h(b)) <= 0.15 * h(a)
+    && overlap >= 0.8 * Math.min(h(a), h(b)) && Math.abs(a[0] - b[0]) <= 3 * w(a);
 }
 
 // The diagrams of a page's chord list are printed one size. A picture much
@@ -351,6 +368,9 @@ function faceOf(page, spot, styles) {
     bold = !!font?.bold || /bold|black|heavy|semibold/i.test(name);
     italic = !!font?.italic || /italic|oblique/i.test(name);
   } catch { /* the font isn't loaded; plain will do */ }
+  // A font read from its glyphs says so itself (pdfGlyphText.js).
+  bold ||= !!spot.bold;
+  italic ||= !!spot.italic;
   const family = styles?.[spot.fontName]?.fontFamily || 'sans-serif';
   return { bold, italic, family };
 }
