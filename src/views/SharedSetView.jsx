@@ -993,6 +993,7 @@ export default function SharedSetView() {
         sourceLabel={presenting.annotatable?.size
           ? (presenting.annotatable.size === presenting.songs.length ? 'Playing your copies' : 'Playing your copies where you chose them')
           : 'Playing shared versions'}
+        band={setData?.set?.id ? { setId: setData.set.id, role: 'follow', shareOf: presenting.shareOf } : null}
       />
     );
   }

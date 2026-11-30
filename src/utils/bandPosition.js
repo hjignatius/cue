@@ -1,0 +1,81 @@
+// Where the band is in a song, the same on every screen.
+//
+// The leader's tablet says which LINE of the song is at the top of its screen,
+// not how far it has scrolled: a small tablet with large text wraps and spaces
+// the song differently from an iPad, so the same scroll distance lands in a
+// different verse. Every follower has the same lines, so "line 23 and a third
+// at the top" puts each of them in the same place whatever their screen.
+//
+// A place is a number: 23.33 is a third of the way from line 23 to line 24. A
+// PDF's pages are its lines (page 2 is 1, and 1.4 is 40% down page 2), since a
+// page shrinks or grows evenly with the screen.
+//
+// An anchor is { line, top }: a line of the song and how far down the scrolled
+// content it starts. The functions here are plain arithmetic on anchors, so
+// they can be checked without a screen (scripts/bandPositionCheck.mjs).
+
+/**
+ * The anchors to measure between: the song's own, with one before the first
+ * (the title, at the very top) and one after the last (the end of the content).
+ * Anchors must be in order down the page.
+ */
+export function framed(anchors, contentHeight) {
+  if (!anchors.length) return [];
+  const first = anchors[0], last = anchors[anchors.length - 1];
+  const out = [];
+  if (first.top > 0) out.push({ line: first.line - 1, top: 0 });
+  out.push(...anchors);
+  if (contentHeight > last.top) out.push({ line: last.line + 1, top: contentHeight });
+  return out;
+}
+
+/** The place at `y` down the content: between the anchors either side. */
+export function placeAt(anchors, y) {
+  if (!anchors.length) return 0;
+  if (y <= anchors[0].top) return anchors[0].line;
+  for (let k = 1; k < anchors.length; k++) {
+    const a = anchors[k - 1], b = anchors[k];
+    if (y < b.top) return a.line + (b.line - a.line) * (y - a.top) / Math.max(1, b.top - a.top);
+  }
+  return anchors[anchors.length - 1].line;
+}
+
+/** How far down the content a place is: the other way round from placeAt. */
+export function topOf(anchors, place) {
+  if (!anchors.length) return 0;
+  if (place <= anchors[0].line) return anchors[0].top;
+  for (let k = 1; k < anchors.length; k++) {
+    const a = anchors[k - 1], b = anchors[k];
+    if (place < b.line) return a.top + (b.top - a.top) * (place - a.line) / Math.max(1e-9, b.line - a.line);
+  }
+  return anchors[anchors.length - 1].top;
+}
+
+/**
+ * Which of this tablet's songs the leader is on. A follower playing their own
+ * copy of a song has it under another id, so `shareOf` (their id -> the shared
+ * one) is asked first. Falls back to the leader's position in the set, then -1.
+ */
+export function songIndexFor(songs, songId, index, shareOf) {
+  const at = songs.findIndex(s => (shareOf?.get?.(s.id) ?? s.id) === songId);
+  if (at >= 0) return at;
+  return Number.isInteger(index) && index >= 0 && index < songs.length ? index : -1;
+}
+
+/**
+ * Read a scroller's anchors from the page: every element matching `selector`,
+ * its line from `attr` (less `base`, so PDF page 1 is 0), measured from the top
+ * of the scrolled content.
+ */
+export function anchorsOf(scroller, selector, attr, base = 0) {
+  if (!scroller) return [];
+  const origin = scroller.getBoundingClientRect().top - scroller.scrollTop;
+  const out = [];
+  for (const el of scroller.querySelectorAll(selector)) {
+    const line = Number(el.getAttribute(attr)) - base;
+    if (!Number.isFinite(line)) continue;
+    out.push({ line, top: el.getBoundingClientRect().top - origin });
+  }
+  out.sort((a, b) => a.top - b.top || a.line - b.line);
+  return framed(out, scroller.scrollHeight);
+}

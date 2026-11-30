@@ -839,7 +839,7 @@ export default function App() {
   }
 
   function handleEditFromPresentation(currentSong, currentIndex) {
-    setReturnToPresenting({ songs: presenting.songs, startIndex: currentIndex });
+    setReturnToPresenting({ songs: presenting.songs, startIndex: currentIndex, setId: presenting.setId });
     // Give the editor the presented set so its Prev/Next buttons navigate it —
     // lets you edit the other songs in the set without leaving the editor.
     setSetlistContext({ songs: presenting.songs, idx: currentIndex });
@@ -894,7 +894,7 @@ export default function App() {
     const updatedSongs = returnToPresenting.songs.map(s =>
       s.id === updatedSong.id ? updatedSong : s
     );
-    setPresenting({ songs: updatedSongs, startIndex: returnToPresenting.startIndex });
+    setPresenting({ songs: updatedSongs, startIndex: returnToPresenting.startIndex, setId: returnToPresenting.setId });
     setReturnToPresenting(null);
   }
 
@@ -930,7 +930,7 @@ export default function App() {
           onImport={handleImport}
           onRefresh={refresh}
           onDeleteSongs={handleDeleteSongs}
-          onPresent={(presentSongs, idx = 0) => { if (presentSongs?.length) { setPresentEntryView('library'); setPresenting({ songs: presentSongs, startIndex: idx }); } }}
+          onPresent={(presentSongs, idx = 0, opts) => { if (presentSongs?.length) { setPresentEntryView('library'); setPresenting({ songs: presentSongs, startIndex: idx, setId: opts?.setId }); } }}
           onEditSong={handleEditFromSetlist}
           presenting={!!presenting}
         />
@@ -976,6 +976,7 @@ export default function App() {
           onSaveDuration={handleSavePresentDuration}
           onSetFullPage={handleSetFullPage}
           onNavigate={song => sessionStorage.setItem('cue:setlist_selected_id', song.id)}
+          band={presenting.setId ? { setId: presenting.setId, role: 'lead' } : null}
         />
       )}
 

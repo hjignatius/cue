@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, Pencil, Settings as SettingsIcon } from 'lucide-react';
+import { ChevronLeft, Pencil, Radio, Settings as SettingsIcon } from 'lucide-react';
+import { useBand } from '../lib/bandSync.js';
+import { anchorsOf, placeAt, topOf, songIndexFor } from '../utils/bandPosition.js';
 import PresentControls, { PRESENT_CONTROL_IDLE_OPACITY, PRESENT_CONTROL_EDGE_MARGIN } from '../components/PresentControls.jsx';
 import { panelMetrics, panelGlyph } from '../utils/presentPanelSize.js';
 import RoundButton, { ROUND_FILL_NIGHT, ROUND_FILL_DAY, MIN_TOUCH_TARGET, GLASS } from '../components/RoundButton.jsx';
@@ -94,13 +96,13 @@ function SongBody({ text, semitones, useFlats, fontPx, dark, chordColor, chordLa
           </div>
         ) : null;
 
-        if (line.type === 'directive') return label;
-        if (line.type === 'empty') return <div key={i}>{label}<div style={{ height: fontPx * 0.8 }} /></div>;
+        if (line.type === 'directive') return label ? <div key={i} data-line={i}>{label}</div> : null;
+        if (line.type === 'empty') return <div key={i} data-line={i}>{label}<div style={{ height: fontPx * 0.8 }} /></div>;
 
         if (line.type === 'chords') {
           if (displayMode === 'brackets') {
             return (
-              <div key={i}>
+              <div key={i} data-line={i}>
                 {label}
                 <div className="leading-relaxed" style={{ fontSize: fontPx, marginBottom: fontPx * 0.2, paddingLeft: continuationIndent(fontPx), textIndent: -continuationIndent(fontPx) }}>
                   {styleSegments(line.segments).map((seg, j) => (
@@ -116,7 +118,7 @@ function SongBody({ text, semitones, useFlats, fontPx, dark, chordColor, chordLa
             );
           }
           return (
-            <div key={i}>
+            <div key={i} data-line={i}>
               {label}
               {/* Two levels: the outer row wraps BETWEEN units, the inner row
                   never wraps. A unit is a run that must stay together — which is
@@ -168,7 +170,7 @@ function SongBody({ text, semitones, useFlats, fontPx, dark, chordColor, chordLa
         }
 
         return (
-          <div key={i}>
+          <div key={i} data-line={i}>
             {label}
             <div className="leading-snug" style={{ fontSize: fontPx, marginBottom: fontPx * 0.2, whiteSpace: 'pre-wrap' }}>
               <StyledRuns runs={styleSegments(line.segments)[0]?.styledRuns} accentColor={chordColor} />
@@ -396,7 +398,7 @@ function lyricColumnWidth(fontPx, chars = LYRIC_TARGET_CHARS) {
 // THEIR song id, leaving two sets of marks for what you think of as one song.
 // `editableIds` the same for the Edit and Full Page buttons: in a shared set,
 // only your own versions can be changed (Howard, 2026-11-10). Null means every song.
-export default function PresentationView({ songs, startIndex = 0, onExit, onEdit, onNavigate, onSaveDuration, onSetFullPage, showEdit = true, editableIds = null, disableAnnotations = false, annotatableIds = null, sourceLabel = null }) {
+export default function PresentationView({ songs, startIndex = 0, onExit, onEdit, onNavigate, onSaveDuration, onSetFullPage, showEdit = true, editableIds = null, disableAnnotations = false, annotatableIds = null, sourceLabel = null, band = null }) {
   const { theme, chordColor: prefsChordColor, chordDiagramSize, chordLabelScale, metronomeMode, accidentals, presentIdleSec, scrollStartDelaySec, instrument, pedalPaging, pageGlideMs, pageSize, previousLands, presentPanelSize, updatePref } = usePrefs();
   // Glide duration for within-song paging (ms); 0 = instant. Clamped defensively.
   const glideMs = Math.max(0, Math.min(2000, pageGlideMs ?? 550));
@@ -488,7 +490,23 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   const pagingIdleTimer = useRef(null);
   const pageAnimRef     = useRef(0); // rAF id for an in-flight smooth-paging glide
 
-  const song  = songs[index];
+  // Band sync (bandSync.js). `band` is { setId, role: 'lead' | 'follow',
+  // shareOf? }. A follower follows from the start and stops the moment they
+  // move the song themselves (a finger, the wheel, ◀/▶, the pedal); "Back to
+  // leader" picks it up again. The leader starts leading from Tools.
+  const bandRole = band?.setId ? band.role : null;
+  const [following, setFollowing] = useState(bandRole === 'follow');
+  const [leading, setLeading] = useState(false);
+  const breakAway = useCallback(() => setFollowing(false), []);
+  // The leader's key for the song they're on, which a follower plays in.
+  const [leaderKey, setLeaderKey] = useState(null); // { songId, key }
+
+  const shownSong = songs[index];
+  const song = useMemo(() => {
+    if (!shownSong || !leaderKey?.key) return shownSong;
+    const id = band?.shareOf?.get?.(shownSong.id) ?? shownSong.id;
+    return id === leaderKey.songId ? { ...shownSong, displayKey: leaderKey.key } : shownSong;
+  }, [shownSong, leaderKey, band?.shareOf]);
   const total = songs.length;
   const meta  = song?.metadata || {};
   // Transpose is locked OFF for a PDF: its printed chords can't move, so the
@@ -846,6 +864,9 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     clearTimeout(pagingIdleTimer.current);
     pagingTargetRef.current = null;
   }, []);
+  // The wheel is always deliberate, so it also stops a follower following. A
+  // touch only does once it moves (onTouchMove): a tap to peek at a chord doesn't.
+  const takeOverAndBreak = useCallback(() => { takeOverFromGlide(); breakAway(); }, [takeOverFromGlide, breakAway]);
   // A song change resets the destination and cancels any glide — the new song
   // loads at its top (an instant cut). PDF paging resets to page 1.
   useEffect(() => {
@@ -972,8 +993,9 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   // Shared navigation, reused by the keyboard/pedal and the on-screen ◀/▶. The
   // advancesWithinSong decides the meaning: WITHIN the song (via the
   // advance seam), OFF skips song-to-song (today's default for a text song).
-  const prev = useCallback(() => (advancesWithinSong ? withinSongAdvance(-1) : goTo(index - 1)), [advancesWithinSong, withinSongAdvance, goTo, index]);
-  const next = useCallback(() => (advancesWithinSong ? withinSongAdvance(1)  : goTo(index + 1)), [advancesWithinSong, withinSongAdvance, goTo, index]);
+  // A follower moving the song themselves stops following (breakAway).
+  const prev = useCallback(() => { breakAway(); return advancesWithinSong ? withinSongAdvance(-1) : goTo(index - 1); }, [advancesWithinSong, withinSongAdvance, goTo, index, breakAway]);
+  const next = useCallback(() => { breakAway(); return advancesWithinSong ? withinSongAdvance(1)  : goTo(index + 1); }, [advancesWithinSong, withinSongAdvance, goTo, index, breakAway]);
 
   // Step down from what is actually ON SCREEN, not from a stored size the fit
   // limit is overriding. Rotate an iPad from landscape to portrait and the
@@ -1179,6 +1201,116 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     return () => cancelAnimationFrame(rafRef.current);
   }, [scrollArmed, index, meta.duration, speedMult]);
 
+  // ── Band sync ──────────────────────────────────────────────────────────────
+  // The leader sends where they are: the song, its key, and the line (or PDF
+  // page) at the top of their screen, as a place every screen can find
+  // (bandPosition.js). A follower goes to that song in that key and glides its
+  // own screen to put the same line at its top.
+  const anchorsNow = useCallback((el) => (songIsPdf
+    ? anchorsOf(el, 'canvas[data-page]', 'data-page', 1)
+    : anchorsOf(el, '[data-line]', 'data-line')), [songIsPdf]);
+  const shareIdOf = useCallback((s) => band?.shareOf?.get?.(s?.id) ?? s?.id, [band?.shareOf]);
+
+  const lastPos = useRef(null);          // follower: the leader's latest message
+  const [posTick, setPosTick] = useState(0);
+  const [leaderHere, setLeaderHere] = useState(false);
+  const leaderGoneTimer = useRef(null);
+  useEffect(() => () => clearTimeout(leaderGoneTimer.current), []);
+  const sendNowRef = useRef(null);
+
+  const onBand = useCallback((event, payload) => {
+    if (event === 'hello' && bandRole === 'lead') sendNowRef.current?.();
+    if (event === 'pos' && bandRole === 'follow' && payload?.songId) {
+      lastPos.current = payload;
+      setPosTick(t => t + 1);
+      setLeaderHere(true);
+      clearTimeout(leaderGoneTimer.current);
+      // The leader sends at least every 2s while leading; 6s of nothing is gone.
+      leaderGoneTimer.current = setTimeout(() => setLeaderHere(false), 6000);
+    }
+  }, [bandRole]);
+  const { send, live, followers } = useBand(band?.setId, bandRole === 'lead' ? (leading ? 'lead' : null) : bandRole, onBand);
+
+  // Leader: send now, on every scroll (at most ten a second, and always the
+  // last one), on any change of song, key or page, and every 2s besides so a
+  // tablet that joins or wakes catches up.
+  const sendNow = useCallback(() => {
+    if (!song) return;
+    const p = { songId: song.id, index, key: song.displayKey || null, t: Date.now() };
+    if (songIsPdf && mode === 'page') p.page = pdfPage;
+    else if (scrollRef.current) p.at = placeAt(anchorsNow(scrollRef.current), scrollRef.current.scrollTop);
+    send('pos', p);
+  }, [song, index, songIsPdf, mode, pdfPage, anchorsNow, send]);
+  sendNowRef.current = sendNow;
+  useEffect(() => {
+    if (!leading || !live) return undefined;
+    sendNowRef.current();
+    const el = scrollRef.current;
+    let last = 0, timer = null;
+    const onScroll = () => {
+      clearTimeout(timer);
+      const now = performance.now();
+      if (now - last >= 100) { last = now; sendNowRef.current(); }
+      else timer = setTimeout(() => { last = performance.now(); sendNowRef.current(); }, 100 - (now - last));
+    };
+    el?.addEventListener('scroll', onScroll, { passive: true });
+    const beat = setInterval(() => sendNowRef.current(), 2000);
+    return () => { el?.removeEventListener('scroll', onScroll); clearTimeout(timer); clearInterval(beat); };
+  }, [leading, live, index, songIsPdf, mode, pdfPage, song?.displayKey]);
+
+  // Follower: the leader's key always (it's the key the band is playing in);
+  // their song and page while following.
+  useEffect(() => {
+    const p = lastPos.current;
+    if (!p) return;
+    setLeaderKey(k => (k?.songId === p.songId && k?.key === p.key ? k : { songId: p.songId, key: p.key }));
+    if (!following) return;
+    const at = songIndexFor(songs, p.songId, p.index, band?.shareOf);
+    if (at < 0) return;
+    if (at !== index) { goTo(at); return; }
+    if (songIsPdf && mode === 'page') {
+      const page = p.page ?? (Number.isFinite(p.at) ? Math.floor(Math.max(0, p.at)) + 1 : null);
+      if (page) setPdfPage(Math.max(1, Math.min(pdfCount ?? page, page)));
+    }
+  }, [posTick, following, index, songIsPdf, mode, pdfCount]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A follower starting their own auto-scroll is moving the song themselves.
+  useEffect(() => { if (scrolling) breakAway(); }, [scrolling, breakAway]);
+
+  // Follower, scrolling song: glide toward the leader's line. The target is
+  // measured again five times a second (a PDF's pages arrive late, and text
+  // reflows on rotation); in between, each frame closes some of the gap. A gap
+  // of more than two screens is a jump, not a glide.
+  useEffect(() => {
+    if (bandRole !== 'follow' || !following || (songIsPdf && mode === 'page')) return undefined;
+    let raf = 0, last = performance.now(), measured = -Infinity, target = null, cur = null;
+    const frame = (now) => {
+      const el = scrollRef.current;
+      const p = lastPos.current;
+      if (el && p && shareIdOf(songs[index]) === p.songId) {
+        if (now - measured > 200) {
+          measured = now;
+          const place = Number.isFinite(p.at) ? p.at : p.page ? p.page - 1 : null;
+          target = place == null ? null : Math.max(0, Math.min(el.scrollHeight - el.clientHeight, topOf(anchorsNow(el), place)));
+        }
+        if (target != null) {
+          // Keep our own exact position: scrollTop rounds, which would swallow
+          // the small steps of a slow scroll.
+          if (cur == null || Math.abs(el.scrollTop - Math.round(cur)) > 2) cur = el.scrollTop;
+          const gap = target - cur;
+          const dt = Math.min(0.1, (now - last) / 1000);
+          if (Math.abs(gap) > el.clientHeight * 2) cur = target;
+          else cur += gap * Math.min(1, dt * 8);
+          if (Math.round(cur) !== el.scrollTop) el.scrollTop = Math.round(cur);
+        }
+      } else { target = null; cur = null; }
+      last = now;
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [bandRole, following, songIsPdf, mode, index, songs, anchorsNow, shareIdOf]);
+
   // Theme helpers
   const bg      = dark ? 'bg-neutral-950' : 'bg-white';
   const muted   = dark ? 'text-neutral-400' : 'text-gray-500';
@@ -1241,7 +1373,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   // same conditions that render each button below — get these out of step and the
   // panel is sized against buttons it isn't showing.
   const toolCount = 2 + (canEdit ? 1 : 0) + (canFullPage ? 1 : 0)
-    + (inkOff ? 0 : 1) + (chordsAvailable ? 1 : 0);
+    + (inkOff ? 0 : 1) + (chordsAvailable ? 1 : 0) + (bandRole === 'lead' ? 1 : 0);
   const toolRows  = Math.ceil(toolCount / 2);
 
   const [gutterIdle, setGutterIdle] = useState(false);
@@ -1365,7 +1497,29 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       <span className="font-bold leading-none" style={{ fontSize: tg(20) }}>C</span>
     </RoundButton>
     )}
+
+    {/* Lead the band: every tablet following this set moves with this one. */}
+    {bandRole === 'lead' && (
+      <RoundButton
+        size={panel.button}
+        label={leading ? 'Stop leading the band' : 'Lead the band'}
+        fill={actionFill}
+        active={leading}
+        onActivate={() => setLeading(v => !v)}
+      >
+        <Radio size={tg(22)} strokeWidth={2} />
+      </RoundButton>
+    )}
   </>);
+
+  // What the band pill says, or null for no pill.
+  const bandPill = bandRole === 'lead'
+    ? (leading ? { dot: live, text: live ? `Leading · ${followers} following` : 'Leading · connecting…' } : null)
+    : bandRole === 'follow'
+      ? (following
+        ? { dot: live && leaderHere, text: !live ? 'Connecting to the band…' : leaderHere ? 'Following the leader' : 'Waiting for the leader…' }
+        : { button: true, text: 'Back to leader' })
+      : null;
 
   return (
     <div className={`ios-glass-inset fixed inset-0 z-50 flex flex-col select-none ${bg}`}>
@@ -1376,6 +1530,26 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
           <span className={`px-2.5 py-1 rounded-full text-[0.6875rem] font-medium shadow ${dark ? 'bg-gray-800/85 text-gray-300 border border-gray-700' : 'bg-white/90 text-gray-600 border border-gray-200'}`}>
             {sourceLabel}
           </span>
+        </div>
+      )}
+      {/* Band pill — below the source badge when there is one. Only "Back to
+          leader" takes a tap; the rest is pointer-transparent like the badge. */}
+      {bandPill && (
+        <div className={`fixed left-1/2 -translate-x-1/2 z-[55] ${bandPill.button ? '' : 'pointer-events-none'}`} style={{ top: sourceLabel ? 36 : 8 }}>
+          {bandPill.button ? (
+            <button
+              type="button"
+              onClick={() => setFollowing(true)}
+              className="px-4 py-2 rounded-full text-sm font-semibold shadow-lg bg-indigo-600 hover:bg-indigo-500 text-white"
+            >
+              {bandPill.text}
+            </button>
+          ) : (
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.6875rem] font-medium shadow ${dark ? 'bg-gray-800/85 text-gray-300 border border-gray-700' : 'bg-white/90 text-gray-600 border border-gray-200'}`}>
+              <span className={`inline-block w-2 h-2 rounded-full ${bandPill.dot ? 'bg-emerald-500' : 'bg-amber-400'}`} />
+              {bandPill.text}
+            </span>
+          )}
         </div>
       )}
       {/* Visual count-in flash. Full-screen now the top bar is gone — it used to
@@ -1414,9 +1588,9 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
           turn={song?.pdfRotate}
           pageTurns={song?.pdfPageTurns}
           onReady={pdfReady}
-          onTapPrev={() => pdfTapTurn(-1)}
-          onTapNext={() => pdfTapTurn(1)}
-          onGoPage={setPdfPage}
+          onTapPrev={() => { breakAway(); pdfTapTurn(-1); }}
+          onTapNext={() => { breakAway(); pdfTapTurn(1); }}
+          onGoPage={(n) => { breakAway(); setPdfPage(n); }}
           dark={dark}
         />
       )}
@@ -1434,7 +1608,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
           scrolls with the pages; strokes are anchored per-page so they line up in
           Full Page mode too. */}
       {songIsPdf && mode === 'scroll' && (
-        <div ref={scrollRef} onTouchStart={takeOverFromGlide} onWheel={takeOverFromGlide} className="absolute inset-0 overflow-y-auto px-4 md:px-8 py-4">
+        <div ref={scrollRef} onTouchStart={takeOverFromGlide} onTouchMove={breakAway} onWheel={takeOverAndBreak} className="absolute inset-0 overflow-y-auto px-4 md:px-8 py-4">
           <div className="relative">
             <PdfPageStack songId={song?.id} turn={song?.pdfRotate} pageTurns={song?.pdfPageTurns} onReady={setPdfCount} dark={dark} />
             {song?.id && !inkOff && (
@@ -1480,7 +1654,8 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
             onPointerDownCapture={onLyricPointerDown}
             onPointerUpCapture={onLyricPointerUp}
             onTouchStart={takeOverFromGlide}
-            onWheel={takeOverFromGlide}
+            onTouchMove={breakAway}
+            onWheel={takeOverAndBreak}
             className="absolute inset-0 overflow-y-auto py-6"
           >
             <div className="pl-14 pr-6 md:px-12" style={isNarrow ? undefined : { width: lyricColWidth }}>
