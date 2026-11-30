@@ -1549,16 +1549,17 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   </>);
 
   // What the band pill says, or null for no pill. A follower's pill is the
-  // switch: green while following (tap to stop), red when not (tap to follow),
-  // and only while someone is leading.
+  // switch, named for what a tap does: red Unfollow while following, green
+  // Follow when not, and only while someone is leading. Small and faded, so it
+  // takes little from the song; it comes up full only when they try to move
+  // the song themselves (nudged). Howard, 2026-11-30: people learn what Follow
+  // and Unfollow mean.
   const bandPill = bandRole === 'lead'
     ? (leading ? { dot: live, text: live ? `Leading · ${followers} following` : 'Leading · connecting…' } : null)
     : leaderOn
       ? (following
-        ? { button: 'on', label: 'Stop following the leader',
-            text: nudged ? 'Following · tap here to move it yourself'
-              : leaderHere ? 'Following the leader' : 'Following · waiting for the leader' }
-        : { button: 'off', label: 'Follow the leader', text: 'Follow the leader' })
+        ? { button: 'on', label: 'Stop following the leader', text: 'Unfollow' }
+        : { button: 'off', label: 'Follow the leader', text: 'Follow' })
       : null;
 
   return (
@@ -1582,9 +1583,9 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
               aria-label={bandPill.label}
               aria-pressed={bandPill.button === 'on'}
               onClick={() => { setNudged(false); setWantFollow(f => !f); }}
-              className={`inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-full text-sm font-semibold shadow-lg text-white transition-colors ${bandPill.button === 'on' ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'}`}
+              // The pill is small; the ::before around it is the finger's target.
+              className={`relative px-3 py-1 rounded-full text-xs font-semibold text-white transition-opacity duration-300 before:absolute before:-inset-x-3 before:-inset-y-2 before:content-[''] hover:opacity-100 ${nudged ? 'opacity-100 shadow-lg' : 'opacity-35'} ${bandPill.button === 'on' ? 'bg-rose-600' : 'bg-emerald-600'}`}
             >
-              <Radio size={16} strokeWidth={2.25} />
               {bandPill.text}
             </button>
           ) : (
