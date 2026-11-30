@@ -11,6 +11,7 @@ import { loadSavedShares, persistSavedShares, syncBookmark } from '../utils/shar
 import { contentHash, contentDiffFields, normalizeTitle } from '../utils/contentHash.js';
 import { loadAnnotatedSongIds, flushAllAnnotationQueues } from '../utils/annotations.js';
 import PresentationView from './PresentationView.jsx';
+import { useBand } from '../lib/bandSync.js';
 import EditorView from './EditorView.jsx';
 import VersionPicker from '../components/VersionPicker.jsx';
 import { readPlayChoices, otherVersions, pickedCopy, playsMine, copyStanding, newerThan, legacyCopyState } from '../utils/shareVersions.js';
@@ -132,6 +133,9 @@ export default function SharedSetView() {
   }), []);
   const { ref: ptrRef, pull: ptrPull, refreshing: ptrRefreshing } = usePullToRefresh(pullRefresh);
   const [viewerKeys] = useState(loadViewerKeys);
+  // Is the band's leader leading this set now? Follow shows only while they
+  // are. Present listens for itself, so this lets go while it's open.
+  const { leading: leaderLive } = useBand(presenting ? null : setData?.set?.id, 'watch', null);
 
   // Bookmark state
   const [savedShares, setSavedShares] = useState(loadSavedShares);
@@ -1121,8 +1125,9 @@ export default function SharedSetView() {
               Tapping a song's title presents the set from that song, on your
               own. Follow presents it following the band's leader: their song,
               their place in it, their key (Howard, 2026-11-30). In the set's
-              own order, which is the leader's, whatever this list is sorted by. */}
-          <button
+              own order, which is the leader's, whatever this list is sorted by.
+              Only while the leader is leading: there's nothing to follow before. */}
+          {leaderLive && <button
             type="button"
             onClick={() => present(enriched, 0, true)}
             aria-label="Follow the leader"
@@ -1131,7 +1136,7 @@ export default function SharedSetView() {
           >
             <Radio size={18} strokeWidth={2.25} />
             Follow
-          </button>
+          </button>}
           {/* Settings */}
           <RoundButton
             size={ROUND_SIZE_ACTION}

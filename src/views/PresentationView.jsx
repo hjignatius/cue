@@ -498,9 +498,11 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   // touch on stage can't drop anyone out (Howard, 2026-11-30). The leader
   // starts leading from Tools.
   const bandRole = band?.setId ? band.role : null;
-  const [following, setFollowing] = useState(bandRole === 'follow' && !!band?.follow);
-  const followingRef = useRef(following);
-  followingRef.current = following;
+  // Whether they mean to follow. They are `following` (further down) while
+  // they mean to AND someone is leading: with no leader there's no pill and
+  // nothing held, and they follow again as soon as the leader starts.
+  const [wantFollow, setWantFollow] = useState(bandRole === 'follow' && !!band?.follow);
+  const followingRef = useRef(false);
   const [leading, setLeading] = useState(false);
   // Something a follower did that following ignores: the pill says why for a
   // moment, so the tablet doesn't just seem stuck.
@@ -1251,7 +1253,16 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       leaderGoneTimer.current = setTimeout(() => setLeaderHere(false), 6000);
     }
   }, [bandRole]);
-  const { send, live, followers } = useBand(band?.setId, bandRole === 'lead' ? (leading ? 'lead' : null) : bandRole, onBand, following);
+  const { send, live, followers, leading: someoneLeads } = useBand(band?.setId, bandRole === 'lead' ? (leading ? 'lead' : null) : bandRole, onBand, wantFollow);
+  // Someone is leading: by presence, or their place arriving (the quicker of
+  // the two when they start; presence also covers the moment they stop).
+  const leaderOn = bandRole === 'follow' && live && (someoneLeads || leaderHere);
+  const following = wantFollow && leaderOn;
+  followingRef.current = following;
+  // The leader stopping leaves the channel at once; don't wait out the 6s.
+  useEffect(() => {
+    if (!someoneLeads) { clearTimeout(leaderGoneTimer.current); setLeaderHere(false); }
+  }, [someoneLeads]);
 
   // Leader: send now, on every scroll (at most ten a second, and always the
   // last one), on any change of song, key or page, and every 2s besides so a
@@ -1538,14 +1549,15 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   </>);
 
   // What the band pill says, or null for no pill. A follower's pill is the
-  // switch: green while following (tap to stop), red when not (tap to follow).
+  // switch: green while following (tap to stop), red when not (tap to follow),
+  // and only while someone is leading.
   const bandPill = bandRole === 'lead'
     ? (leading ? { dot: live, text: live ? `Leading · ${followers} following` : 'Leading · connecting…' } : null)
-    : bandRole === 'follow'
+    : leaderOn
       ? (following
         ? { button: 'on', label: 'Stop following the leader',
             text: nudged ? 'Following · tap here to move it yourself'
-              : !live ? 'Following · connecting…' : leaderHere ? 'Following the leader' : 'Following · waiting for the leader' }
+              : leaderHere ? 'Following the leader' : 'Following · waiting for the leader' }
         : { button: 'off', label: 'Follow the leader', text: 'Follow the leader' })
       : null;
 
@@ -1569,7 +1581,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
               type="button"
               aria-label={bandPill.label}
               aria-pressed={bandPill.button === 'on'}
-              onClick={() => { setNudged(false); setFollowing(f => !f); }}
+              onClick={() => { setNudged(false); setWantFollow(f => !f); }}
               className={`inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-full text-sm font-semibold shadow-lg text-white transition-colors ${bandPill.button === 'on' ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'}`}
             >
               <Radio size={16} strokeWidth={2.25} />
