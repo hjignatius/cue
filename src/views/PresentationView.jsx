@@ -1237,9 +1237,6 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
 
   const lastPos = useRef(null);          // follower: the leader's latest message
   const [posTick, setPosTick] = useState(0);
-  const [leaderHere, setLeaderHere] = useState(false);
-  const leaderGoneTimer = useRef(null);
-  useEffect(() => () => clearTimeout(leaderGoneTimer.current), []);
   const sendNowRef = useRef(null);
 
   const onBand = useCallback((event, payload) => {
@@ -1247,22 +1244,13 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     if (event === 'pos' && bandRole === 'follow' && payload?.songId) {
       lastPos.current = payload;
       setPosTick(t => t + 1);
-      setLeaderHere(true);
-      clearTimeout(leaderGoneTimer.current);
-      // The leader sends at least every 2s while leading; 6s of nothing is gone.
-      leaderGoneTimer.current = setTimeout(() => setLeaderHere(false), 6000);
     }
   }, [bandRole]);
   const { send, live, followers, leading: someoneLeads } = useBand(band?.setId, bandRole === 'lead' ? (leading ? 'lead' : null) : bandRole, onBand, wantFollow);
-  // Someone is leading: by presence, or their place arriving (the quicker of
-  // the two when they start; presence also covers the moment they stop).
-  const leaderOn = bandRole === 'follow' && live && (someoneLeads || leaderHere);
+  // Someone is leading while their place keeps arriving (bandSync.js).
+  const leaderOn = bandRole === 'follow' && live && someoneLeads;
   const following = wantFollow && leaderOn;
   followingRef.current = following;
-  // The leader stopping leaves the channel at once; don't wait out the 6s.
-  useEffect(() => {
-    if (!someoneLeads) { clearTimeout(leaderGoneTimer.current); setLeaderHere(false); }
-  }, [someoneLeads]);
 
   // Leader: send now, on every scroll (at most ten a second, and always the
   // last one), on any change of song, key or page, and every 2s besides so a
