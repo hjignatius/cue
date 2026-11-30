@@ -8,7 +8,8 @@
 // Messages:
 //   pos   leader -> followers: { songId, index, key, at?, page?, t }
 //   hello follower -> leader: "I've just joined, where are we?"
-// Presence counts who is following, for the leader's "3 following".
+// Presence counts who is following, for the leader's "3 following": a member
+// with the set open in Present but not following isn't counted.
 //
 // PROTOTYPE: the channel is public, so anyone who has the set's id could send
 // on it. Before release it wants a private channel that only the set's owner
@@ -19,49 +20,72 @@ import { supabase } from './supabase.js';
 
 /**
  * Join the band channel for `setId` as 'lead' or 'follow' (null: not joined).
- * `onMessage(event, payload)` hears the other side. Returns { send, live,
- * followers }: `live` once joined, `followers` the number following now.
+ * `onMessage(event, payload)` hears the other side; `following` is what this
+ * tablet tells the others about itself. Returns { send, live, followers }:
+ * `live` once joined, `followers` the number following now.
  */
-export function useBand(setId, role, onMessage) {
+export function useBand(setId, role, onMessage, following = true) {
   const [live, setLive] = useState(false);
   const [followers, setFollowers] = useState(0);
   const chRef = useRef(null);
   const liveRef = useRef(false);
   const hear = useRef(onMessage);
   hear.current = onMessage;
+  const followingRef = useRef(following);
+  followingRef.current = following;
 
   useEffect(() => {
     if (!supabase || !setId || !role) return undefined;
+    let gone = false;
+    let ch = null;
     const me = `${role}-${Math.random().toString(36).slice(2, 10)}`;
-    const ch = supabase.channel(`band:${setId}`, {
-      config: { broadcast: { self: false, ack: false }, presence: { key: me } },
-    });
-    ch.on('broadcast', { event: 'pos' }, ({ payload }) => hear.current?.('pos', payload));
-    ch.on('broadcast', { event: 'hello' }, ({ payload }) => hear.current?.('hello', payload));
-    ch.on('presence', { event: 'sync' }, () => {
-      const all = Object.values(ch.presenceState()).flat();
-      setFollowers(all.filter(p => p.role === 'follow').length);
-    });
-    ch.subscribe((status) => {
-      const up = status === 'SUBSCRIBED';
-      liveRef.current = up;
-      setLive(up);
-      if (up) {
-        ch.track({ role }).catch(() => {});
-        // Joined, or back after the tablet slept: ask where the band is.
-        if (role === 'follow') ch.send({ type: 'broadcast', event: 'hello', payload: {} }).catch(() => {});
-        hear.current?.('joined', null);
-      }
-    });
-    chRef.current = ch;
+    (async () => {
+      // supabase hands back a channel already open on this topic rather than a
+      // new one. One still leaving (Lead off and on again, or Present closed and
+      // opened) would take this one down with it, so wait for it to go first.
+      const stale = supabase.getChannels().find(c => c.topic === `realtime:band:${setId}`);
+      if (stale) await supabase.removeChannel(stale).catch(() => {});
+      if (gone) return;
+      ch = supabase.channel(`band:${setId}`, {
+        config: { broadcast: { self: false, ack: false }, presence: { key: me } },
+      });
+      ch.on('broadcast', { event: 'pos' }, ({ payload }) => hear.current?.('pos', payload));
+      ch.on('broadcast', { event: 'hello' }, ({ payload }) => hear.current?.('hello', payload));
+      ch.on('presence', { event: 'sync' }, () => {
+        // One entry per tablet, but a tablet that tracks again (following
+        // turned off or on) can briefly show both its old and new state: the
+        // newest one, by `at`, is the one that counts.
+        const now = Object.values(ch.presenceState())
+          .map(metas => metas.reduce((a, b) => ((b.at ?? 0) >= (a.at ?? 0) ? b : a)));
+        setFollowers(now.filter(p => p.role === 'follow' && p.following !== false).length);
+      });
+      ch.subscribe((status) => {
+        const up = status === 'SUBSCRIBED';
+        liveRef.current = up;
+        setLive(up);
+        if (up) {
+          ch.track({ role, following: followingRef.current, at: Date.now() }).catch(() => {});
+          // Joined, or back after the tablet slept: ask where the band is.
+          if (role === 'follow') ch.send({ type: 'broadcast', event: 'hello', payload: {} }).catch(() => {});
+          hear.current?.('joined', null);
+        }
+      });
+      chRef.current = ch;
+    })();
     return () => {
+      gone = true;
       chRef.current = null;
       liveRef.current = false;
       setLive(false);
       setFollowers(0);
-      supabase.removeChannel(ch);
+      if (ch) supabase.removeChannel(ch);
     };
   }, [setId, role]);
+
+  // Following or not, as the leader's count should see it.
+  useEffect(() => {
+    if (live && role === 'follow') chRef.current?.track({ role, following, at: Date.now() }).catch(() => {});
+  }, [live, role, following]);
 
   const send = useCallback((event, payload) => {
     if (!liveRef.current) return;

@@ -491,13 +491,33 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   const pageAnimRef     = useRef(0); // rAF id for an in-flight smooth-paging glide
 
   // Band sync (bandSync.js). `band` is { setId, role: 'lead' | 'follow',
-  // shareOf? }. A follower follows from the start and stops the moment they
-  // move the song themselves (a finger, the wheel, ◀/▶, the pedal); "Back to
-  // leader" picks it up again. The leader starts leading from Tools.
+  // shareOf?, follow? }. A follower who came in by Follow follows from the
+  // start; one who tapped a song is looking at it on their own. Only the band
+  // pill at the top starts or stops following: while following, a finger, the
+  // wheel, ◀/▶, the pedal and auto-scroll are all ignored, so an accidental
+  // touch on stage can't drop anyone out (Howard, 2026-11-30). The leader
+  // starts leading from Tools.
   const bandRole = band?.setId ? band.role : null;
-  const [following, setFollowing] = useState(bandRole === 'follow');
+  const [following, setFollowing] = useState(bandRole === 'follow' && !!band?.follow);
+  const followingRef = useRef(following);
+  followingRef.current = following;
   const [leading, setLeading] = useState(false);
-  const breakAway = useCallback(() => setFollowing(false), []);
+  // Something a follower did that following ignores: the pill says why for a
+  // moment, so the tablet doesn't just seem stuck.
+  const [nudged, setNudged] = useState(false);
+  const nudgeTimer = useRef(null);
+  useEffect(() => () => clearTimeout(nudgeTimer.current), []);
+  const nudge = useCallback(() => {
+    setNudged(true);
+    clearTimeout(nudgeTimer.current);
+    nudgeTimer.current = setTimeout(() => setNudged(false), 2500);
+  }, []);
+  // True when following swallowed the move (and said so).
+  const heldByLeader = useCallback(() => {
+    if (!followingRef.current) return false;
+    nudge();
+    return true;
+  }, [nudge]);
   // The leader's key for the song they're on, which a follower plays in.
   const [leaderKey, setLeaderKey] = useState(null); // { songId, key }
 
@@ -864,9 +884,11 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     clearTimeout(pagingIdleTimer.current);
     pagingTargetRef.current = null;
   }, []);
-  // The wheel is always deliberate, so it also stops a follower following. A
-  // touch only does once it moves (onTouchMove): a tap to peek at a chord doesn't.
-  const takeOverAndBreak = useCallback(() => { takeOverFromGlide(); breakAway(); }, [takeOverFromGlide, breakAway]);
+  // A follower's sheet doesn't scroll (it's overflow-hidden while following);
+  // a finger or the wheel on it only gets the pill's reminder.
+  const onSheetWheel = useCallback(() => { if (!heldByLeader()) takeOverFromGlide(); }, [heldByLeader, takeOverFromGlide]);
+  const onSheetTouchStart = useCallback(() => { if (!followingRef.current) takeOverFromGlide(); }, [takeOverFromGlide]);
+  const onSheetTouchMove = useCallback(() => { if (followingRef.current) nudge(); }, [nudge]);
   // A song change resets the destination and cancels any glide — the new song
   // loads at its top (an instant cut). PDF paging resets to page 1.
   useEffect(() => {
@@ -993,9 +1015,9 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   // Shared navigation, reused by the keyboard/pedal and the on-screen ◀/▶. The
   // advancesWithinSong decides the meaning: WITHIN the song (via the
   // advance seam), OFF skips song-to-song (today's default for a text song).
-  // A follower moving the song themselves stops following (breakAway).
-  const prev = useCallback(() => { breakAway(); return advancesWithinSong ? withinSongAdvance(-1) : goTo(index - 1); }, [advancesWithinSong, withinSongAdvance, goTo, index, breakAway]);
-  const next = useCallback(() => { breakAway(); return advancesWithinSong ? withinSongAdvance(1)  : goTo(index + 1); }, [advancesWithinSong, withinSongAdvance, goTo, index, breakAway]);
+  // While following, the leader moves the song (heldByLeader).
+  const prev = useCallback(() => { if (heldByLeader()) return; return advancesWithinSong ? withinSongAdvance(-1) : goTo(index - 1); }, [advancesWithinSong, withinSongAdvance, goTo, index, heldByLeader]);
+  const next = useCallback(() => { if (heldByLeader()) return; return advancesWithinSong ? withinSongAdvance(1)  : goTo(index + 1); }, [advancesWithinSong, withinSongAdvance, goTo, index, heldByLeader]);
 
   // Step down from what is actually ON SCREEN, not from a stored size the fit
   // limit is overriding. Rotate an iPad from landscape to portrait and the
@@ -1229,7 +1251,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       leaderGoneTimer.current = setTimeout(() => setLeaderHere(false), 6000);
     }
   }, [bandRole]);
-  const { send, live, followers } = useBand(band?.setId, bandRole === 'lead' ? (leading ? 'lead' : null) : bandRole, onBand);
+  const { send, live, followers } = useBand(band?.setId, bandRole === 'lead' ? (leading ? 'lead' : null) : bandRole, onBand, following);
 
   // Leader: send now, on every scroll (at most ten a second, and always the
   // last one), on any change of song, key or page, and every 2s besides so a
@@ -1274,8 +1296,11 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     }
   }, [posTick, following, index, songIsPdf, mode, pdfCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A follower starting their own auto-scroll is moving the song themselves.
-  useEffect(() => { if (scrolling) breakAway(); }, [scrolling, breakAway]);
+  // Auto-scroll is the leader's while following: a follower's own is stopped
+  // (pressed while following, or still running when they tap Follow).
+  useEffect(() => {
+    if (scrolling && following) { setScrolling(false); nudge(); }
+  }, [scrolling, following, nudge]);
 
   // Follower, scrolling song: glide toward the leader's line. The target is
   // measured again five times a second (a PDF's pages arrive late, and text
@@ -1512,13 +1537,16 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     )}
   </>);
 
-  // What the band pill says, or null for no pill.
+  // What the band pill says, or null for no pill. A follower's pill is the
+  // switch: green while following (tap to stop), red when not (tap to follow).
   const bandPill = bandRole === 'lead'
     ? (leading ? { dot: live, text: live ? `Leading · ${followers} following` : 'Leading · connecting…' } : null)
     : bandRole === 'follow'
       ? (following
-        ? { dot: live && leaderHere, text: !live ? 'Connecting to the band…' : leaderHere ? 'Following the leader' : 'Waiting for the leader…' }
-        : { button: true, text: 'Back to leader' })
+        ? { button: 'on', label: 'Stop following the leader',
+            text: nudged ? 'Following · tap here to move it yourself'
+              : !live ? 'Following · connecting…' : leaderHere ? 'Following the leader' : 'Following · waiting for the leader' }
+        : { button: 'off', label: 'Follow the leader', text: 'Follow the leader' })
       : null;
 
   return (
@@ -1532,16 +1560,19 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
           </span>
         </div>
       )}
-      {/* Band pill — below the source badge when there is one. Only "Back to
-          leader" takes a tap; the rest is pointer-transparent like the badge. */}
+      {/* Band pill — below the source badge when there is one. A follower's
+          is the follow switch; the leader's is pointer-transparent like the badge. */}
       {bandPill && (
         <div className={`fixed left-1/2 -translate-x-1/2 z-[55] ${bandPill.button ? '' : 'pointer-events-none'}`} style={{ top: sourceLabel ? 36 : 8 }}>
           {bandPill.button ? (
             <button
               type="button"
-              onClick={() => setFollowing(true)}
-              className="px-4 py-2 rounded-full text-sm font-semibold shadow-lg bg-indigo-600 hover:bg-indigo-500 text-white"
+              aria-label={bandPill.label}
+              aria-pressed={bandPill.button === 'on'}
+              onClick={() => { setNudged(false); setFollowing(f => !f); }}
+              className={`inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-full text-sm font-semibold shadow-lg text-white transition-colors ${bandPill.button === 'on' ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-rose-600 hover:bg-rose-500'}`}
             >
+              <Radio size={16} strokeWidth={2.25} />
               {bandPill.text}
             </button>
           ) : (
@@ -1588,9 +1619,9 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
           turn={song?.pdfRotate}
           pageTurns={song?.pdfPageTurns}
           onReady={pdfReady}
-          onTapPrev={() => { breakAway(); pdfTapTurn(-1); }}
-          onTapNext={() => { breakAway(); pdfTapTurn(1); }}
-          onGoPage={(n) => { breakAway(); setPdfPage(n); }}
+          onTapPrev={() => { if (!heldByLeader()) pdfTapTurn(-1); }}
+          onTapNext={() => { if (!heldByLeader()) pdfTapTurn(1); }}
+          onGoPage={(n) => { if (!heldByLeader()) setPdfPage(n); }}
           dark={dark}
         />
       )}
@@ -1608,7 +1639,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
           scrolls with the pages; strokes are anchored per-page so they line up in
           Full Page mode too. */}
       {songIsPdf && mode === 'scroll' && (
-        <div ref={scrollRef} onTouchStart={takeOverFromGlide} onTouchMove={breakAway} onWheel={takeOverAndBreak} className="absolute inset-0 overflow-y-auto px-4 md:px-8 py-4">
+        <div ref={scrollRef} onTouchStart={onSheetTouchStart} onTouchMove={onSheetTouchMove} onWheel={onSheetWheel} className={`absolute inset-0 ${following ? 'overflow-y-hidden' : 'overflow-y-auto'} px-4 md:px-8 py-4`}>
           <div className="relative">
             <PdfPageStack songId={song?.id} turn={song?.pdfRotate} pageTurns={song?.pdfPageTurns} onReady={setPdfCount} dark={dark} />
             {song?.id && !inkOff && (
@@ -1653,10 +1684,10 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
             ref={scrollRef}
             onPointerDownCapture={onLyricPointerDown}
             onPointerUpCapture={onLyricPointerUp}
-            onTouchStart={takeOverFromGlide}
-            onTouchMove={breakAway}
-            onWheel={takeOverAndBreak}
-            className="absolute inset-0 overflow-y-auto py-6"
+            onTouchStart={onSheetTouchStart}
+            onTouchMove={onSheetTouchMove}
+            onWheel={onSheetWheel}
+            className={`absolute inset-0 ${following ? 'overflow-y-hidden' : 'overflow-y-auto'} py-6`}
           >
             <div className="pl-14 pr-6 md:px-12" style={isNarrow ? undefined : { width: lyricColWidth }}>
             {/* relative wrapper so the canvas can use position:absolute inset-0 */}
