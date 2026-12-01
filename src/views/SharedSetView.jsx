@@ -11,11 +11,12 @@ import { loadSavedShares, persistSavedShares, syncBookmark } from '../utils/shar
 import { contentHash, contentDiffFields, normalizeTitle } from '../utils/contentHash.js';
 import { loadAnnotatedSongIds, flushAllAnnotationQueues } from '../utils/annotations.js';
 import PresentationView from './PresentationView.jsx';
+import { useBand } from '../lib/bandSync.js';
 import EditorView from './EditorView.jsx';
 import VersionPicker from '../components/VersionPicker.jsx';
 import { readPlayChoices, otherVersions, pickedCopy, playsMine, copyStanding, newerThan, legacyCopyState } from '../utils/shareVersions.js';
 import { isMine, bookNamed, inBook } from '../utils/books.js';
-import { Bookmark, BookmarkCheck, Library, Settings, Tv, Copy, Check, CloudOff, Award, ArrowDownAZ, House, Plus, Cloud, Equal, EqualNot, ArrowLeft, ArrowRight } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Library, Settings, Tv, Copy, Check, CloudOff, Award, ArrowDownAZ, House, Plus, Cloud, Equal, EqualNot, ArrowLeft, ArrowRight, Radio } from 'lucide-react';
 import RoundButton, { ROUND_FILL_NIGHT, ROUND_FILL_DAY_CHROME, ROUND_SIZE_ACTION, ROUND_SIZE_COMPACT, GLASS, MIN_TOUCH_TARGET } from '../components/RoundButton.jsx';
 import SettingsPanel from '../components/SettingsPanel.jsx';
 import SegmentedControl from '../components/SegmentedControl.jsx';
@@ -132,6 +133,9 @@ export default function SharedSetView() {
   }), []);
   const { ref: ptrRef, pull: ptrPull, refreshing: ptrRefreshing } = usePullToRefresh(pullRefresh);
   const [viewerKeys] = useState(loadViewerKeys);
+  // Is the band's leader leading this set now? Follow shows only while they
+  // are. Present listens for itself, so this lets go while it's open.
+  const { leading: leaderLive } = useBand(presenting ? null : setData?.set?.id, 'watch', null);
 
   // Bookmark state
   const [savedShares, setSavedShares] = useState(loadSavedShares);
@@ -647,7 +651,9 @@ export default function SharedSetView() {
   // and only the ones actually playing. Present must not let you draw on the
   // publisher's version — ink would be stored under THEIR song id, leaving two
   // sets of marks for what you think of as one song.
-  function present(base, startIndex) {
+  // `follow`: came in by Follow, so Present follows the band's leader from the
+  // start (it opens on the first song and goes to the leader's when it hears).
+  function present(base, startIndex, follow = false) {
     const annotatable = new Set();
     const shareOf = new Map();   // your song's id -> the shared song it plays for
     const songs = base.map(s => {
@@ -656,7 +662,7 @@ export default function SharedSetView() {
       if (local) { annotatable.add(local.id); shareOf.set(local.id, s.id); return local; }
       return s;
     });
-    setPresenting({ songs, startIndex, annotatable, shareOf });
+    setPresenting({ songs, startIndex, annotatable, shareOf, follow });
   }
 
   // Changing your own version from Present (Edit, Full Page) keeps the TV
@@ -993,6 +999,7 @@ export default function SharedSetView() {
         sourceLabel={presenting.annotatable?.size
           ? (presenting.annotatable.size === presenting.songs.length ? 'Playing your copies' : 'Playing your copies where you chose them')
           : 'Playing shared versions'}
+        band={setData?.set?.id ? { setId: setData.set.id, role: 'follow', shareOf: presenting.shareOf, follow: !!presenting.follow } : null}
       />
     );
   }
@@ -1115,7 +1122,21 @@ export default function SharedSetView() {
             {isBookmarked ? <BookmarkCheck size={22} /> : <Bookmark size={22} />}
           </RoundButton>
           {/* No whole-set Present button: Howard never used it (2026-11-01).
-              Tapping a song's title presents the set from that song. */}
+              Tapping a song's title presents the set from that song, on your
+              own. Follow presents it following the band's leader: their song,
+              their place in it, their key (Howard, 2026-11-30). In the set's
+              own order, which is the leader's, whatever this list is sorted by.
+              Only while the leader is leading: there's nothing to follow before. */}
+          {leaderLive && <button
+            type="button"
+            onClick={() => present(enriched, 0, true)}
+            aria-label="Follow the leader"
+            title="Present this set following the band's leader: their song, their place in it, and their key."
+            className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+          >
+            <Radio size={18} strokeWidth={2.25} />
+            Follow
+          </button>}
           {/* Settings */}
           <RoundButton
             size={ROUND_SIZE_ACTION}

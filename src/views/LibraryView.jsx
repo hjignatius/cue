@@ -3321,7 +3321,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
             onUpdateSong={handleUpdateSong}
             onOpenSettings={openAiSettings}
             onDeleteSet={handleDeleteSet}
-            onPresent={(presentSongs, idx = 0) => onPresent(presentSongs, idx)}
+            onPresent={(presentSongs, idx = 0) => onPresent(presentSongs, idx, { setId: activeSet?.id })}
             onEdit={(song, idx, allSongs) => onEditSong?.(song, idx, allSongs)}
             border={border}
           />
