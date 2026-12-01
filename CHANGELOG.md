@@ -3,6 +3,36 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.0 — 2026-12-01
+
+### Band sync
+
+- **The band follows the leader.** One person presents the set and taps
+  **Lead** in Tools; everyone who opened the set's shared link can tap
+  **Follow** and their tablet moves with the leader's: the same song, the same
+  key, the same line, or the same page of a PDF in Full Page. Following
+  ignores fingers, ◀ / ▶, pedals and auto-scroll, so a bump on stage can't
+  throw anyone out. A small, faded **Unfollow** / **Follow** button at the top
+  is the only switch, and lights up when a follower tries to move the song.
+- **Only the set's owner can lead.** Leading needs you signed in, and the set
+  published and shared. Followers need no account.
+- **The leader sees who's following.** The label at the top reads
+  **Leading · 3 following**. A tablet that goes to sleep drops off the count
+  rather than being counted twice when it wakes.
+
+### PDF songs
+
+- **PDF songs change key.** Set the song's Key and use Transpose: Cue covers
+  the chords printed on the page and writes them again in the new key, in the
+  preview and in Present. It reads rows of chords, chords in brackets, rows
+  that start with a label such as "V1:", and pages whose fonts hide their
+  letters. Printed chord diagrams are hidden and the chord panel shows the new
+  key's shapes; a page with only diagrams gets Cue's own diagrams drawn in.
+  A scanned page has no text to read and stays in its printed key.
+- **The capo works on PDFs.** The page is drawn in the shapes you finger,
+  spelled for that key (E♭ and B♭ rather than D♯ and A♯), and Present shows
+  **Capo 2** at the top of the page.
+
 ## v2.0.14 — 2026-11-24
 
 ### Present

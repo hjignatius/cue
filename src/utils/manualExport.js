@@ -195,6 +195,7 @@ function manualHTML() {
     <li class="toc-h2">Count-In</li>
     <li class="toc-h2">Auto-Scroll</li>
     <li class="toc-h2">Navigating a Set</li>
+    <li class="toc-h2">Leading the Band</li>
     <li class="toc-h2">Page-Turner Pedals &amp; How Songs Advance</li>
     <li class="toc-h2">Present Settings</li>
     <li class="toc-h2">Editing During Performance</li>
@@ -540,10 +541,15 @@ G|----0------7----|</pre>
 <p>Both are staged until you <strong>Save</strong> — <strong>Revert</strong> discards a PDF you picked by mistake, and nothing is written until you save. If the song is in a published set, saving a replacement re-uploads the new sheet the next time you publish.</p>
 <p>Either way, the metadata bar still applies — give it a Title, Artist, Key, Tempo and so on — and the <strong>Display</strong> toggle chooses how it shows in Present (scroll through its pages, or Full Page). You don't edit the PDF's contents, but you can:</p>
 <ul>
-  <li><strong>Add chord diagrams.</strong> Type the chords the song uses into the text box (e.g. <code>[G] [C] [D] [Em]</code>) and their diagrams appear in the chord sidebar and over the sheet in Present, toggled on/off like any song. Because a PDF can't be transposed, its diagrams always render at the key you type — Transpose is disabled for PDFs.</li>
+  <li><strong>Show it in another key.</strong> Set the song's <strong>Key</strong> in the metadata bar, then use <strong>Transpose</strong> as on any song. Cue finds the chords printed on the page, covers each one and writes it again in the new key, in the page's own size and colour: rows of chords over the lyrics, chords in brackets, and rows that start with a label such as <code>V1:</code> or <code>Chorus:</code>. It does this in the preview, and in Present (scrolling or Full Page).
+    <p><strong>Chord diagrams printed on the page</strong> would teach the old key's shapes, so Cue hides them, and the chord panel shows the new key's shapes instead. A page whose chords are printed only as diagrams, with no chord names, gets Cue's own diagrams of the moved chords drawn in their place.</p>
+    <p><strong>A capo</strong> works as it does on a text song: the page is drawn in the shapes you finger, and the chords are spelled for that key (C with a capo on 2 is fingered in B♭, so you see E♭ and B♭, not D♯ and A♯). Present shows <strong>Capo 2</strong> at the top of the page, since a PDF has no Key line to put it beside.</p>
+    <p><strong>What can't move.</strong> A <strong>scanned</strong> PDF, a photo of the page, has no text for Cue to read, so it stays in its printed key; the editor says so above the sheet. A word in brackets that isn't a chord, such as <code>[stop]</code>, or a key named in a note (&ldquo;original key (C#)&rdquo;), is left as printed. The exported set PDF prints PDF pages as they were printed.</p>
+  </li>
+  <li><strong>Add chord diagrams.</strong> Type the chords the song uses into the text box (e.g. <code>[G] [C] [D] [Em]</code>) and their diagrams appear in the chord sidebar and over the sheet in Present, toggled on/off like any song. With nothing typed, the panel lists the chords Cue read off the page. Typed chords move with Transpose only when Cue can move the page's chords too, so the panel always matches the page.</li>
   <li><strong>Annotate it in Present</strong> (see below), and share it in a published set (see <em>Shared Sets</em>).</li>
   <li><strong>Tap its links.</strong> Links in the PDF work in Cue, with a faint blue tint over each so you can see where they are. A web link (a YouTube video, a lesson, a site) opens in Safari; come back to Cue from the app switcher. A link to another page of the same PDF, such as a contents page, goes to that page, in the preview and in Present. In Full Page, a tap on a link opens it, and a tap anywhere else turns the page as usual. While you're drawing, the pen gets the page and links don't respond. Links stay with the PDF only: a page brought in as a chart leaves its links behind. A song cut from a book keeps its web links but not its links to other pages of the book, which would have nowhere to go.</li>
-  <li><strong>Use the AI menu.</strong> The tools that <em>research</em> a song work on a PDF, because they go by its title and any chords you typed rather than by reading the sheet: <strong>Fill in song details</strong> (which identifies the song from its title alone when you haven't typed anything), <strong>Find music online</strong>, <strong>Add missing chord shapes</strong>, <strong>Strumming pattern</strong> and <strong>Ask about music</strong>. The tools that <em>rewrite chart text</em> are greyed out, since a PDF has none to rewrite — <strong>Clean up formatting</strong>, <strong>Detect structure</strong> and <strong>Condense</strong> — and so is <strong>Transposing advice</strong>, because its suggestions are applied by transposing, which a PDF deliberately ignores.</li>
+  <li><strong>Use the AI menu.</strong> The tools that <em>research</em> a song work on a PDF, because they go by its title and any chords you typed rather than by reading the sheet: <strong>Fill in song details</strong> (which identifies the song from its title alone when you haven't typed anything), <strong>Find music online</strong>, <strong>Add missing chord shapes</strong>, <strong>Strumming pattern</strong> and <strong>Ask about music</strong>. The tools that <em>rewrite chart text</em> are greyed out, since a PDF has none to rewrite — <strong>Clean up formatting</strong>, <strong>Detect structure</strong> and <strong>Condense</strong> — and so is <strong>Transposing advice</strong>, which is for text songs.</li>
 </ul>
 
 <h2>Annotation Overlay</h2>
@@ -650,6 +656,7 @@ Bb,8-10-11-10,1243</pre>
   <tr><td><strong>YouTube</strong></td><td>Opens the song's YouTube URL in an overlay player. Dimmed when the song has no URL saved.</td></tr>
   <tr><td><strong>Ink</strong></td><td>Toggles annotation mode so you can draw over the song — see <em>Annotations</em>. An Apple Pencil always draws even when this is off. It switches itself off in two places: when you move to the <strong>Controls</strong> tab, since the button that armed it is no longer on screen, and when you clear every stroke, since there is nothing left to draw on. Hidden on the shared-set viewer.</td></tr>
   <tr><td><strong>Chords</strong></td><td>Shows or hides the chord diagram panel. A song with no chord names keeps the panel closed, since it would have nothing to list. Press <strong>C</strong> to open it for that song only.</td></tr>
+  <tr><td><strong>Lead</strong> (a dot with waves)</td><td>Leads the band: every tablet following this set moves with yours — see <em>Leading the Band</em>. Shown when you present one of your sets.</td></tr>
 </table>
 
 <h3>Moving, hiding and fading</h3>
@@ -702,6 +709,25 @@ Bb,8-10-11-10,1243</pre>
 <h2>Navigating a Set</h2>
 <p>When presenting a set, use the <strong>◀</strong> and <strong>▶</strong> buttons on the floating control panel to move between songs. They dim at the first and last song. You can also use the keyboard arrow keys (<code>←</code> <code>↑</code> / <code>→</code> <code>↓</code>), Page Up / Page Down, or a page-turner pedal — see <em>Page-Turner Pedals</em> below.</p>
 <p><strong>Starting from any song:</strong> select a song in the Setlist column by tapping its row, then tap <strong>Present</strong>. Presentation starts from that song and continues forward through the rest of the set.</p>
+
+<h2>Leading the Band</h2>
+<p>One person leads, and everyone else's tablet follows: the same song, in the same key, scrolled to the same line or turned to the same page. The band shares a set the usual way, and each member opens its link; nobody else needs an account.</p>
+<h3>To lead</h3>
+<ol>
+  <li><strong>Sign in</strong> and <strong>publish and share</strong> the set (see <em>Shared Sets &amp; Cloud Sync</em>). Only the set's owner, signed in, can lead it, so nobody with the link can move everyone's screens.</li>
+  <li>Present the set from your Library, open <strong>Tools</strong> and tap <strong>Lead</strong>. A small label at the top reads <strong>Leading · 3 following</strong>, counting the tablets following now.</li>
+  <li>Play as usual: change songs, scroll by hand or with auto-scroll, change the key, turn pages with the pedal. Every follower moves with you.</li>
+  <li>Tap <strong>Lead</strong> again to stop, or leave Present. Followers' tablets are theirs again at once.</li>
+</ol>
+<p>If Lead can't start, the label says why for a few seconds: <strong>Sign in to lead the band</strong>, or <strong>Share this set, then lead it</strong>.</p>
+<h3>To follow</h3>
+<ul>
+  <li>Open the set's shared link. While the leader is leading, a green <strong>Follow</strong> button appears at the top of the set; tap it and Present opens wherever the leader is.</li>
+  <li>While you follow, the leader moves your song. A finger, the scroll wheel, ◀ / ▶, a pedal and auto-scroll are ignored, so a bump on stage can't throw you out. Try one and a small <strong>Unfollow</strong> button at the top lights up to show why.</li>
+  <li>Tap <strong>Unfollow</strong> to go your own way, and <strong>Follow</strong> to rejoin. They're small and faded so they take little of the page. You always play in the leader's key.</li>
+  <li>If you open a song from the set on your own, you aren't following until you tap <strong>Follow</strong>. When the leader stops, the button goes away; when they start again, you follow again.</li>
+</ul>
+<div class="tip"><strong>Wi-Fi:</strong> the leader's moves go through Cue's server, so every tablet needs an internet connection, though not the same network. A follower whose tablet went to sleep picks up where the leader is when it wakes.</div>
 
 <h2>Page-Turner Pedals &amp; How Songs Advance</h2>
 <p>A Bluetooth page-turner pedal pairs with an iPad as a keyboard, so it works in Present mode with no setup — each press sends a key Cue already listens for. Cue maps <strong>Next</strong> to <code>→</code>, <code>↓</code>, or <code>Page Down</code>, and <strong>Previous</strong> to <code>←</code>, <code>↑</code>, or <code>Page Up</code>. The on-screen ◀ / ▶ and the arrow keys do the same, and a held pedal turns one page, not several. What Next / Previous <em>do</em> is set two ways:</p>
@@ -851,6 +877,7 @@ Pulling will discard them. Continue?</pre>
 <p>The landing screen is skipped on repeat visits and for sets you've already bookmarked.</p>
 <p>In the viewer you can:</p>
 <ul>
+  <li><strong>Follow</strong> — shown only while the set's owner is leading the band. It opens Present wherever the leader is, and your tablet follows theirs — see <em>Leading the Band</em>.</li>
   <li><strong>Present All</strong> — launches Present mode from the first song. Tap a song's title to present from that song. PDF lead sheets render just as they do in your own library.</li>
   <li><strong>Key</strong> — each song shows the key it plays in.</li>
   <li><strong>Three symbols per song</strong> — your version on the left, the shared one on the right, and a TV between them pointing at the one that plays. A line under the title says the same thing in words, and a key above the list explains the symbols that set uses.
