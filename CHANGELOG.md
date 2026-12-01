@@ -3,6 +3,15 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.1 — 2026-12-01
+
+### Band sync
+
+- **Band sync connects on the live site.** In 2.1.0 the leader stayed on
+  "Leading · connecting…" and followers never saw Follow: Cue's connection
+  key had a stray line break that the live channel couldn't accept. Nothing
+  else was affected.
+
 ## v2.1.0 — 2026-12-01
 
 ### Band sync
