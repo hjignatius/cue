@@ -63,6 +63,41 @@ export function songIndexFor(songs, songId, index, shareOf) {
 }
 
 /**
+ * The leader's speed in lines a second, from `trail` (their recent places,
+ * { at, when } in ms, oldest first) and where they are now. Still for the last
+ * 0.2s is stopped, whatever came before, so a follower doesn't carry on past
+ * where the leader stopped.
+ */
+export function speedOf(trail, at, now) {
+  const back = (ms) => trail.find(s => now - s.when <= ms);
+  const recent = back(200);
+  if (!recent || Math.abs(at - recent.at) < 0.005) return 0;
+  const from = back(600) || trail[0];
+  const secs = (now - from.when) / 1000;
+  return secs >= 0.15 ? (at - from.at) / secs : 0;
+}
+
+// A place a follower may be off by before the leader says where they are:
+// an eighth of a line. And the most often the leader says it: four a second,
+// or ten while they're off by more than a line (a flick, a jump).
+export const STRAY_LINES = 0.12;
+export const STRAY_EVERY_MS = 250;
+export const FAR_LINES = 1;
+export const FAR_EVERY_MS = 100;
+
+/**
+ * Has the leader strayed from where followers will be predicting, given the
+ * last place `sent` ({ at, v, when })? Nothing sent yet is strayed.
+ */
+export function strayed(sent, at, now) {
+  if (!sent) return true;
+  const predicted = sent.at + sent.v * (now - sent.when) / 1000;
+  const off = Math.abs(at - predicted);
+  const since = now - sent.when;
+  return off > FAR_LINES ? since >= FAR_EVERY_MS : off > STRAY_LINES && since >= STRAY_EVERY_MS;
+}
+
+/**
  * Read a scroller's anchors from the page: every element matching `selector`,
  * its line from `attr` (less `base`, so PDF page 1 is 0), measured from the top
  * of the scrolled content.

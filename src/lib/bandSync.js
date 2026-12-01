@@ -6,10 +6,10 @@
 // stored; each message is a few numbers (bandPosition.js says what they mean).
 //
 // Messages:
-//   pos   leader -> everyone: { songId, index, key, at?, page?, t }, on every
-//         move and every 2s besides
+//   pos   leader -> everyone: { songId, index, key, at?, v?, page?, t }, when
+//         their place strays from what followers predict, and every 2s
 //   hello member -> leader: "I've just joined, where are we?"
-//   here  follower -> leader: { id, following }, every 4s
+//   here  follower -> leader: { id, following }, every 10s and on any change
 //   bye   either way: { id }, on leaving
 //
 // Who is there is told by these messages, not by the server's list of who is
@@ -17,7 +17,7 @@
 // and the server goes on listing it until it times the connection out; if it
 // wakes as a new page, it was listed twice (Howard saw "4 following" from 3
 // tablets, 2026-11-30). So: the leader counts the followers heard from in the
-// last 10s, and a member takes it someone is leading while their place keeps
+// last 25s, and a member takes it someone is leading while their place keeps
 // arriving. A sleeping tablet isn't following anyone, and drops off the count.
 // Each tab keeps one id (sessionStorage), so a page that reloads on waking is
 // the same follower, not a second one.
@@ -29,8 +29,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase.js';
 
-const HERE_EVERY_MS = 4000;    // a follower says it's there
-const HERE_FOR_MS = 10000;     // and counts this long after
+const HERE_EVERY_MS = 10000;   // a follower says it's there
+const HERE_FOR_MS = 25000;     // and counts this long after (two missed, and some)
 const LEADER_FOR_MS = 6000;    // the leader sends every 2s; 6s of nothing is gone
 
 // This tab's id on the channel: the same across a reload, new in a new tab.
@@ -147,7 +147,7 @@ export function useBand(setId, role, onMessage, following = true) {
     };
   }, [setId, role]);
 
-  // Following or not, told at once rather than at the next 4s.
+  // Following or not, told at once rather than at the next check-in.
   useEffect(() => {
     if (live && role === 'follow') {
       chRef.current?.send({ type: 'broadcast', event: 'here', payload: { id: me.current, following } }).catch(() => {});

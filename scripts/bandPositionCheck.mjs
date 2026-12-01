@@ -3,7 +3,7 @@
 //
 // Run: node scripts/bandPositionCheck.mjs
 
-import { framed, placeAt, topOf, songIndexFor } from '../src/utils/bandPosition.js';
+import { framed, placeAt, topOf, songIndexFor, speedOf, strayed } from '../src/utils/bandPosition.js';
 
 let passed = 0, failed = 0;
 function check(name, got, want) {
@@ -53,6 +53,42 @@ check('the leader\'s song by id', songIndexFor(songs, 'c', 0, shareOf), 2);
 check('the follower\'s own copy of it', songIndexFor(songs, 'b', 0, shareOf), 1);
 check('a song the follower lacks: the same place in the set', songIndexFor(songs, 'zz', 1, shareOf), 1);
 check('a song they lack, past their set', songIndexFor(songs, 'zz', 7, shareOf), -1);
+
+// The leader's messages, simulated: the leader's place every 100ms as the
+// app looks at it, a message whenever it has strayed from what followers
+// predict, and the 2s heartbeat. Returns the messages sent and the furthest a
+// follower predicting from them was from the leader (in lines).
+function simulate(path, secs) {
+  let sent = null, trail = [], msgs = 0, worst = 0, beat = 0;
+  for (let now = 0; now <= secs * 1000; now += 100) {
+    const at = path(now / 1000);
+    trail.push({ at, when: now });
+    while (now - trail[0].when > 1000) trail.shift();
+    const send = () => { sent = { at, v: speedOf(trail, at, now), when: now }; msgs++; };
+    if (strayed(sent, at, now)) send();
+    else if (now - beat >= 2000) { beat = now; send(); }
+    const predicted = sent.at + sent.v * Math.min(4, (now - sent.when) / 1000);
+    worst = Math.max(worst, Math.abs(predicted - at));
+  }
+  return { msgs, worst };
+}
+
+// Auto-scroll: 100 lines in 3 minutes.
+const auto = simulate(t => t * 100 / 180, 180);
+check('auto-scroll: no more than the heartbeat, about 30 a minute', auto.msgs <= 95, true);
+check('auto-scroll: a follower is never off by more than a fifth of a line', auto.worst < 0.2, true);
+console.log(`  auto-scroll, 3 min: ${auto.msgs} messages (was ~1800), off by at most ${auto.worst.toFixed(3)} lines`);
+
+// Auto-scroll that stops at 60s and starts again at 70s.
+const stop = simulate(t => (t < 60 ? t : t < 70 ? 60 : t - 10) * 100 / 180, 120);
+check('a stop: a follower overshoots by under a third of a line', stop.worst < 0.33, true);
+console.log(`  stop and start, 2 min: ${stop.msgs} messages, off by at most ${stop.worst.toFixed(3)} lines`);
+
+// A finger: a flick from line 10 to line 30 that slows over 1.5s, then still.
+const flick = simulate(t => (t < 1 ? 10 : t < 2.5 ? 10 + 20 * (1 - (1 - (t - 1) / 1.5) ** 2) : 30), 10);
+check('a flick: at most ten a second while it moves, then quiet', flick.msgs <= 10 * 2 + 5, true);
+check('a flick: a follower is never more than 3 lines behind', flick.worst < 3, true);
+console.log(`  flick, 10 s: ${flick.msgs} messages, off by at most ${flick.worst.toFixed(2)} lines while moving`);
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

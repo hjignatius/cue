@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, Pencil, Radio, Settings as SettingsIcon } from 'lucide-react';
 import { useBand } from '../lib/bandSync.js';
-import { anchorsOf, placeAt, topOf, songIndexFor } from '../utils/bandPosition.js';
+import { anchorsOf, placeAt, topOf, songIndexFor, speedOf, strayed } from '../utils/bandPosition.js';
 import PresentControls, { PRESENT_CONTROL_IDLE_OPACITY, PRESENT_CONTROL_EDGE_MARGIN } from '../components/PresentControls.jsx';
 import { panelMetrics, panelGlyph } from '../utils/presentPanelSize.js';
 import RoundButton, { ROUND_FILL_NIGHT, ROUND_FILL_DAY, MIN_TOUCH_TARGET, GLASS } from '../components/RoundButton.jsx';
@@ -1242,7 +1242,8 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   const onBand = useCallback((event, payload) => {
     if (event === 'hello' && bandRole === 'lead') sendNowRef.current?.();
     if (event === 'pos' && bandRole === 'follow' && payload?.songId) {
-      lastPos.current = payload;
+      // When it arrived, by this tablet's clock: the leader's clock may differ.
+      lastPos.current = { ...payload, got: performance.now() };
       setPosTick(t => t + 1);
     }
   }, [bandRole]);
@@ -1252,32 +1253,52 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   const following = wantFollow && leaderOn;
   followingRef.current = following;
 
-  // Leader: send now, on every scroll (at most ten a second, and always the
-  // last one), on any change of song, key or page, and every 2s besides so a
-  // tablet that joins or wakes catches up.
+  // Leader: where they are, and how fast they're moving (`v`, lines a
+  // second). A follower carries on at that speed between messages, so a
+  // steady scroll needs only the 2s heartbeat: a message goes out when the
+  // leader's place strays from what the followers will be predicting (a
+  // nudge, a flick, a stop), at most four a second, and at once on any change
+  // of song, key or page. Supabase counts each message once per tablet that
+  // gets it, and a scroll sent ten times a second made a two-hour gig ~300,000
+  // of the free plan's 2 million a month (2026-12-01).
+  const sent = useRef(null);       // the last place sent: { at, v, when }
+  const trail = useRef([]);        // the leader's recent places: { at, when }
+  const placeNow = useCallback(() => {
+    const el = scrollRef.current;
+    return el ? placeAt(anchorsNow(el), el.scrollTop) : null;
+  }, [anchorsNow]);
   const sendNow = useCallback(() => {
     if (!song) return;
+    const now = performance.now();
     const p = { songId: song.id, index, key: song.displayKey || null, t: Date.now() };
     if (songIsPdf && mode === 'page') p.page = pdfPage;
-    else if (scrollRef.current) p.at = placeAt(anchorsNow(scrollRef.current), scrollRef.current.scrollTop);
+    else {
+      const at = placeNow();
+      if (at != null) {
+        p.at = at;
+        p.v = speedOf(trail.current, at, now);
+        sent.current = { at, v: p.v, when: now };
+      }
+    }
     send('pos', p);
-  }, [song, index, songIsPdf, mode, pdfPage, anchorsNow, send]);
+  }, [song, index, songIsPdf, mode, pdfPage, placeNow, send]);
   sendNowRef.current = sendNow;
   useEffect(() => {
     if (!leading || !live) return undefined;
+    trail.current = [];
     sendNowRef.current();
-    const el = scrollRef.current;
-    let last = 0, timer = null;
-    const onScroll = () => {
-      clearTimeout(timer);
+    const look = setInterval(() => {
+      if (songIsPdf && mode === 'page') return;
       const now = performance.now();
-      if (now - last >= 100) { last = now; sendNowRef.current(); }
-      else timer = setTimeout(() => { last = performance.now(); sendNowRef.current(); }, 100 - (now - last));
-    };
-    el?.addEventListener('scroll', onScroll, { passive: true });
+      const at = placeNow();
+      if (at == null) return;
+      trail.current.push({ at, when: now });
+      while (trail.current.length && now - trail.current[0].when > 1000) trail.current.shift();
+      if (strayed(sent.current, at, now)) sendNowRef.current();
+    }, 100);
     const beat = setInterval(() => sendNowRef.current(), 2000);
-    return () => { el?.removeEventListener('scroll', onScroll); clearTimeout(timer); clearInterval(beat); };
-  }, [leading, live, index, songIsPdf, mode, pdfPage, song?.displayKey]);
+    return () => { clearInterval(look); clearInterval(beat); };
+  }, [leading, live, index, songIsPdf, mode, pdfPage, song?.displayKey, placeNow]);
 
   // Follower: the leader's key always (it's the key the band is playing in);
   // their song and page while following.
@@ -1305,18 +1326,19 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   // measured again five times a second (a PDF's pages arrive late, and text
   // reflows on rotation); in between, each frame closes some of the gap. A gap
   // of more than two screens is a jump, not a glide.
+  // The leader's place moves on at their speed (`v`) between messages, for
+  // up to 4s: past that a message is overdue and guessing further would drift.
   useEffect(() => {
     if (bandRole !== 'follow' || !following || (songIsPdf && mode === 'page')) return undefined;
-    let raf = 0, last = performance.now(), measured = -Infinity, target = null, cur = null;
+    let raf = 0, last = performance.now(), measured = -Infinity, anchors = null, cur = null;
     const frame = (now) => {
       const el = scrollRef.current;
       const p = lastPos.current;
       if (el && p && shareIdOf(songs[index]) === p.songId) {
-        if (now - measured > 200) {
-          measured = now;
-          const place = Number.isFinite(p.at) ? p.at : p.page ? p.page - 1 : null;
-          target = place == null ? null : Math.max(0, Math.min(el.scrollHeight - el.clientHeight, topOf(anchorsNow(el), place)));
-        }
+        if (now - measured > 200) { measured = now; anchors = anchorsNow(el); }
+        const ahead = Number.isFinite(p.v) ? p.v * Math.min(4, (now - p.got) / 1000) : 0;
+        const place = Number.isFinite(p.at) ? p.at + ahead : p.page ? p.page - 1 : null;
+        const target = place == null ? null : Math.max(0, Math.min(el.scrollHeight - el.clientHeight, topOf(anchors, place)));
         if (target != null) {
           // Keep our own exact position: scrollTop rounds, which would swallow
           // the small steps of a slow scroll.
@@ -1327,7 +1349,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
           else cur += gap * Math.min(1, dt * 8);
           if (Math.round(cur) !== el.scrollTop) el.scrollTop = Math.round(cur);
         }
-      } else { target = null; cur = null; }
+      } else { anchors = null; cur = null; }
       last = now;
       raf = requestAnimationFrame(frame);
     };
