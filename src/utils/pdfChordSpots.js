@@ -189,6 +189,16 @@ export function withoutSection(text) {
   return ' '.repeat(m[0].length) + text.slice(m[0].length);
 }
 
+// A word in square brackets that isn't a chord is a note on the row, like a
+// note in parentheses: "C/ [stop]", "G [hold]". Blanked out (same length, so
+// letters keep their places) before the row is judged. The importer's own rule
+// is that brackets mean chords set inline ("[G]Over the river"), so a row of
+// chords ending "[stop]" read as a lyric and stayed in the old key: Howard's
+// Feliz Navidad, its intro and every verse's last chord (2026-12-01).
+export function withoutBracketNotes(text) {
+  return text.replace(/\[([^\][]*)\]/g, (m, inner) => (WHOLE_CHORD.test(plain(inner.trim())) ? m : ' '.repeat(m.length)));
+}
+
 const median = (xs) => {
   const s = xs.filter(x => x > 0).sort((a, b) => a - b);
   return s.length ? s[s.length >> 1] : 0;
@@ -213,11 +223,12 @@ export function chordSpots(items = [], { styles = {}, measure } = {}) {
   rows.forEach((row) => {
     if (usual && row.size > HEADING * usual) return;
     // "V1:  C   F   G" is a row of chords once its section name is set aside.
-    const rest = withoutSection(row.text);
+    const bare = withoutBracketNotes(row.text);
+    const rest = withoutSection(bare);
     const isRowOf = (t) => { const f = plain(t.trim()); return !!f && isChordLine(f) && !isTabLine(f); };
     const labelled = rest !== null && isRowOf(rest);
-    const isRow = labelled || isRowOf(row.text);
-    const ranges = isRow ? chordsInRow(labelled ? rest : row.text) : chordsInLyric(row.text);
+    const isRow = labelled || isRowOf(bare);
+    const ranges = isRow ? chordsInRow(labelled ? rest : bare) : chordsInLyric(row.text);
     ranges.forEach(([from, to, tail = 0], k) => {
       const letters = row.letters.slice(from, to);
       const closing = row.letters.slice(to, to + tail);

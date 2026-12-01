@@ -48,6 +48,14 @@ check('a row that opens with "(--tacet--)"',
 check('the chord after "V1:" is drawn where it was printed',
   chordSpots([run('V1: C   F', 0)]).map(s => s.x), [24, 48]);
 
+// Feliz Navidad: a row of chords that ends with a note in square brackets.
+check('a row ending "[stop]"', names([run('F    G    C    F    G    C / [stop]', 0)]), ['F', 'G', 'C', 'F', 'G', 'C']);
+check('"Intro:" with beats in parentheses and "C/ [stop]"',
+  names([run('Intro:  F (1b)  G (1b)  C (2b)   F (1b)  G (1b)  C/ [stop]', 0)]), ['F', 'G', 'C', 'F', 'G', 'C']);
+check('"[stop]" keeps the chords after it where they were printed',
+  chordSpots([run('[stop] G', 0)]).map(s => [s.text, s.x]), [['G', 42]]);
+check('a chord in brackets in a lyric is still a chord', names([run('[G]Over the [stop] river', 0)]), ['G']);
+
 // White Sandy Beach: the bass set small and in lower case, "F/c |F . . F/g".
 check('"F/c" is a chord', names([run('Intro: F/c |F . . F/g |F', 0)]), ['F/c', 'F', 'F/g', 'F']);
 
