@@ -19,7 +19,7 @@
 create table if not exists public.band_positions (
   set_id   text primary key,
   pos      jsonb,                         -- { songId, index, key, at?, v?, page?, t }
-  leading  boolean not null default false -- false once the leader stops
+  is_leading boolean not null default false -- false once the leader stops ("leading" is a reserved word)
 );
 
 alter table public.band_positions enable row level security;

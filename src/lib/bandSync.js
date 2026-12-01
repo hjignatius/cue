@@ -10,10 +10,10 @@
 // database changes, which they may read while the set is shared. So only the
 // owner, signed in, can move the band. (It first went on the open channel
 // below, where anyone with the set's id, which every shared link carries,
-// could have sent a place too.) The row holds { pos, leading }:
+// could have sent a place too.) The row holds { pos, is_leading }:
 //   pos      { songId, index, key, at?, v?, page?, t }, written when the
 //            leader's place strays from what followers predict, and every 2s
-//   leading  false once the leader stops
+//   is_leading  false once the leader stops
 // One write at a time, the latest waiting, so the band sees them in order.
 //
 // CHECK-INS go on an open broadcast channel named for the set. A fake one
@@ -154,7 +154,7 @@ export function useBand(setId, role, onMessage, following = true) {
           { event: '*', schema: 'public', table: 'band_positions', filter: `set_id=eq.${setId}` },
           ({ new: row }) => {
             if (!row) return;
-            if (!row.leading) { leaderStopped(); return; }
+            if (!row.is_leading) { leaderStopped(); return; }
             if (!row.pos) return;
             leaderHeard();
             hear.current?.('pos', row.pos);
@@ -194,7 +194,7 @@ export function useBand(setId, role, onMessage, following = true) {
       clearTimeout(leaderGone);
       if (ch && liveRef.current && role === 'follow') say('bye', { id: me.current });
       // The leader stops: told through the row, so only the owner can say it.
-      if (role === 'lead') writeRow(setId, { leading: false });
+      if (role === 'lead') writeRow(setId, { is_leading: false });
       chRef.current = null;
       liveRef.current = false;
       setLive(false);
@@ -216,7 +216,7 @@ export function useBand(setId, role, onMessage, following = true) {
     if (!liveRef.current) return;
     if (event === 'pos') {
       if (roleRef.current !== 'lead' || !setId) return;
-      writeRow(setId, { pos: payload, leading: true }, (error) => {
+      writeRow(setId, { pos: payload, is_leading: true }, (error) => {
         if (error && roleRef.current === 'lead') setFailed(error);
       });
       return;
