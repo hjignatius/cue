@@ -3,7 +3,7 @@
 //
 // Run: node scripts/bandPositionCheck.mjs
 
-import { PDF_LINE, framed, placeAt, topOf, songIndexFor, speedOf, strayed } from '../src/utils/bandPosition.js';
+import { PDF_LINE, framed, placeAt, topOf, songIndexFor, speedOf, strayed, messageClock, holdFor } from '../src/utils/bandPosition.js';
 
 let passed = 0, failed = 0;
 function check(name, got, want) {
@@ -100,6 +100,58 @@ console.log(`  PDF auto-scroll, 3 min: ${pdfAuto.msgs} messages, off by at most 
 const slow = simulate(t => t * 1 / 180, 180, PDF_LINE);
 check('PDF slow scroll (a page in 3 min): never off by more than 5px', slow.worst * PAGE_PX < 5, true);
 console.log(`  PDF slow scroll, 3 min: ${slow.msgs} messages, off by at most ${(slow.worst * PAGE_PX).toFixed(1)}px`);
+
+// Messages that take uneven time to arrive (a tenth to a third of a second,
+// through the server's database), with the leader's clock 5s off. A follower
+// timing its guess from ARRIVAL steps back whenever a message is slower than
+// the one before (Howard, 2026-12-01: "goes back a 1/16 inch and continues
+// on"); timed from when it was sent (messageClock) it doesn't.
+function jittery(path, secs, { fromSent, hold }) {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const SKEW = 5000, msgs = [];
+  let sent = null, trail = [], beat = 0;
+  for (let now = 0; now <= secs * 1000; now += 100) {
+    const at = path(now / 1000);
+    trail.push({ at, when: now });
+    while (now - trail[0].when > 1000) trail.shift();
+    const send = () => { sent = { at, v: speedOf(trail, at, now), when: now }; msgs.push({ ...sent, t: now + SKEW, arrive: now + 100 + 250 * rnd() }); };
+    if (strayed(sent, at, now)) send();
+    else if (now - beat >= 2000) { beat = now; send(); }
+  }
+  msgs.sort((a, b) => a.arrive - b.arrive);
+  const late = messageClock();
+  let p = null, k = 0, shown = null, back = 0;
+  for (let now = 0; now <= secs * 1000; now += 16) {
+    while (k < msgs.length && msgs[k].arrive <= now) {
+      const m = msgs[k++];
+      p = { ...m, got: m.arrive - (fromSent ? late(m.t, m.arrive) : 0) };
+    }
+    if (!p) continue;
+    const place = p.at + p.v * Math.min(4, (now - p.got) / 1000);
+    if (shown == null || !(hold && holdFor(place, shown, p.v))) {
+      if (shown != null) back = Math.max(back, shown - place);
+      shown = place;
+    }
+  }
+  return back;
+}
+const steady = t => t * 100 / 180;
+const oldBack = jittery(steady, 180, { fromSent: false, hold: false });
+const newBack = jittery(steady, 180, { fromSent: true, hold: false });
+const heldBack = jittery(steady, 180, { fromSent: true, hold: true });
+check('uneven delay, timed from arrival: it did step back (the bug)', oldBack > 0.02, true);
+check('uneven delay, timed from sending: steps back are tiny', newBack < oldBack / 3, true);
+check('uneven delay, timed from sending and holding: never steps back', heldBack, 0);
+console.log(`  uneven delay, 3 min: largest step back ${(oldBack * 40).toFixed(1)}px before, ${(newBack * 40).toFixed(1)}px timed from sending, ${(heldBack * 40).toFixed(1)}px holding (40px lines)`);
+check('hold: a little ahead while the leader moves on', holdFor(10, 10.3, 0.5), true);
+check('hold: not when the leader goes back up', holdFor(10, 10.3, -0.5), false);
+check('hold: not when the leader has stopped', holdFor(10, 10.3, 0), false);
+check('hold: not a line or more ahead', holdFor(10, 11.2, 0.5), false);
+check('a message with no stamp (an older leader) counts as on time', messageClock()(undefined, 5), 0);
+const lc = messageClock();
+lc(1000, 6100); lc(2000, 7300);
+check('late: compared with the quickest lately', lc(3000, 8250), 150);
+check('late: a new leader with another clock starts again', lc(4000, 99000), 0);
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

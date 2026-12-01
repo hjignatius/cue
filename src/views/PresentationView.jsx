@@ -3,7 +3,7 @@ import { ChevronLeft, Pencil, Radio, Settings as SettingsIcon } from 'lucide-rea
 import { useBand, whyNotLeading } from '../lib/bandSync.js';
 import { getShareTokens } from '../lib/cloud.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { anchorsOf, placeAt, topOf, songIndexFor, speedOf, strayed, PDF_LINE } from '../utils/bandPosition.js';
+import { anchorsOf, placeAt, topOf, songIndexFor, speedOf, strayed, messageClock, holdFor, PDF_LINE } from '../utils/bandPosition.js';
 import PresentControls, { PRESENT_CONTROL_IDLE_OPACITY, PRESENT_CONTROL_EDGE_MARGIN } from '../components/PresentControls.jsx';
 import { panelMetrics, panelGlyph } from '../utils/presentPanelSize.js';
 import RoundButton, { ROUND_FILL_NIGHT, ROUND_FILL_DAY, MIN_TOUCH_TARGET, GLASS } from '../components/RoundButton.jsx';
@@ -1275,14 +1275,18 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   const shareIdOf = useCallback((s) => band?.shareOf?.get?.(s?.id) ?? s?.id, [band?.shareOf]);
 
   const lastPos = useRef(null);          // follower: the leader's latest message
+  const lateBy = useRef(null);           // follower: how late each message is (messageClock)
   const [posTick, setPosTick] = useState(0);
   const sendNowRef = useRef(null);
 
   const onBand = useCallback((event, payload) => {
     if (event === 'hello' && bandRole === 'lead') sendNowRef.current?.();
     if (event === 'pos' && bandRole === 'follow' && payload?.songId) {
-      // When it arrived, by this tablet's clock: the leader's clock may differ.
-      lastPos.current = { ...payload, got: performance.now() };
+      // When it was sent, by this tablet's clock: when it arrived, less how
+      // much later it was than the quickest message lately (messageClock).
+      if (!lateBy.current) lateBy.current = messageClock();
+      const late = Math.min(1000, lateBy.current(payload.t, Date.now()));
+      lastPos.current = { ...payload, got: performance.now() - late };
       setPosTick(t => t + 1);
     }
   }, [bandRole]);
@@ -1407,6 +1411,9 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
           const gap = target - cur;
           const dt = Math.min(0.1, (now - last) / 1000);
           if (Math.abs(gap) > el.clientHeight * 2) cur = target;
+          // A little ahead while the leader moves on: wait for them rather
+          // than step back (holdFor).
+          else if (gap < 0 && holdFor(place, placeAt(anchors, cur), p.v, songIsPdf ? PDF_LINE : 1)) { /* hold */ }
           else cur += gap * Math.min(1, dt * 8);
           if (Math.round(cur) !== el.scrollTop) el.scrollTop = Math.round(cur);
         }

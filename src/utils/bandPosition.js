@@ -107,6 +107,42 @@ export function strayed(sent, at, now, line = 1) {
 }
 
 /**
+ * How late each of the leader's messages is, in ms, compared with the
+ * quickest one lately. A follower guesses where the leader is now from where
+ * they were when the message was SENT; timing that from when it arrived made
+ * a message slower than the one before look older than it was, so the guess
+ * ran ahead and the next message pulled it back (Howard, 2026-12-01: "goes
+ * back a 1/16 inch and continues on", Mac leading an iPad). The leader's
+ * clock and the follower's differ, so they're never compared directly: each
+ * message's (arrival - sent stamp) is the clock gap plus its delay, and the
+ * smallest of the last `keep` is the gap plus the quickest delay. A message
+ * more than 1.5s later than that is a new leader or a reset clock: start again.
+ *
+ * Returns late(sentStamp, arrivedStamp) -> ms to take off the arrival time.
+ */
+export function messageClock(keep = 20) {
+  let gaps = [];
+  return (sent, arrived) => {
+    if (!Number.isFinite(sent)) return 0;
+    const gap = arrived - sent;
+    if (gaps.length && gap - Math.min(...gaps) > 1500) gaps = [];
+    gaps.push(gap);
+    if (gaps.length > keep) gaps.shift();
+    return gap - Math.min(...gaps);
+  };
+}
+
+/**
+ * Should a follower hold still rather than move back to `place`? Only for a
+ * small step back while the leader is moving forward: they'll catch up within
+ * a moment, and a screen that steps back and carries on looks wrong. A bigger
+ * gap, a leader going back up, or a leader who's stopped still moves it.
+ */
+export function holdFor(place, current, v, line = 1) {
+  return v > 0 && current > place && current - place < line;
+}
+
+/**
  * Read a scroller's anchors from the page: every element matching `selector`,
  * its line from `attr` (less `base`, so PDF page 1 is 0), measured from the top
  * of the scrolled content.
