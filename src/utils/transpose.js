@@ -146,3 +146,24 @@ export function capoFrets(metadata) {
 export function displaySemitones(metadata, displayKey) {
   return semitonesBetween(metadata?.key, displayKey) - capoFrets(metadata);
 }
+
+// Each key by its usual name, so the key a capo leaves you fingering in is
+// spelled the way its signature is: B♭, not A♯.
+const MAJOR_KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const MINOR_KEYS = ['Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm'];
+
+// THE key to spell drawn chords by (flatsForKey's second argument): the key
+// you finger in. With no capo that is the View Key, as it always was; with a
+// capo it is the View Key, or the song's Key, brought down by the capo. A song
+// in C with a capo on 2 is fingered in B♭, so its shapes are E♭ and B♭, not
+// D♯ and A♯ (Howard's Feliz Navidad, 2026-12-01).
+export function spellingKey(metadata, displayKey) {
+  const capo = capoFrets(metadata);
+  const key = (displayKey || metadata?.key || '').trim();
+  if (!capo || !key) return displayKey;
+  const minor = /m$/.test(key);
+  const at = noteIndex(key.replace(/m$/, ''));
+  if (at === -1) return displayKey;
+  const fingered = ((at - capo) % 12 + 12) % 12;
+  return (minor ? MINOR_KEYS : MAJOR_KEYS)[fingered];
+}

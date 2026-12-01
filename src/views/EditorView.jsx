@@ -22,7 +22,7 @@ import { songHasChords } from '../utils/chordPanelOpen.js';
 import { nextPageTurns, hasPageTurns } from '../utils/pageTurns.js';
 import PdfAnnotationCanvas from '../components/PdfAnnotationCanvas.jsx';
 import { AiWaiting, AiCaution, AiProgress, AiInlineProgress } from '../components/AiCaution.jsx';
-import { KEY_NAMES, semitonesBetween, flatsForKey, transposeText, transposeChord, displaySemitones } from '../utils/transpose.js';
+import { KEY_NAMES, semitonesBetween, flatsForKey, spellingKey, transposeText, transposeChord, displaySemitones } from '../utils/transpose.js';
 import { detectChordStyle, convertToOver, convertToBrackets, bracketSourceMap } from '../utils/chordStyle.js';
 import { hasApiKey, findMusicOnline, cleanUpChart, detectStructure, fillSongDetails, readSongDetails, READ_ONLY_FIELDS, askMusic, transposeAdvice, chordShapesFor, alternateVoicings, FILL_FIELDS, escalatedTierLabel } from '../lib/ai.js';
 import { condenseStructure, expandStructure } from '../utils/condense.js';
@@ -1736,13 +1736,13 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   );
 
   // A PDF moves only when Cue found its printed chords: then the page is drawn in
-  // the Transpose key and the chord panel follows it. A scan can't move, so its
-  // panel stays at the printed key too. The capo is left out on a PDF: the page
-  // shows what is printed, in the new key, and the panel matches the page.
-  const pdfSemitones = songType === 'pdf' && pdfChordCount > 0 ? semitonesBetween(metadata.key, effectiveDisplayKey) : 0;
+  // the Transpose key, less the capo, as a text song is, and the chord panel
+  // follows it. A scan can't move, so its panel stays at the printed key too,
+  // capo or not: the panel matches the page.
+  const pdfSemitones = songType === 'pdf' && pdfChordCount > 0 ? displaySemitones(metadata, effectiveDisplayKey) : 0;
   const chordSemitones = songType === 'pdf' ? pdfSemitones : displaySemitones(metadata, effectiveDisplayKey);
   // Accidental spelling for transposed diagram labels — auto follows the Transpose key.
-  const chordUseFlats = flatsForKey(accidentals, effectiveDisplayKey);
+  const chordUseFlats = flatsForKey(accidentals, spellingKey(metadata, effectiveDisplayKey));
 
   // A pdf song previews the sheet itself — continuous, fit to width. The text
   // pane stays available either way: a pdf song's text feeds the chord panel.

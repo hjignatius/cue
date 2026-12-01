@@ -9,7 +9,7 @@ import AnnotationCanvas from '../components/AnnotationCanvas.jsx';
 import { useYouTube } from '../context/YouTubeContext.jsx';
 import { youtubeEmbedUrl } from '../utils/youtubeEmbed.js';
 import { parseChordPro, attachSectionLabels, expandSections, styleSegments, lineHasLyrics } from '../utils/chordPro.js';
-import { transposeText, semitonesBetween, flatsForKey, displaySemitones, capoFrets } from '../utils/transpose.js';
+import { transposeText, semitonesBetween, flatsForKey, spellingKey, displaySemitones, capoFrets } from '../utils/transpose.js';
 import { convertToBrackets } from '../utils/chordStyle.js';
 import ChordDiagram from '../components/ChordDiagram.jsx';
 import { resolveChordShape } from '../utils/chordLookup.js';
@@ -497,18 +497,20 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   const total = songs.length;
   const meta  = song?.metadata || {};
   // A PDF moves only when Cue found its printed chords (pdfChordPaint.js): then
-  // its page is drawn in the View Key and the chord panel follows. A scan stays
-  // in its printed key, panel too. No capo on a PDF: the panel matches the page.
+  // its page is drawn in the View Key, less the capo, as a text song is, and
+  // the chord panel follows. A scan stays in its printed key, panel too, capo
+  // or not: the panel matches the page. (The capo was left out on a PDF while
+  // its page couldn't move; Howard found it doing nothing, 2026-12-01.)
   // Counted per song, keyed by id, so the last song's count can't move this one.
   const [pdfChords, setPdfChords] = useState({ id: null, names: [] });
   const pdfNames = isPdfSong(song) && pdfChords.id === song?.id ? pdfChords.names : NO_NAMES;
   const pdfMoves = pdfNames.length > 0;
   const semitones = isPdfSong(song)
-    ? (pdfMoves ? semitonesBetween(meta.key, song?.displayKey) : 0)
+    ? (pdfMoves ? displaySemitones(meta, song?.displayKey) : 0)
     : displaySemitones(meta, song?.displayKey);
   const onPdfChords = useCallback((names) => setPdfChords({ id: song?.id, names }), [song?.id]);
   // Accidental spelling for transposed chords/diagrams — auto follows the View Key.
-  const useFlats = flatsForKey(accidentals, song?.displayKey);
+  const useFlats = flatsForKey(accidentals, spellingKey(meta, song?.displayKey));
   // The View Key drives the info block, so it updates live on transpose. Declared
   // up here, not beside hasKeyOrTempo, because the per-song column width below
   // reads it from a dependency array — which runs during render, not after it.
@@ -1227,6 +1229,8 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   // decoration, which is why it sits with Key rather than anywhere quieter.
   const capo = capoFrets(meta);
   const hasKeyOrTempo = !!(viewKey || meta.tempo || capo);
+  // A PDF's page is in capo shapes only when its chords move.
+  const pdfCapo = songIsPdf && pdfMoves ? capo : 0;
 
   // How far v1 annotations must move down: exactly the artist line's height,
   // because the artist is the only thing this layout added inside contentWrapRef.
@@ -1396,11 +1400,21 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     <div className={`ios-glass-inset fixed inset-0 z-50 flex flex-col select-none ${bg}`}>
       {/* Source badge — which version is playing (shared vs. your edited copy).
           Fixed + pointer-events-none so it never affects the lyric layout. */}
-      {sourceLabel && (
-        <div className="fixed top-2 left-1/2 -translate-x-1/2 z-[55] pointer-events-none">
-          <span className={`px-2.5 py-1 rounded-full text-[0.6875rem] font-medium shadow ${dark ? 'bg-gray-800/85 text-gray-300 border border-gray-700' : 'bg-white/90 text-gray-600 border border-gray-200'}`}>
-            {sourceLabel}
-          </span>
+      {(sourceLabel || pdfCapo > 0) && (
+        <div className="fixed top-2 left-1/2 -translate-x-1/2 z-[55] pointer-events-none flex items-center gap-1.5">
+          {sourceLabel && (
+            <span className={`px-2.5 py-1 rounded-full text-[0.6875rem] font-medium shadow ${dark ? 'bg-gray-800/85 text-gray-300 border border-gray-700' : 'bg-white/90 text-gray-600 border border-gray-200'}`}>
+              {sourceLabel}
+            </span>
+          )}
+          {/* A PDF has no Key line to put the capo beside, and its page is
+              drawn in capo shapes: the capo has to be said somewhere (see
+              `capo` above). */}
+          {pdfCapo > 0 && (
+            <span className={`px-2.5 py-1 rounded-full text-[0.6875rem] font-semibold shadow ${dark ? 'bg-amber-900/85 text-amber-100 border border-amber-700' : 'bg-amber-50/95 text-amber-800 border border-amber-300'}`}>
+              Capo {pdfCapo}
+            </span>
+          )}
         </div>
       )}
       {/* Visual count-in flash. Full-screen now the top bar is gone — it used to

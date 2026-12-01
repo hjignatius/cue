@@ -10,7 +10,7 @@
 //
 // Run: node scripts/capoCheck.mjs
 
-import { capoFrets, displaySemitones, MAX_CAPO, transposeChord, semitonesBetween } from '../src/utils/transpose.js';
+import { capoFrets, displaySemitones, MAX_CAPO, transposeChord, semitonesBetween, spellingKey, flatsForKey } from '../src/utils/transpose.js';
 import { sanitizeMetadata } from '../src/utils/songMetadata.js';
 import { contentHash } from '../src/utils/contentHash.js';
 
@@ -114,6 +114,19 @@ for (const line of ['3', 'fret 3', 'capotasto', 'capo', 'capo 0', 'capo 13', 'Ca
 check('the directive is taken first', readChartMetadata('{capo: 2}\ncapo 9').fields.capo, '2');
 check('a {capo:} line is offered for removal', readChartMetadata('{capo: 2}').remove, ['{capo: 2}']);
 
+
+// ---- Spelling: the key you finger in ---------------------------------------
+// Feliz Navidad in C with a capo on 2 is fingered in B♭: E♭ and B♭, not D♯ and A♯.
+const c2 = { key: 'C', capo: '2' };
+const shapes = (meta, view, chords) => chords.map(c => transposeChord(c, displaySemitones(meta, view), flatsForKey('auto', spellingKey(meta, view))));
+check('C, capo 2: the shapes are in B♭', shapes(c2, '', ['C', 'F', 'G', 'Am']), ['Bb', 'Eb', 'F', 'Gm']);
+check('...and the key to spell by is B♭', spellingKey(c2, ''), 'Bb');
+check('D, capo 2: fingered in C', spellingKey(d2, ''), 'C');
+check('a View Key with a capo: E, capo 1, is fingered in E♭', spellingKey({ key: 'C', capo: '1' }, 'E'), 'Eb');
+check('a minor key: Am, capo 3, is fingered in F♯m', spellingKey({ key: 'Am', capo: '3' }, ''), 'F#m');
+check('no capo: the View Key, as before', spellingKey({ key: 'C' }, 'D'), 'D');
+check('no capo and no View Key: unchanged', spellingKey({ key: 'F' }, ''), '');
+check('a capo but no key at all: unchanged', spellingKey({ capo: '2' }, ''), '');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

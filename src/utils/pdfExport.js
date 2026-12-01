@@ -1,6 +1,6 @@
 import { pdf } from '@react-pdf/renderer';
 import { parseChordPro, expandSections } from './chordPro.js';
-import { semitonesBetween, transposeChord, flatsForKey, displaySemitones, capoFrets } from './transpose.js';
+import { semitonesBetween, transposeChord, flatsForKey, spellingKey, displaySemitones, capoFrets } from './transpose.js';
 import { convertToBrackets } from './chordStyle.js';
 import { detectChords } from './chordDetect.js';
 import { lookupChordDiagrams, resolveChordShape } from './chordLookup.js';
@@ -36,7 +36,7 @@ export async function exportToPdf(song, { displayKey, includeChords = false, cho
   }
   const { metadata, text } = song;
   const semitones  = displaySemitones(metadata, displayKey);
-  const useFlats   = flatsForKey(accidentals, displayKey);
+  const useFlats   = flatsForKey(accidentals, spellingKey(metadata, displayKey));
   const parsedP    = parseChordPro(convertToBrackets(sanitizeForPdf(text || '')));
   // Condensed songs print verbatim — skip section-reference expansion.
   const parsedLines = song.condensed === true ? parsedP : expandSections(parsedP);
@@ -86,7 +86,7 @@ async function shapeSongs(list, accidentals) {
       text:        song.text || '',
       semitones:   isPage ? 0 : displaySemitones(song.metadata, song.displayKey),
       capo:        capoFrets(song.metadata),
-      useFlats:    flatsForKey(accidentals, song.displayKey),
+      useFlats:    flatsForKey(accidentals, spellingKey(song.metadata, song.displayKey)),
       chordPrefs:  song.chordPrefs || {},
       brackets:    isInline(song),
       slot:        doc ? docs.length - 1 : null,

@@ -43,7 +43,7 @@
 
 import { Fragment, useMemo } from 'react';
 import { parseChordPro, expandSections, attachSectionLabels, styleSegments, lineHasLyrics } from '../utils/chordPro.js';
-import { transposeChord, displaySemitones, capoFrets, flatsForKey } from '../utils/transpose.js';
+import { transposeChord, displaySemitones, capoFrets, flatsForKey, spellingKey } from '../utils/transpose.js';
 import { convertToBrackets } from '../utils/chordStyle.js';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import ChordDiagram from './ChordDiagram.jsx';
@@ -184,7 +184,7 @@ export default function SongPreview({ text, metadata, displayMode = 'over', disp
   // the chord diagrams can never disagree about what you are asked to play.
   const semitones = displaySemitones(metadata, displayKey);
   // Spelling of transposed accidentals: auto follows the View Key (displayKey).
-  const useFlats = flatsForKey(accidentals, displayKey);
+  const useFlats = flatsForKey(accidentals, spellingKey(metadata, displayKey));
   // Always convert to ChordPro brackets before parsing — safe for all input
   // formats since convertToBrackets leaves already-bracketed text unchanged.
   // This handles mixed over-lyrics/ChordPro text without rendering gaps.
