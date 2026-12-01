@@ -3,7 +3,7 @@
 //
 // Run: node scripts/bandPositionCheck.mjs
 
-import { framed, placeAt, topOf, songIndexFor, speedOf, strayed } from '../src/utils/bandPosition.js';
+import { PDF_LINE, framed, placeAt, topOf, songIndexFor, speedOf, strayed } from '../src/utils/bandPosition.js';
 
 let passed = 0, failed = 0;
 function check(name, got, want) {
@@ -58,14 +58,14 @@ check('a song they lack, past their set', songIndexFor(songs, 'zz', 7, shareOf),
 // app looks at it, a message whenever it has strayed from what followers
 // predict, and the 2s heartbeat. Returns the messages sent and the furthest a
 // follower predicting from them was from the leader (in lines).
-function simulate(path, secs) {
+function simulate(path, secs, line = 1) {
   let sent = null, trail = [], msgs = 0, worst = 0, beat = 0;
   for (let now = 0; now <= secs * 1000; now += 100) {
     const at = path(now / 1000);
     trail.push({ at, when: now });
     while (now - trail[0].when > 1000) trail.shift();
-    const send = () => { sent = { at, v: speedOf(trail, at, now), when: now }; msgs++; };
-    if (strayed(sent, at, now)) send();
+    const send = () => { sent = { at, v: speedOf(trail, at, now, line), when: now }; msgs++; };
+    if (strayed(sent, at, now, line)) send();
     else if (now - beat >= 2000) { beat = now; send(); }
     const predicted = sent.at + sent.v * Math.min(4, (now - sent.when) / 1000);
     worst = Math.max(worst, Math.abs(predicted - at));
@@ -89,6 +89,17 @@ const flick = simulate(t => (t < 1 ? 10 : t < 2.5 ? 10 + 20 * (1 - (1 - (t - 1) 
 check('a flick: at most ten a second while it moves, then quiet', flick.msgs <= 10 * 2 + 5, true);
 check('a flick: a follower is never more than 3 lines behind', flick.worst < 3, true);
 console.log(`  flick, 10 s: ${flick.msgs} messages, off by at most ${flick.worst.toFixed(2)} lines while moving`);
+
+// A PDF, whose place is in pages: auto-scroll through 3 pages in 3 minutes.
+// Measured in pages, its speed read as zero and followers stepped every 2s.
+const PAGE_PX = 1100;   // an iPad's page, about
+const pdfAuto = simulate(t => t * 3 / 180, 180, PDF_LINE);
+check('PDF auto-scroll: no more than the heartbeat', pdfAuto.msgs <= 95, true);
+check('PDF auto-scroll: a follower is never off by more than 5px', pdfAuto.worst * PAGE_PX < 5, true);
+console.log(`  PDF auto-scroll, 3 min: ${pdfAuto.msgs} messages, off by at most ${(pdfAuto.worst * PAGE_PX).toFixed(1)}px`);
+const slow = simulate(t => t * 1 / 180, 180, PDF_LINE);
+check('PDF slow scroll (a page in 3 min): never off by more than 5px', slow.worst * PAGE_PX < 5, true);
+console.log(`  PDF slow scroll, 3 min: ${slow.msgs} messages, off by at most ${(slow.worst * PAGE_PX).toFixed(1)}px`);
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

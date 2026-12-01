@@ -3,7 +3,7 @@ import { ChevronLeft, Pencil, Radio, Settings as SettingsIcon } from 'lucide-rea
 import { useBand, whyNotLeading } from '../lib/bandSync.js';
 import { getShareTokens } from '../lib/cloud.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { anchorsOf, placeAt, topOf, songIndexFor, speedOf, strayed } from '../utils/bandPosition.js';
+import { anchorsOf, placeAt, topOf, songIndexFor, speedOf, strayed, PDF_LINE } from '../utils/bandPosition.js';
 import PresentControls, { PRESENT_CONTROL_IDLE_OPACITY, PRESENT_CONTROL_EDGE_MARGIN } from '../components/PresentControls.jsx';
 import { panelMetrics, panelGlyph } from '../utils/presentPanelSize.js';
 import RoundButton, { ROUND_FILL_NIGHT, ROUND_FILL_DAY, MIN_TOUCH_TARGET, GLASS } from '../components/RoundButton.jsx';
@@ -1310,7 +1310,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       const at = placeNow();
       if (at != null) {
         p.at = at;
-        p.v = speedOf(trail.current, at, now);
+        p.v = speedOf(trail.current, at, now, songIsPdf ? PDF_LINE : 1);
         sent.current = { at, v: p.v, when: now };
       }
     }
@@ -1328,7 +1328,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       if (at == null) return;
       trail.current.push({ at, when: now });
       while (trail.current.length && now - trail.current[0].when > 1000) trail.current.shift();
-      if (strayed(sent.current, at, now)) sendNowRef.current();
+      if (strayed(sent.current, at, now, songIsPdf ? PDF_LINE : 1)) sendNowRef.current();
     }, 100);
     const beat = setInterval(() => sendNowRef.current(), 2000);
     return () => { clearInterval(look); clearInterval(beat); };

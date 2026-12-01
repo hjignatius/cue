@@ -62,16 +62,25 @@ export function songIndexFor(songs, songId, index, shareOf) {
   return Number.isInteger(index) && index >= 0 && index < songs.length ? index : -1;
 }
 
+// A PDF's place is in pages, not lines, and the limits below are in lines.
+// A page of a song sheet is about forty lines, so on a PDF a "line" is a
+// fortieth of a page. Measured in whole pages, a slow scroll (a few hundredths
+// of a page a second) read as standing still: the leader sent no speed, and
+// followers moved only on the 2s heartbeat, a step at a time (Howard,
+// 2026-12-01: "moves about an 1/8 inch at a time").
+export const PDF_LINE = 1 / 40;
+
 /**
- * The leader's speed in lines a second, from `trail` (their recent places,
+ * The leader's speed in places a second, from `trail` (their recent places,
  * { at, when } in ms, oldest first) and where they are now. Still for the last
  * 0.2s is stopped, whatever came before, so a follower doesn't carry on past
- * where the leader stopped.
+ * where the leader stopped. `line` is one line in the place's units (1 for a
+ * song's text, PDF_LINE for a PDF).
  */
-export function speedOf(trail, at, now) {
+export function speedOf(trail, at, now, line = 1) {
   const back = (ms) => trail.find(s => now - s.when <= ms);
   const recent = back(200);
-  if (!recent || Math.abs(at - recent.at) < 0.005) return 0;
+  if (!recent || Math.abs(at - recent.at) < 0.005 * line) return 0;
   const from = back(600) || trail[0];
   const secs = (now - from.when) / 1000;
   return secs >= 0.15 ? (at - from.at) / secs : 0;
@@ -89,12 +98,12 @@ export const FAR_EVERY_MS = 100;
  * Has the leader strayed from where followers will be predicting, given the
  * last place `sent` ({ at, v, when })? Nothing sent yet is strayed.
  */
-export function strayed(sent, at, now) {
+export function strayed(sent, at, now, line = 1) {
   if (!sent) return true;
   const predicted = sent.at + sent.v * (now - sent.when) / 1000;
   const off = Math.abs(at - predicted);
   const since = now - sent.when;
-  return off > FAR_LINES ? since >= FAR_EVERY_MS : off > STRAY_LINES && since >= STRAY_EVERY_MS;
+  return off > FAR_LINES * line ? since >= FAR_EVERY_MS : off > STRAY_LINES * line && since >= STRAY_EVERY_MS;
 }
 
 /**
