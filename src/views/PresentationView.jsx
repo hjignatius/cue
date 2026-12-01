@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, Pencil, Radio, Settings as SettingsIcon } from 'lucide-react';
-import { useBand } from '../lib/bandSync.js';
+import { useBand, whyNotLeading } from '../lib/bandSync.js';
+import { getShareTokens } from '../lib/cloud.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import { anchorsOf, placeAt, topOf, songIndexFor, speedOf, strayed } from '../utils/bandPosition.js';
 import PresentControls, { PRESENT_CONTROL_IDLE_OPACITY, PRESENT_CONTROL_EDGE_MARGIN } from '../components/PresentControls.jsx';
 import { panelMetrics, panelGlyph } from '../utils/presentPanelSize.js';
@@ -504,6 +506,16 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   const [wantFollow, setWantFollow] = useState(bandRole === 'follow' && !!band?.follow);
   const followingRef = useRef(false);
   const [leading, setLeading] = useState(false);
+  // Why Lead didn't start (or stopped), shown in the pill for a few seconds.
+  const [leadNote, setLeadNote] = useState(null);
+  const leadNoteTimer = useRef(null);
+  useEffect(() => () => clearTimeout(leadNoteTimer.current), []);
+  const sayWhyNot = useCallback((text) => {
+    setLeadNote(text);
+    clearTimeout(leadNoteTimer.current);
+    leadNoteTimer.current = setTimeout(() => setLeadNote(null), 4000);
+  }, []);
+  const { user } = useAuth() || {};
   // Something a follower did that following ignores: the pill says why for a
   // moment, so the tablet doesn't just seem stuck.
   const [nudged, setNudged] = useState(false);
@@ -1247,7 +1259,29 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       setPosTick(t => t + 1);
     }
   }, [bandRole]);
-  const { send, live, followers, leading: someoneLeads } = useBand(band?.setId, bandRole === 'lead' ? (leading ? 'lead' : null) : bandRole, onBand, wantFollow);
+  const { send, live, followers, leading: someoneLeads, failed } = useBand(band?.setId, bandRole === 'lead' ? (leading ? 'lead' : null) : bandRole, onBand, wantFollow);
+  // Only the set's owner, signed in, can write the band's place
+  // (supabase/band-positions.sql), and only a shared set has a band to lead.
+  // Checked here so Lead says why rather than leading nobody.
+  const toggleLeading = useCallback(async () => {
+    if (leading) { setLeading(false); return; }
+    if (!user) { sayWhyNot('Sign in to lead the band'); return; }
+    try {
+      const shares = await getShareTokens(band?.setId);
+      if (!shares.some(s => !s.revoked)) { sayWhyNot('Share this set, then lead it'); return; }
+    } catch (err) {
+      sayWhyNot(whyNotLeading(err));
+      return;
+    }
+    setLeadNote(null);
+    setLeading(true);
+  }, [leading, user, band?.setId, sayWhyNot]);
+  // A write the server refused (not the owner, or not set up yet) ends it.
+  useEffect(() => {
+    if (!failed) return;
+    setLeading(false);
+    sayWhyNot(whyNotLeading(failed));
+  }, [failed, sayWhyNot]);
   // Someone is leading while their place keeps arriving (bandSync.js).
   const leaderOn = bandRole === 'follow' && live && someoneLeads;
   const following = wantFollow && leaderOn;
@@ -1551,7 +1585,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
         label={leading ? 'Stop leading the band' : 'Lead the band'}
         fill={actionFill}
         active={leading}
-        onActivate={() => setLeading(v => !v)}
+        onActivate={toggleLeading}
       >
         <Radio size={tg(22)} strokeWidth={2} />
       </RoundButton>
@@ -1565,7 +1599,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   // the song themselves (nudged). Howard, 2026-11-30: people learn what Follow
   // and Unfollow mean.
   const bandPill = bandRole === 'lead'
-    ? (leading ? { dot: live, text: live ? `Leading · ${followers} following` : 'Leading · connecting…' } : null)
+    ? (leadNote ? { dot: false, text: leadNote } : leading ? { dot: live, text: live ? `Leading · ${followers} following` : 'Leading · connecting…' } : null)
     : leaderOn
       ? (following
         ? { button: 'on', label: 'Stop following the leader', text: 'Unfollow' }

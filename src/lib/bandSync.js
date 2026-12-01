@@ -1,18 +1,28 @@
-// Band sync: the leader's tablet and every follower's, on one live channel.
+// Band sync: the leader's tablet and every follower's.
 //
 // A browser can't talk to the other tablets in the room directly (no local
-// network discovery, and Safari has no Bluetooth), so the leader's place goes
-// through Supabase Realtime: a broadcast channel named for the set. Nothing is
-// stored; each message is a few numbers (bandPosition.js says what they mean).
+// network discovery, and Safari has no Bluetooth), so everything goes through
+// Supabase Realtime, in two ways:
 //
-// Messages:
-//   pos   leader -> everyone: { songId, index, key, at?, v?, page?, t }, when
-//         their place strays from what followers predict, and every 2s
-//   hello member -> leader: "I've just joined, where are we?"
-//   here  follower -> leader: { id, following }, every 10s and on any change
-//   bye   either way: { id }, on leaving
+// The leader's PLACE goes through the database. The leader writes it to the
+// set's row in band_positions (supabase/band-positions.sql), whose rules let
+// only the set's owner write; members hear each change through Realtime's
+// database changes, which they may read while the set is shared. So only the
+// owner, signed in, can move the band. (It first went on the open channel
+// below, where anyone with the set's id, which every shared link carries,
+// could have sent a place too.) The row holds { pos, leading }:
+//   pos      { songId, index, key, at?, v?, page?, t }, written when the
+//            leader's place strays from what followers predict, and every 2s
+//   leading  false once the leader stops
+// One write at a time, the latest waiting, so the band sees them in order.
 //
-// Who is there is told by these messages, not by the server's list of who is
+// CHECK-INS go on an open broadcast channel named for the set. A fake one
+// could only make the leader's count wrong.
+//   hello  member -> leader: "I've just joined, where are we?"
+//   here   follower -> leader: { id, following }, every 10s and on any change
+//   bye    follower -> leader: { id }, on leaving
+//
+// Who is there is told by these, not by the server's list of who is
 // connected. A tablet that goes to sleep drops off the network without a word,
 // and the server goes on listing it until it times the connection out; if it
 // wakes as a new page, it was listed twice (Howard saw "4 following" from 3
@@ -21,17 +31,13 @@
 // arriving. A sleeping tablet isn't following anyone, and drops off the count.
 // Each tab keeps one id (sessionStorage), so a page that reloads on waking is
 // the same follower, not a second one.
-//
-// PROTOTYPE: the channel is public, so anyone who has the set's id could send
-// on it. Before release it wants a private channel that only the set's owner
-// may send on (Realtime Authorization, an RLS policy on realtime.messages).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase.js';
 
 const HERE_EVERY_MS = 10000;   // a follower says it's there
 const HERE_FOR_MS = 25000;     // and counts this long after (two missed, and some)
-const LEADER_FOR_MS = 6000;    // the leader sends every 2s; 6s of nothing is gone
+const LEADER_FOR_MS = 6000;    // the leader writes every 2s; 6s of nothing is gone
 
 // This tab's id on the channel: the same across a reload, new in a new tab.
 function tabId() {
@@ -44,18 +50,58 @@ function tabId() {
   }
 }
 
+// The leader's writes, one at a time. While one is on its way, the next waits,
+// and a newer one replaces it: the band wants where the leader is now, and
+// writes that overlapped could land out of order. Kept outside the hook so
+// stopping and starting again (two hooks' worth) still queue in order.
+const waiting = new Map();   // setId -> { row, done }
+let writing = false;
+async function writeRows() {
+  if (writing) return;
+  writing = true;
+  while (waiting.size) {
+    const [setId, { row, done }] = waiting.entries().next().value;
+    waiting.delete(setId);
+    const { error } = await supabase.from('band_positions')
+      .upsert({ set_id: setId, ...row }, { onConflict: 'set_id' })
+      .then(r => r, err => ({ error: err }));
+    done?.(error || null);
+  }
+  writing = false;
+}
+function writeRow(setId, row, done) {
+  waiting.set(setId, { row, done });
+  writeRows();
+}
+
 /**
- * Join the band channel for `setId` as 'lead', 'follow', or 'watch' (only
- * listening for a leader: the shared set's page), or null for not joined.
+ * Why a write of the leader's place failed, in words for the leader.
+ */
+export function whyNotLeading(error) {
+  const code = error?.code || '';
+  if (code === '42501' || /row-level security|permission denied/i.test(error?.message || '')) {
+    return 'Only the set’s owner, signed in, can lead it';
+  }
+  if (code === '42P01' || code === 'PGRST205' || /band_positions/.test(error?.message || '')) {
+    return 'Band sync isn’t set up on the server yet';
+  }
+  return 'Can’t reach the band right now';
+}
+
+/**
+ * Join the band for `setId` as 'lead', 'follow', or 'watch' (only listening
+ * for a leader: the shared set's page), or null for not joined.
  * `onMessage(event, payload)` hears the other side; `following` is what a
- * follower tells the leader. Returns { send, live, followers, leading }:
+ * follower tells the leader. Returns { send, live, followers, leading, failed }:
  * `live` once joined, `followers` (the leader's) the number following now,
- * `leading` (everyone else's) whether someone is leading this set now.
+ * `leading` (everyone else's) whether someone is leading this set now, and
+ * `failed` (the leader's) the error when their place couldn't be written.
  */
 export function useBand(setId, role, onMessage, following = true) {
   const [live, setLive] = useState(false);
   const [followers, setFollowers] = useState(0);
   const [leading, setLeading] = useState(false);
+  const [failed, setFailed] = useState(null);
   const chRef = useRef(null);
   const liveRef = useRef(false);
   const hear = useRef(onMessage);
@@ -64,6 +110,8 @@ export function useBand(setId, role, onMessage, following = true) {
   followingRef.current = following;
   const me = useRef(null);
   if (!me.current) me.current = tabId();
+  const roleRef = useRef(role);
+  roleRef.current = role;
 
   useEffect(() => {
     if (!supabase || !setId || !role) return undefined;
@@ -71,6 +119,7 @@ export function useBand(setId, role, onMessage, following = true) {
     let ch = null;
     const timers = [];
     const say = (event, payload) => ch?.send({ type: 'broadcast', event, payload }).catch(() => {});
+    setFailed(null);
 
     // The leader's roll of followers: id -> { following, t }.
     const roll = new Map();
@@ -90,6 +139,7 @@ export function useBand(setId, role, onMessage, following = true) {
       clearTimeout(leaderGone);
       leaderGone = setTimeout(() => setLeading(false), LEADER_FOR_MS);
     };
+    const leaderStopped = () => { clearTimeout(leaderGone); setLeading(false); };
 
     (async () => {
       // supabase hands back a channel already open on this topic rather than a
@@ -99,11 +149,17 @@ export function useBand(setId, role, onMessage, following = true) {
       if (stale) await supabase.removeChannel(stale).catch(() => {});
       if (gone) return;
       ch = supabase.channel(`band:${setId}`, { config: { broadcast: { self: false, ack: false } } });
-      ch.on('broadcast', { event: 'pos' }, ({ payload }) => {
-        if (role === 'lead') return;
-        leaderHeard();
-        hear.current?.('pos', payload);
-      });
+      if (role !== 'lead') {
+        ch.on('postgres_changes',
+          { event: '*', schema: 'public', table: 'band_positions', filter: `set_id=eq.${setId}` },
+          ({ new: row }) => {
+            if (!row) return;
+            if (!row.leading) { leaderStopped(); return; }
+            if (!row.pos) return;
+            leaderHeard();
+            hear.current?.('pos', row.pos);
+          });
+      }
       ch.on('broadcast', { event: 'hello' }, ({ payload }) => hear.current?.('hello', payload));
       ch.on('broadcast', { event: 'here' }, ({ payload }) => {
         if (role !== 'lead' || !payload?.id) return;
@@ -111,8 +167,7 @@ export function useBand(setId, role, onMessage, following = true) {
         count();
       });
       ch.on('broadcast', { event: 'bye' }, ({ payload }) => {
-        if (role === 'lead') { roll.delete(payload?.id); count(); return; }
-        if (payload?.role === 'lead') { clearTimeout(leaderGone); setLeading(false); }
+        if (role === 'lead') { roll.delete(payload?.id); count(); }
       });
       ch.subscribe((status) => {
         const up = status === 'SUBSCRIBED';
@@ -137,7 +192,9 @@ export function useBand(setId, role, onMessage, following = true) {
       gone = true;
       timers.forEach(clearInterval);
       clearTimeout(leaderGone);
-      if (ch && liveRef.current && role !== 'watch') say('bye', { id: me.current, role });
+      if (ch && liveRef.current && role === 'follow') say('bye', { id: me.current });
+      // The leader stops: told through the row, so only the owner can say it.
+      if (role === 'lead') writeRow(setId, { leading: false });
       chRef.current = null;
       liveRef.current = false;
       setLive(false);
@@ -154,10 +211,18 @@ export function useBand(setId, role, onMessage, following = true) {
     }
   }, [live, role, following]);
 
+  // The leader's place goes to the row; anything else on the channel.
   const send = useCallback((event, payload) => {
     if (!liveRef.current) return;
+    if (event === 'pos') {
+      if (roleRef.current !== 'lead' || !setId) return;
+      writeRow(setId, { pos: payload, leading: true }, (error) => {
+        if (error && roleRef.current === 'lead') setFailed(error);
+      });
+      return;
+    }
     chRef.current?.send({ type: 'broadcast', event, payload }).catch(() => {});
-  }, []);
+  }, [setId]);
 
-  return { send, live, followers, leading };
+  return { send, live, followers, leading, failed };
 }
