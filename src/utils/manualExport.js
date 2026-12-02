@@ -156,6 +156,8 @@ function manualHTML() {
   <ul>
     <li class="toc-h1">1. Overview</li>
     <li class="toc-h2">Offline Use &amp; Updates</li>
+    <li class="toc-h2">What Cue Runs On</li>
+    <li class="toc-h2">When Cue Can't Start</li>
     <li class="toc-h1">2. Settings</li>
     <li class="toc-h2">Appearance</li>
     <li class="toc-h2">Metronome</li>
@@ -220,8 +222,33 @@ function manualHTML() {
 <p>Appearance preferences (theme, chord color) are controlled from the <strong>Settings</strong> panel, opened with the gear icon (⚙) in the top-right of the Library header. Settings persist in your browser and apply immediately across all views.</p>
 
 <h2>Offline Use &amp; Updates</h2>
-<p>After you have opened Cue online once, it keeps a copy of itself on the device and <strong>runs without an internet connection</strong> — your songs and sets live in the browser, so they open and edit offline too. (Publishing and viewing <em>shared</em> sets still needs a connection, since those live in the cloud.)</p>
-<p>Because Cue caches itself for offline use, a new version does not always appear the instant it is released. Cue checks for an update <strong>each time you open or reload it</strong> while online, and again <strong>whenever you bring it back to the foreground</strong> (reopened from the background). When a newer version is ready, an <strong>Update Cue</strong> button appears — tap it to reload into the latest version. Until you tap it, Cue keeps running the copy you already have, so an update never interrupts a performance.</p>
+<p>After you have opened Cue online once, it keeps a complete copy of itself on the device and <strong>runs without an internet connection</strong> — your songs and sets live in the browser, so they open and edit offline too. (Publishing and viewing <em>shared</em> sets still needs a connection, since those live in the cloud.)</p>
+<p>Because Cue caches itself for offline use, a new version does not always appear the instant it is released. Cue checks for an update <strong>each time you open or reload it</strong> while online, and again <strong>whenever you bring it back to the foreground</strong> (reopened from the background). When a newer version is ready, an <strong>Update Cue</strong> button appears — tap it to reload into the latest version. Until you tap it, Cue keeps running the copy you already have, so an update never interrupts a performance. An update that has downloaded but wasn't tapped takes over the next time Cue is opened, with or without internet.</p>
+<p><strong>Keeping your library.</strong> Your songs, sets and ink live in the browser on each device, and Cue asks the browser not to clear them. Most browsers agree, especially for Cue added as an app. If a browser won't, <strong>Settings → Data &amp; Account</strong> says <em>This browser may clear your library</em>: it may then clear Cue's storage when the device runs short of space, or (Safari in a tab, not the app) after several days without a visit. Keep a <strong>Backup</strong> either way.</p>
+
+<h2>What Cue Runs On</h2>
+<p>Cue needs a browser from spring 2023 or later:</p>
+<table>
+  <tr><th>Device</th><th>Needs</th><th>Too old to run Cue</th></tr>
+  <tr><td><strong>iPad</strong></td><td>iPadOS 16.4 or newer. Every iPad from 2017 on can update to it: the iPad 5th generation and later, all iPad Pros, iPad Air 3 and later, iPad mini 5 and later.</td><td>iPad Air 2 (2014), iPad mini 4 (2015) and older stop at iPadOS 15 or earlier.</td></tr>
+  <tr><td><strong>iPhone</strong></td><td>iOS 16.4 or newer: iPhone 8 (2017) and later.</td><td>iPhone 7, 6s, first iPhone SE and older.</td></tr>
+  <tr><td><strong>Android phone or tablet</strong></td><td>Chrome 111 or newer, from the Play Store. Android 7 and newer get it.</td><td>Android 6 and older (about 2016 and before).</td></tr>
+  <tr><td><strong>Amazon Fire tablet</strong></td><td>A recent Fire tablet with its Silk browser up to date.</td><td>Older Fire tablets may be too old: open Cue to find out.</td></tr>
+  <tr><td><strong>Mac</strong></td><td>Safari 16.4 or newer, or a current Chrome or Firefox.</td><td>A Mac that can't update Safari can still use Chrome or Firefox.</td></tr>
+  <tr><td><strong>Windows PC</strong></td><td>Chrome or Edge 111 or newer, or Firefox 114 or newer.</td><td>Windows 7 and 8: Chrome and Edge stopped updating there before 111.</td></tr>
+</table>
+<p>Most devices that are too old only need their software updated: <strong>Settings → General → Software Update</strong> on an iPhone or iPad, the Play Store for Chrome on Android. A device from 2016 or earlier may not be able to update far enough.</p>
+
+<h2>When Cue Can't Start</h2>
+<p>Instead of a blank white screen, Cue shows a message saying why:</p>
+<ul>
+  <li><strong>This iPad can't run Cue yet</strong> (or iPhone, phone, computer, browser) — the device's software is older than Cue needs. The message gives the version it found and what to do for that kind of device.</li>
+  <li><strong>Cue didn't start</strong> — something stopped Cue opening, often a lost connection during its first download. Check the internet and tap <strong>Reload</strong>.</li>
+  <li><strong>Cue is taking a long time to start</strong> — after 15 seconds with nothing yet; it may still be downloading. It goes away by itself when Cue appears.</li>
+  <li><strong>Cue stopped</strong> — an error closed Cue after it opened. Your songs and sets are safe; tap <strong>Reload</strong>.</li>
+</ul>
+<p>The grey line at the bottom of each message names the device, its browser and Cue's version. If a message keeps coming back, send a screenshot of it with <strong>Send a suggestion</strong> (foot of Settings).</p>
+<div class="tip"><strong>Tip:</strong> To show someone what a message looks like, add <code>?cue-try=old</code> to the end of Cue's address (or <code>failed</code>, <code>slow</code>, <code>stopped</code> in place of <code>old</code>). <code>?cue-try=cleared</code> shows the library warning in Settings. Reload without it to get plain Cue back.</div>
 
 <h2>Making Cue an App, and Giving It to Someone</h2>
 <p>Cue runs in any browser tab, but added to the device as an app it gets its own icon, opens full screen without the browser's bars, and keeps working offline. How to add it:</p>
