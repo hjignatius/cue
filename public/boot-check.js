@@ -170,7 +170,13 @@
   }
 
   // ── Watching ───────────────────────────────────────────────────────────
-  var old = !canRun();
+  // Seeing a message on a device that doesn't need it: add ?cue-try=old
+  // (too old), failed, slow or stopped to Cue's address. Harmless to leave in:
+  // nobody lands on it by accident, and a reload without it is plain Cue.
+  var tryIt = (location.search.match(/[?&]cue-try=(\w+)/) || [])[1] || null;
+  if (tryIt && !problem) problem = 'test: cue-try=' + tryIt;
+
+  var old = !canRun() || tryIt === 'old';
   var thisOne = iPad ? 'iPad' : iPhone ? 'iPhone' : android ? 'phone' : oldWindows ? 'computer' : 'browser';
   if (old) show('old', 'This ' + thisOne + ' can’t run Cue' + (thisOne === 'browser' ? '' : ' yet'), tooOldAdvice(), false);
 
@@ -209,5 +215,19 @@
   window.__cueStarted = function () {
     started = true;
     if (shown === 'failed' || shown === 'slow') hide();
+    // The test switch shows its message once Cue is up, as it would really
+    // look (stopped empties the page first, as a real crash would).
+    if (tryIt === 'failed') failed();
+    if (tryIt === 'slow') show('slow', 'Cue is taking a long time to start', [
+      'It may still be downloading. If nothing happens, check the internet connection and tap Reload.'
+    ], true);
+    if (tryIt === 'stopped') {
+      var root = document.getElementById('root');
+      if (root) root.style.display = 'none';
+      show('stopped', 'Cue stopped', [
+        'Something went wrong and Cue closed. Your songs and sets are safe on this device.',
+        'Tap Reload to open Cue again. If it keeps happening, send a screenshot of this message to Cue support.'
+      ], true);
+    }
   };
 })();

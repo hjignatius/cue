@@ -14,6 +14,12 @@ let state = 'unknown';
 const listeners = new Set();
 
 export async function askToKeepData() {
+  // ?cue-try=cleared shows Settings' warning on a browser that agreed.
+  if (/[?&]cue-try=cleared\b/.test(location.search)) {
+    state = 'at-risk';
+    listeners.forEach((l) => l());
+    return state;
+  }
   const storage = navigator.storage;
   if (!storage?.persist || !storage?.persisted) return state;
   try {
