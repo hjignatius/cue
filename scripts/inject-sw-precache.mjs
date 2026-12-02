@@ -1,4 +1,6 @@
-// Post-build: inject the hashed pdfjs chunk + worker filenames into dist/sw.js.
+// Post-build: inject the hashed asset filenames into dist/sw.js: the app's
+// own JS/CSS (APP_PRECACHE, must-have), its lazy chunks (MORE_PRECACHE) and
+// the pdfjs chunk + worker (PDF_PRECACHE).
 //
 // The service worker is a hand-written file copied verbatim into dist, so it
 // can't know Vite's content-hashed asset names. This resolves them from the
@@ -33,15 +35,35 @@ if (pdfAssets.length === 0) {
 }
 
 const urls = pdfAssets.map(f => `/assets/${f}`);
-const literal = `const PDF_PRECACHE = ${JSON.stringify(urls)};`;
 
-let sw = readFileSync(swPath, 'utf8');
-if (!/const PDF_PRECACHE = \[\];/.test(sw)) {
-  console.error('[inject-sw-precache] placeholder "const PDF_PRECACHE = [];" not found in dist/sw.js');
+// The app: every /assets/ file index.html loads (entry JS, its preloads, CSS).
+// Without these an offline launch is a white screen, so none found is an error.
+const html = readFileSync(join(dist, 'index.html'), 'utf8');
+const appUrls = [...new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(m => m[1]))];
+if (!appUrls.length) {
+  console.error('[inject-sw-precache] index.html loads no /assets/ files: nothing to precache');
   process.exit(1);
 }
-sw = sw.replace(/const PDF_PRECACHE = \[\];/, literal);
-writeFileSync(swPath, sw);
+for (const u of appUrls) {
+  if (!existsSync(join(dist, u))) { console.error(`[inject-sw-precache] ${u} is in index.html but not in dist`); process.exit(1); }
+}
 
-console.log(`[inject-sw-precache] injected ${urls.length} pdfjs asset(s) into dist/sw.js:`);
-for (const u of urls) console.log('  ' + u);
+// The rest of the app's code (lazy chunks), not fonts or pictures.
+const taken = new Set([...urls, ...appUrls]);
+const moreUrls = files
+  .filter(f => /\.(js|mjs|css)$/.test(f))
+  .map(f => `/assets/${f}`)
+  .filter(u => !taken.has(u));
+
+let sw = readFileSync(swPath, 'utf8');
+for (const [name, list] of [['PDF_PRECACHE', urls], ['APP_PRECACHE', appUrls], ['MORE_PRECACHE', moreUrls]]) {
+  const placeholder = `const ${name} = [];`;
+  if (!sw.includes(placeholder)) {
+    console.error(`[inject-sw-precache] placeholder "${placeholder}" not found in dist/sw.js`);
+    process.exit(1);
+  }
+  sw = sw.replace(placeholder, `const ${name} = ${JSON.stringify(list)};`);
+  console.log(`[inject-sw-precache] ${name}: ${list.length} file(s)`);
+  for (const u of list) console.log('  ' + u);
+}
+writeFileSync(swPath, sw);

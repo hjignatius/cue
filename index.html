@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-cue-version="%CUE_VERSION%">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" href="/cue-icon.svg" type="image/svg+xml" />
@@ -44,6 +44,9 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Before the app, as a plain script: what shows instead of a white
+         screen when Cue can't start (public/boot-check.js). -->
+    <script src="/boot-check.js"></script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

@@ -9,7 +9,12 @@ const APP_VERSION = JSON.parse(readFileSync(new URL('./package.json', import.met
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    // The version on <html>, for the startup check's message (boot-check.js),
+    // which runs when the app's own code can't.
+    { name: 'cue-version', transformIndexHtml: (html) => html.replace('%CUE_VERSION%', APP_VERSION) },
+  ],
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(APP_VERSION),
   },

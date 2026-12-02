@@ -11,6 +11,7 @@ import { UI_SCALES, DEFAULT_UI_SCALE, normalizeUiScale } from '../utils/uiScale.
 import { getApiKey, setApiKey, AI_TIERS, tierById } from '../lib/ai.js';
 import { dismissOnOutside } from '../utils/overlayDismiss.js';
 import { setsWithUnsentChanges } from '../utils/storage.js';
+import { useKeepData } from '../utils/keepData.js';
 
 const CHORD_SCALE_STEPS = [-30, -20, -10, 0, 10, 20, 30];
 
@@ -195,6 +196,7 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, init
 
   // Saved export folder (Chromium only — the section is hidden elsewhere).
   const canPickFolder = supportsExportFolder();
+  const keepData = useKeepData();
   const [exportFolder, setExportFolder] = useState(null);
   const [folderBusy, setFolderBusy]     = useState(false);
   useEffect(() => {
@@ -312,6 +314,7 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, init
   const accountSummary = user?.email || 'Signed out';
   // Both halves of Data & Account on one line, skipping whichever doesn't apply.
   const dataSummary = [
+    keepData === 'at-risk' ? 'Library may be cleared' : null,
     (isConfigured && !hideAccount) ? accountSummary : null,
     canPickFolder ? (exportFolder || 'Ask every time') : null,
   ].filter(Boolean).join(' · ');
@@ -668,9 +671,23 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, init
               per row is pure overhead once the rows collapse. Shown if EITHER
               half applies; the folder picker is Chromium-only (Safari/Firefox/
               iOS have none, so it's hidden rather than shown as unavailable). */}
-          {(canPickFolder || (isConfigured && !hideAccount)) && (
+          {(canPickFolder || (isConfigured && !hideAccount) || keepData === 'at-risk') && (
             <Section title="Data & Account" summary={dataSummary} dark={dark}
               open={openSection === 'data'} onToggle={() => toggleSection('data')}>
+              {/* The browser wouldn't promise to keep the library
+                  (keepData.js). Said here, not as a popup: nothing is wrong
+                  yet, and a backup is the answer either way. */}
+              {keepData === 'at-risk' && (
+                <div className={`rounded-xl border px-3 py-2 ${dark ? 'border-amber-500/40 bg-amber-950/30' : 'border-amber-300 bg-amber-50'}`}>
+                  <p className="text-sm font-medium text-amber-700 dark:text-amber-300">This browser may clear your library</p>
+                  <p className={`text-xs mt-0.5 ${dark ? 'text-amber-200/80' : 'text-amber-800'}`}>
+                    Your songs, sets and ink are kept in this browser, and it hasn’t agreed to keep them
+                    if the device runs short of space or Cue goes unused for a while. Keep a Backup
+                    (top of the Library). On a phone or tablet, opening Cue from its Home Screen icon helps.
+                  </p>
+                </div>
+              )}
+              {keepData === 'at-risk' && (canPickFolder || (isConfigured && !hideAccount)) && <div className={`border-t ${border} -mx-3`} role="separator" />}
               {canPickFolder && (
               <div className="flex flex-col gap-2">
                 <span className={`text-sm ${label}`}>Save location</span>

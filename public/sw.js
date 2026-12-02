@@ -6,12 +6,13 @@
 
 const CACHE = 'cue-v228';
 
-// App shell + icons. NOT the hashed JS/CSS (names unknown here — cached at
-// runtime on first online launch) and NOT cue-icon-square.svg or cue-icon-maskable.svg
-// (sources for the PNGs, unreferenced).
+// App shell + icons + the startup check (it must load offline, or a failed
+// start is a white screen again). NOT cue-icon-square.svg or
+// cue-icon-maskable.svg (sources for the PNGs, unreferenced).
 const PRECACHE_URLS = [
   '/',
   '/index.html',
+  '/boot-check.js',
   '/manifest.webmanifest',
   '/cue-192.png',
   '/cue-512.png',
@@ -29,15 +30,34 @@ const PRECACHE_URLS = [
 // The array stays empty in dev (fine: runtime cache-fill still covers online use).
 const PDF_PRECACHE = [];
 
+// The app itself: the hashed JS and CSS that index.html loads, INJECTED AT
+// BUILD TIME like PDF_PRECACHE. Without them Cue opened white offline
+// (2026-11-25): they were only cached as a page used them, in the cache of
+// the worker running then, so an offline launch after a single visit had
+// nothing, and an update that downloaded but wasn't tapped deleted them with
+// the old cache when it took over on the next launch. Must-have: an install
+// that can't get them fails, and the worker before it carries on.
+const APP_PRECACHE = [];
+
+// The app's other code, loaded only when a feature needs it (export, import,
+// the QR scanner). Best-effort, like PDF_PRECACHE. Fonts are left out (about
+// 2.6 MB, for exported PDFs only): they're cached the first time they're used.
+const MORE_PRECACHE = [];
+
+// Fetched past the browser's own cache, so a fresh install never stores an
+// index.html from before this release beside this release's code.
+const fresh = (urls) => urls.map((u) => new Request(u, { cache: 'reload' }));
+
 self.addEventListener('install', (event) => {
   // No skipWaiting here — an update must wait for the user's tap.
   // PDF assets are best-effort: if a hashed name drifts, addAll would reject the
   // whole precache — so add the shell (must-have) first, then the pdfjs assets
   // in a catch-guarded pass so one stale name can't break offline launch.
   event.waitUntil(caches.open(CACHE).then(async (cache) => {
-    await cache.addAll(PRECACHE_URLS);
-    if (PDF_PRECACHE.length) {
-      try { await cache.addAll(PDF_PRECACHE); } catch (e) { /* runtime cache-fill still covers it */ }
+    await cache.addAll(fresh([...PRECACHE_URLS, ...APP_PRECACHE]));
+    for (const extra of [PDF_PRECACHE, MORE_PRECACHE]) {
+      if (!extra.length) continue;
+      try { await cache.addAll(extra); } catch (e) { /* runtime cache-fill still covers it */ }
     }
   }));
 });
@@ -83,16 +103,23 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match('/index.html', { ignoreVary: true }))
     );
     return;
   }
 
   // Static assets (hashed JS/CSS, fonts, images): cache-first, then fill the
   // cache on first fetch so one online launch makes everything offline-ready.
+  // ignoreVary: the server stamps files "Vary: Origin", and Cue's own script
+  // and stylesheet are asked for WITH an Origin (crossorigin), the precache
+  // without one, so a strict match missed them and Cue opened offline to
+  // nothing (found testing 2026-12-02). A hashed file is the same whoever asks.
   event.respondWith(
-    caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-      if (response && response.ok && response.type === 'basic') {
+    caches.match(request, { ignoreVary: true }).then((cached) => cached || fetch(request).then((response) => {
+      // Never keep a web page as a file: a missing file once came back as
+      // index.html, and a cached page-for-a-script can't run.
+      const page = (response?.headers.get('content-type') || '').includes('text/html');
+      if (response && response.ok && response.type === 'basic' && !page) {
         const copy = response.clone();
         caches.open(CACHE).then((cache) => cache.put(request, copy));
       }
