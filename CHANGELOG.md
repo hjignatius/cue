@@ -3,6 +3,33 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.2 — 2026-12-02
+
+### Starting Cue
+
+- **Cue opens with no internet.** Cue now keeps all of its own code on the
+  device when it installs or updates. Before, it could open to a white screen
+  offline after only one visit, or after an update had downloaded but
+  **Update Cue** wasn't tapped. Each device needs one launch with internet
+  after this update.
+- **A message instead of a white screen.** When Cue can't start, it says why:
+  - **This iPad can't run Cue yet** — the device's software is too old
+    (Cue needs iOS/iPadOS 16.4, Chrome or Edge 111, Firefox 114, or newer),
+    with what to do for an iPad, iPhone, Android phone, Mac or Windows PC.
+  - **Cue didn't start**, **Cue is taking a long time to start** and **Cue
+    stopped**, each with a Reload button. A grey line names the device and
+    Cue's version, for a screenshot.
+- **To see a message on a device that doesn't need it**, add `?cue-try=old`
+  (or `failed`, `slow`, `stopped`) to Cue's address.
+
+### Your library
+
+- **Cue asks the browser to keep your library.** Songs, sets and ink live in
+  the browser, and a browser may clear a site that never asked when space
+  runs short. If it won't agree, Settings → Data & Account says so and
+  suggests a Backup.
+  `?cue-try=cleared` shows that warning.
+
 ## v2.1.1 — 2026-12-01
 
 ### Band sync
