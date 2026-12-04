@@ -16,7 +16,8 @@ import EditorView from './EditorView.jsx';
 import VersionPicker from '../components/VersionPicker.jsx';
 import { readPlayChoices, otherVersions, pickedCopy, playsMine, copyStanding, newerThan, legacyCopyState } from '../utils/shareVersions.js';
 import { isMine, bookNamed, inBook } from '../utils/books.js';
-import { Bookmark, BookmarkCheck, Library, Settings, Tv, Copy, Check, CloudOff, Award, ArrowDownAZ, House, Plus, Cloud, Equal, EqualNot, ArrowLeft, ArrowRight, Radio } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Library, Settings, Tv, Copy, Check, CloudOff, Award, ArrowDownAZ, House, Plus, Cloud, Equal, EqualNot, ArrowLeft, ArrowRight, Radio, PlayCircle } from 'lucide-react';
+import { SHARED_SET_VIDEO } from '../utils/videoLink.js';
 import RoundButton, { ROUND_FILL_NIGHT, ROUND_FILL_DAY_CHROME, ROUND_SIZE_ACTION, ROUND_SIZE_COMPACT, GLASS, MIN_TOUCH_TARGET } from '../components/RoundButton.jsx';
 import SettingsPanel from '../components/SettingsPanel.jsx';
 import SegmentedControl from '../components/SegmentedControl.jsx';
@@ -1079,6 +1080,15 @@ export default function SharedSetView() {
               </>
             )}
           </div>
+
+          <a
+            href={SHARED_SET_VIDEO}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`self-start inline-flex items-center gap-1.5 text-sm font-medium ${dark ? 'text-indigo-400 hover:text-indigo-300' : 'text-indigo-600 hover:text-indigo-500'}`}
+          >
+            <PlayCircle size={16} /> Watch how to play from a shared set (4 min)
+          </a>
         </div>
       </div>
     );

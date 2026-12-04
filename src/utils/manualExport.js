@@ -1,4 +1,4 @@
-import { GETTING_STARTED_VIDEO } from './videoLink.js';
+import { GETTING_STARTED_VIDEO, SHARED_SET_VIDEO } from './videoLink.js';
 
 function manualHTML() {
   return `<!DOCTYPE html>
@@ -742,6 +742,7 @@ Bb,8-10-11-10,1243</pre>
 
 <h2>Leading the Band</h2>
 <p>One person leads, and everyone else's tablet follows: the same song, in the same key, scrolled to the same line or turned to the same page. The band shares a set the usual way, and each member opens its link; nobody else needs an account.</p>
+<p><strong>Watch it:</strong> a 4-minute <a href="${SHARED_SET_VIDEO}" target="_blank" rel="noopener noreferrer">video on playing from a shared set</a> (${SHARED_SET_VIDEO.replace(/^https:\/\//, '')}) shows following, unfollowing and leading.</p>
 <h3>To lead</h3>
 <ol>
   <li><strong>Sign in</strong> and <strong>publish and share</strong> the set (see <em>Shared Sets &amp; Cloud Sync</em>). Only the set's owner, signed in, can lead it, so nobody with the link can move everyone's screens.</li>
@@ -898,6 +899,7 @@ Pulling will discard them. Continue?</pre>
 <p>These look similar and are not the same. <strong>Pull</strong> is for <em>your own</em> set returning to <em>your own</em> device: it matches the set and songs by their identity and overwrites them in place, so the set stays one set across your devices. <strong>Copy to library</strong> (in the shared-set viewer) is for <em>someone else's</em> set: it always creates brand-new songs so it can never overwrite anything of yours. Copied into a book, songs keep their own titles beside yours, since the book says whose they are; copied straight into My songs, Cue asks when a title already exists and a copy you keep gets a numbered name such as “(2)”.</p>
 
 <h2>Viewing a Shared Set</h2>
+<p><strong>Watch it:</strong> a 4-minute <a href="${SHARED_SET_VIDEO}" target="_blank" rel="noopener noreferrer">video on playing from a shared set</a> (${SHARED_SET_VIDEO.replace(/^https:\/\//, '')}) shows pasting a link into Cue, copying and changing songs, choosing what Present plays, and following the band.</p>
 <p>Open the shared link on any device. On a fresh open a small <strong>landing screen</strong> appears first so the recipient can choose:</p>
 <ul>
   <li><strong>Continue to set</strong> — opens the set here in the browser to follow along.</li>
