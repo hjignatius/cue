@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { PlayCircle } from 'lucide-react';
+import { GETTING_STARTED_VIDEO } from '../utils/videoLink.js';
 import { CloseCircle } from './CornerClose.jsx';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import LinkQrPanel from './LinkQrPanel.jsx';
@@ -40,6 +42,14 @@ export default function GetCueDialog({ onClose }) {
 
         <div className="px-6 py-5 flex flex-col gap-4">
           <p className={muted}>Anyone can open Cue from this link and start their own library. No account is needed.</p>
+          <a
+            href={GETTING_STARTED_VIDEO}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`h-11 flex items-center justify-center gap-2 text-sm font-medium rounded-full border transition-colors ${dark ? 'border-gray-700 text-gray-200 hover:bg-gray-800' : 'border-gray-300 text-gray-700 hover:bg-gray-100'}`}
+          >
+            <PlayCircle size={18} /> Watch the getting-started video
+          </a>
           <LinkQrPanel
             url={url}
             dark={dark}
