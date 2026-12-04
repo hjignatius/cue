@@ -3,6 +3,22 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.3 — 2026-12-04
+
+### Learning Cue
+
+- **A getting-started video.** A 6½-minute narrated tour with captions, for
+  people new to Cue: finding songs, adding your own, building a set, and
+  playing it in Present mode. Open it from the **Watch the getting-started
+  video** button in the Get Cue window (tap the Cue name at the top), or from
+  the first page of the manual. It plays on YouTube, so it needs internet.
+
+### The manual
+
+- **New sections in the Overview:** what Cue runs on (the browser each device
+  needs, and what to do when one is too old), what to do when Cue can't
+  start, and how Cue keeps your library.
+
 ## v2.1.2 — 2026-12-02
 
 ### Starting Cue
