@@ -3,7 +3,7 @@ import { ChevronLeft, Pencil, Radio, Settings as SettingsIcon } from 'lucide-rea
 import { useBand, whyNotLeading } from '../lib/bandSync.js';
 import { getShareTokens } from '../lib/cloud.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { anchorsOf, placeAt, topOf, songIndexFor, speedOf, strayed, messageClock, holdFor, PDF_LINE } from '../utils/bandPosition.js';
+import { anchorsOf, placeAt, topOf, songIndexFor, speedOf, strayed, messageClock, holdFor, stretched, leaderMoved, seesWhole, PDF_LINE } from '../utils/bandPosition.js';
 import PresentControls, { PRESENT_CONTROL_IDLE_OPACITY, PRESENT_CONTROL_EDGE_MARGIN } from '../components/PresentControls.jsx';
 import { panelMetrics, panelGlyph } from '../utils/presentPanelSize.js';
 import RoundButton, { ROUND_FILL_NIGHT, ROUND_FILL_DAY, MIN_TOUCH_TARGET, GLASS } from '../components/RoundButton.jsx';
@@ -925,11 +925,14 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     clearTimeout(pagingIdleTimer.current);
     pagingTargetRef.current = null;
   }, []);
-  // A follower's sheet doesn't scroll (it's overflow-hidden while following);
-  // a finger or the wheel on it only gets the pill's reminder.
-  const onSheetWheel = useCallback(() => { if (!heldByLeader()) takeOverFromGlide(); }, [heldByLeader, takeOverFromGlide]);
-  const onSheetTouchStart = useCallback(() => { if (!followingRef.current) takeOverFromGlide(); }, [takeOverFromGlide]);
-  const onSheetTouchMove = useCallback(() => { if (followingRef.current) nudge(); }, [nudge]);
+  // A follower's sheet doesn't scroll (it's overflow-hidden while following),
+  // and a finger or the wheel on it only gets the pill's reminder; except on a
+  // song that fits the leader's screen, where it may look further down and the
+  // leader's next move takes it back (canPeek, below).
+  const peekNowRef = useRef(() => false);
+  const onSheetWheel = useCallback(() => { if (peekNowRef.current()) return; if (!heldByLeader()) takeOverFromGlide(); }, [heldByLeader, takeOverFromGlide]);
+  const onSheetTouchStart = useCallback(() => { if (followingRef.current) peekNowRef.current(); else takeOverFromGlide(); }, [takeOverFromGlide]);
+  const onSheetTouchMove = useCallback(() => { if (followingRef.current && !peekNowRef.current()) nudge(); }, [nudge]);
   // A song change resets the destination and cancels any glide — the new song
   // loads at its top (an instant cut). PDF paging resets to page 1.
   useEffect(() => {
@@ -1275,6 +1278,14 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   const shareIdOf = useCallback((s) => band?.shareOf?.get?.(s?.id) ?? s?.id, [band?.shareOf]);
 
   const lastPos = useRef(null);          // follower: the leader's latest message
+  // Follower: whether the whole song fits on the leader's screen. Then the
+  // leader never scrolls and stretching their place can't take this screen
+  // down, so a finger may scroll to look (peek) at what's below. `peek` is the
+  // leader's place when they started looking; the glide leaves the sheet alone
+  // until the leader moves from it (leaderMoved). Any other time a touch still
+  // doesn't move a follower's page, so a bump on stage can't throw them off.
+  const [leaderFits, setLeaderFits] = useState(false);
+  const peek = useRef(null);
   const lateBy = useRef(null);           // follower: how late each message is (messageClock)
   const [posTick, setPosTick] = useState(0);
   const sendNowRef = useRef(null);
@@ -1287,6 +1298,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       if (!lateBy.current) lateBy.current = messageClock();
       const late = Math.min(1000, lateBy.current(payload.t, Date.now()));
       lastPos.current = { ...payload, got: performance.now() - late };
+      setLeaderFits(payload.fits === true);
       setPosTick(t => t + 1);
     }
   }, [bandRole]);
@@ -1317,6 +1329,15 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   const leaderOn = bandRole === 'follow' && live && someoneLeads;
   const following = wantFollow && leaderOn;
   followingRef.current = following;
+  // A follower's finger or wheel on a song that fits the leader's screen but
+  // not this one: look, and stay following. True when it may scroll.
+  const canPeek = following && leaderFits && !(songIsPdf && mode === 'page');
+  peekNowRef.current = () => {
+    if (!canPeek) return false;
+    const p = lastPos.current;
+    if (!peek.current && p) peek.current = { songId: p.songId, at: p.at };
+    return true;
+  };
 
   // Leader: where they are, and how fast they're moving (`v`, lines a
   // second). A follower carries on at that speed between messages, so a
@@ -1332,6 +1353,13 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     const el = scrollRef.current;
     return el ? placeAt(anchorsNow(el), el.scrollTop) : null;
   }, [anchorsNow]);
+  // The furthest the leader's screen scrolls, as a place: a follower whose
+  // screen shows fewer lines stretches the leader's place to reach its own
+  // end (stretched, bandPosition.js).
+  const endNow = useCallback(() => {
+    const el = scrollRef.current;
+    return el ? placeAt(anchorsNow(el), Math.max(0, el.scrollHeight - el.clientHeight)) : null;
+  }, [anchorsNow]);
   const sendNow = useCallback(() => {
     if (!song) return;
     const now = performance.now();
@@ -1342,11 +1370,18 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       if (at != null) {
         p.at = at;
         p.v = speedOf(trail.current, at, now, songIsPdf ? PDF_LINE : 1);
+        const end = endNow();
+        if (Number.isFinite(end)) p.end = end;
+        // The whole song on the leader's screen, first line to last: they
+        // needn't scroll, so a follower who can't see it all may scroll to look
+        // (canPeek). Not "the sheet can't scroll": there's blank space below
+        // every song, so a song that fits still scrolls a little.
+        if (seesWhole(scrollRef.current, songIsPdf ? 'canvas[data-page]' : '[data-line]')) p.fits = true;
         sent.current = { at, v: p.v, when: now };
       }
     }
     send('pos', p);
-  }, [song, index, songIsPdf, mode, pdfPage, placeNow, send]);
+  }, [song, index, songIsPdf, mode, pdfPage, placeNow, endNow, send]);
   sendNowRef.current = sendNow;
   useEffect(() => {
     if (!leading || !live) return undefined;
@@ -1399,10 +1434,13 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     const frame = (now) => {
       const el = scrollRef.current;
       const p = lastPos.current;
-      if (el && p && shareIdOf(songs[index]) === p.songId) {
+      if (peek.current && leaderMoved(peek.current, p, songIsPdf ? PDF_LINE : 1)) peek.current = null;
+      if (el && p && shareIdOf(songs[index]) === p.songId && !peek.current) {
         if (now - measured > 200) { measured = now; anchors = anchorsNow(el); }
         const ahead = Number.isFinite(p.v) ? p.v * Math.min(4, (now - p.got) / 1000) : 0;
-        const place = Number.isFinite(p.at) ? p.at + ahead : p.page ? p.page - 1 : null;
+        const theirs = Number.isFinite(p.at) ? p.at + ahead : p.page ? p.page - 1 : null;
+        const place = theirs == null ? null
+          : stretched(theirs, p.end, placeAt(anchors, 0), placeAt(anchors, Math.max(0, el.scrollHeight - el.clientHeight)));
         const target = place == null ? null : Math.max(0, Math.min(el.scrollHeight - el.clientHeight, topOf(anchors, place)));
         if (target != null) {
           // Keep our own exact position: scrollTop rounds, which would swallow
@@ -1745,7 +1783,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
           scrolls with the pages; strokes are anchored per-page so they line up in
           Full Page mode too. */}
       {songIsPdf && mode === 'scroll' && (
-        <div ref={scrollRef} onTouchStart={onSheetTouchStart} onTouchMove={onSheetTouchMove} onWheel={onSheetWheel} className={`absolute inset-0 ${following ? 'overflow-y-hidden' : 'overflow-y-auto'} px-4 md:px-8 py-4`}>
+        <div ref={scrollRef} onTouchStart={onSheetTouchStart} onTouchMove={onSheetTouchMove} onWheel={onSheetWheel} className={`absolute inset-0 ${following && !canPeek ? 'overflow-y-hidden' : 'overflow-y-auto'} px-4 md:px-8 py-4`}>
           <div className="relative">
             <PdfPageStack songId={song?.id} turn={song?.pdfRotate} pageTurns={song?.pdfPageTurns} onReady={setPdfCount} semitones={semitones} useFlats={useFlats} onChords={onPdfChords} chordShapes={pdfChordShapes} dark={dark} />
             {song?.id && !inkOff && (
@@ -1793,7 +1831,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
             onTouchStart={onSheetTouchStart}
             onTouchMove={onSheetTouchMove}
             onWheel={onSheetWheel}
-            className={`absolute inset-0 ${following ? 'overflow-y-hidden' : 'overflow-y-auto'} py-6`}
+            className={`absolute inset-0 ${following && !canPeek ? 'overflow-y-hidden' : 'overflow-y-auto'} py-6`}
           >
             <div className="pl-14 pr-6 md:px-12" style={isNarrow ? undefined : { width: lyricColWidth }}>
             {/* relative wrapper so the canvas can use position:absolute inset-0 */}

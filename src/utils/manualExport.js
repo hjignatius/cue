@@ -756,6 +756,7 @@ Bb,8-10-11-10,1243</pre>
 <ul>
   <li>Open the set's shared link. While the leader is leading, a green <strong>Follow</strong> button appears at the top of the set; tap it and Present opens wherever the leader is.</li>
   <li>While you follow, the leader moves your song. A finger, the scroll wheel, ◀ / ▶, a pedal and auto-scroll are ignored, so a bump on stage can't throw you out. Try one and a small <strong>Unfollow</strong> button at the top lights up to show why.</li>
+  <li>The tablets needn't match. An iPad shows more lines than most other tablets, so yours goes the same share of the way through the song as the leader's: when the leader reaches the end, so do you. If a song fits on the leader's screen but not yours, the leader has nothing to scroll, so you may scroll it with a finger, still following. The leader's next move brings you back.</li>
   <li>Tap <strong>Unfollow</strong> to go your own way, and <strong>Follow</strong> to rejoin. They're small and faded so they take little of the page. You always play in the leader's key.</li>
   <li>If you open a song from the set on your own, you aren't following until you tap <strong>Follow</strong>. When the leader stops, the button goes away; when they start again, you follow again.</li>
 </ul>

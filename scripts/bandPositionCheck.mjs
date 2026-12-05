@@ -3,7 +3,7 @@
 //
 // Run: node scripts/bandPositionCheck.mjs
 
-import { PDF_LINE, framed, placeAt, topOf, songIndexFor, speedOf, strayed, messageClock, holdFor } from '../src/utils/bandPosition.js';
+import { PDF_LINE, framed, placeAt, topOf, songIndexFor, speedOf, strayed, messageClock, holdFor, stretched, leaderMoved } from '../src/utils/bandPosition.js';
 
 let passed = 0, failed = 0;
 function check(name, got, want) {
@@ -152,6 +152,30 @@ const lc = messageClock();
 lc(1000, 6100); lc(2000, 7300);
 check('late: compared with the quickest lately', lc(3000, 8250), 150);
 check('late: a new leader with another clock starts again', lc(4000, 99000), 0);
+
+// A shorter screen (an Android tablet in landscape) shows fewer lines than the
+// leader's iPad, so it has further to scroll. Same 100-line song, 40px lines:
+// the iPad shows 20 lines, the Android 14.
+{
+  const song = framed(Array.from({ length: 100 }, (_, i) => ({ line: i, top: 100 + 40 * i })), 100 + 40 * 100 + 128);
+  const ipadEnd = placeAt(song, song.at(-1).top - 20 * 40), androidEnd = placeAt(song, song.at(-1).top - 14 * 40);
+  const start = placeAt(song, 0);
+  check('stretch: the top is the top on both', stretched(start, ipadEnd, start, androidEnd), start);
+  check('stretch: the leader at their end puts the follower at its end', stretched(ipadEnd, ipadEnd, start, androidEnd), androidEnd);
+  check('stretch: before, the follower stopped six lines short', +(androidEnd - ipadEnd).toFixed(2), 6);
+  const mid = stretched(40, ipadEnd, start, androidEnd);
+  check('stretch: half way, a few lines further down, inside the leader\'s view', mid > 40 && mid + 14 <= 40 + 20, true);
+  check('stretch: a taller follower stops sooner', stretched(ipadEnd, ipadEnd, start, ipadEnd - 4), ipadEnd - 4);
+  check('stretch: an older leader sends no end: the place as it is', stretched(40, undefined, start, androidEnd), 40);
+  check('stretch: a song that fits the leader\'s screen: the place as it is', stretched(start, start, start, androidEnd), start);
+  check('stretch: never past the follower\'s end', stretched(ipadEnd + 3, ipadEnd, start, androidEnd), androidEnd);
+}
+check('peek: the leader still in the same place', leaderMoved({ songId: 'a', at: 10 }, { songId: 'a', at: 10.1, v: 0 }), false);
+check('peek: the leader scrolled on', leaderMoved({ songId: 'a', at: 10 }, { songId: 'a', at: 10.5, v: 0 }), true);
+check('peek: the leader is moving', leaderMoved({ songId: 'a', at: 10 }, { songId: 'a', at: 10, v: 0.4 }), true);
+check('peek: the leader went to another song', leaderMoved({ songId: 'a', at: 10 }, { songId: 'b', at: 10, v: 0 }), true);
+check('peek: an older leader with no speed, still', leaderMoved({ songId: 'a', at: 3 }, { songId: 'a', at: 3 }), false);
+check('peek: a PDF, a tenth of a page is a move', leaderMoved({ songId: 'a', at: 1.2 }, { songId: 'a', at: 1.3, v: 0 }, PDF_LINE), true);
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

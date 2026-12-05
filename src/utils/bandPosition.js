@@ -52,6 +52,38 @@ export function topOf(anchors, place) {
 }
 
 /**
+ * The leader's place, stretched to this screen. A screen that shows fewer
+ * lines than the leader's (an Android tablet is shorter in landscape than an
+ * iPad's 4:3) has further to scroll: with the leader's top line at its top it
+ * stopped short of the end, the last lines out of reach (Howard, 2026-12-05).
+ * So the place goes the same share of the way from the top (`start`) to the
+ * furthest this screen scrolls (`ownEnd`) as the leader is from the top to the
+ * furthest theirs does (`leaderEnd`): both at the top together, both at the
+ * end together, and in between the leader's screen is about centred on this
+ * one. A leader whose song fits without scrolling, or an older leader that
+ * sends no end, gives the place as it is.
+ */
+export function stretched(place, leaderEnd, start, ownEnd) {
+  if (!Number.isFinite(leaderEnd) || !Number.isFinite(ownEnd) || leaderEnd - start < 0.01) return place;
+  const share = Math.max(0, Math.min(1, (place - start) / (leaderEnd - start)));
+  return start + share * Math.max(0, ownEnd - start);
+}
+
+/**
+ * Has the leader moved since a follower scrolled to look for themselves
+ * (`peek`, the leader's place then)? A follower may scroll by finger to see
+ * the rest of a song that fits the leader's screen but not theirs; the
+ * leader's next move takes them back. A quarter of a line
+ * is a move, less is the same place measured again.
+ */
+export function leaderMoved(peek, pos, line = 1) {
+  if (!peek || !pos) return true;
+  if (peek.songId !== pos.songId) return true;
+  if (Number.isFinite(pos.v) && pos.v !== 0) return true;
+  return !(Math.abs((pos.at ?? 0) - (peek.at ?? 0)) < 0.25 * line);
+}
+
+/**
  * Which of this tablet's songs the leader is on. A follower playing their own
  * copy of a song has it under another id, so `shareOf` (their id -> the shared
  * one) is asked first. Falls back to the leader's position in the set, then -1.
@@ -140,6 +172,19 @@ export function messageClock(keep = 20) {
  */
 export function holdFor(place, current, v, line = 1) {
   return v > 0 && current > place && current - place < line;
+}
+
+/**
+ * Can `scroller` show every element matching `selector` (a song's lines, a
+ * PDF's pages) at once, from the top of the first to the bottom of the last?
+ */
+export function seesWhole(scroller, selector) {
+  if (!scroller) return false;
+  const all = scroller.querySelectorAll(selector);
+  if (!all.length) return false;
+  const box = scroller.getBoundingClientRect();
+  const top = all[0].getBoundingClientRect().top, bottom = all[all.length - 1].getBoundingClientRect().bottom;
+  return top >= box.top - 1 && bottom <= box.bottom + 1;
 }
 
 /**
