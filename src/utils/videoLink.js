@@ -11,4 +11,4 @@
 // every device for offline use, and a 19 MB video in that copy would ride
 // along with every install and update.
 export const GETTING_STARTED_VIDEO = 'https://youtu.be/v0vTDnlOzqU';
-export const SHARED_SET_VIDEO = 'https://youtu.be/1V-N3irY6e8';
+export const SHARED_SET_VIDEO = 'https://youtu.be/XZp2vqQ-nEo';
