@@ -351,11 +351,12 @@ function manualHTML() {
 <ul>
   <li><code>.cho</code> / <code>.chopro</code> — standard ChordPro format</li>
   <li><code>.json</code> — a Cue JSON bundle (single song or full set)</li>
-  <li><code>.txt</code> — plain ChordPro text saved with a .txt extension</li>
+  <li><code>.txt</code> — ChordPro saved with a .txt extension, or plain text with the chords on the line above the words, as song websites show them</li>
   <li><code>.pdf</code> — a lead sheet or a whole songbook (see <em>Importing PDFs</em> below)</li>
 </ul>
 <p>When importing a JSON set bundle, Cue brings in the set and all its songs in a single step.</p>
 <p>You can select multiple files in the picker and Cue imports them all in sequence.</p>
+<p><strong>The title.</strong> A ChordPro file names its song with a <code>{title:}</code> line, and fills in the artist and key the same way. A file with no title line, such as a plain text chart, is named after the file: <em>Red River Valley.txt</em> comes in as <em>Red River Valley</em>. Change it in the editor if you like.</p>
 <h3>Conflict Detection</h3>
 <p>When importing a single song whose title matches one already in your library, Cue pauses and asks what to do:</p>
 <ul>

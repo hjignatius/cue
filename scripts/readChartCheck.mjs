@@ -136,6 +136,15 @@ check('file and paste agree on the fields', {
 check('a file cannot smuggle in a default', parseCho('{time:2:24}\nwords').metadata.timeSig, undefined);
 check('a real one comes through', parseCho('{time:6/8}\nwords').metadata.timeSig, '6/8');
 
+// A file that doesn't name its song is named by its file (a plain text chart
+// has no {title:} line, and came in untitled).
+const { titleFromFileName } = await import('../src/utils/fileIO.js');
+check('the extension goes', titleFromFileName('Red River Valley.txt'), 'Red River Valley');
+check('underscores are spaces', titleFromFileName('Red_River__Valley.cho'), 'Red River Valley');
+check('hyphens stay', titleFromFileName('Ob-La-Di, Ob-La-Da.chopro'), 'Ob-La-Di, Ob-La-Da');
+check('only the last extension goes', titleFromFileName('Mr. Bojangles.txt'), 'Mr. Bojangles');
+check('no extension, nothing taken', titleFromFileName('Shenandoah'), 'Shenandoah');
+check('a file that names its song keeps that name', parseCho('{title: Clementine}\nwords').metadata.title, 'Clementine');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

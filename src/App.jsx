@@ -12,7 +12,7 @@ import { loadSongs, loadSets, saveSong, saveSet, deleteSong, removeSongFromAllSe
 import { APP_VERSION, isNewerVersion } from './utils/appVersion.js';
 import { normalizeTitle } from './utils/contentHash.js';
 import { bookName, inBook } from './utils/books.js';
-import { parseCho, mergeCustomChords, replaceCustomChords, restoreChordLibraries } from './utils/fileIO.js';
+import { parseCho, titleFromFileName, mergeCustomChords, replaceCustomChords, restoreChordLibraries } from './utils/fileIO.js';
 import { restoreAnnotations } from './utils/annotations.js';
 import { restoreSavedShares } from './utils/sharedBookmarks.js';
 import { CHORD_LIBRARIES } from './data/chordLibraries.js';
@@ -771,6 +771,8 @@ export default function App() {
           // ChordPro text file (.cho, .chopro, .txt, etc.)
           if (textCancelled) continue;
           const { metadata, text } = parseCho(content);
+          // A file that doesn't name its song is named by its file.
+          if (!metadata.title) metadata.title = titleFromFileName(file.name);
           const existing = songs.find(s => normalizeTitle(s.metadata?.title) === normalizeTitle(metadata?.title));
           let importId = null;
           if (existing) {

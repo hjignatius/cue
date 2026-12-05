@@ -220,6 +220,15 @@ function readFile(accept) {
 
 // ---- ChordPro (.cho / .chopro) ----------------------------------------------
 
+// The title a song file's NAME gives it, for a file that doesn't say one: a
+// plain text chart (chords above the words, as song sites show them) has no
+// {title:} line, and came in untitled. "Red_River_Valley.txt" → "Red River
+// Valley". Only the extension goes, and underscores, which stand in for spaces;
+// hyphens stay, since titles have them ("Ob-La-Di, Ob-La-Da").
+export function titleFromFileName(name = '') {
+  return String(name).replace(/\.[a-z0-9]{1,6}$/i, '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 export function parseCho(content) {
   // Normalize line endings (OnSong and other apps export \r\n)
   const lines = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
