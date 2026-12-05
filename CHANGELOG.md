@@ -3,6 +3,34 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.4 — 2026-12-05
+
+### Following the leader
+
+- **Tablets of different shapes stay together.** An iPad shows more lines
+  than most other tablets, so a follower on a shorter screen used to stop
+  short of the end of a song, with the last lines out of reach unless they
+  made the text smaller. Now each follower goes the same share of the way
+  through the song as the leader: when the leader reaches the end, so does
+  everyone. The leader's tablet needs this version too.
+- **A song that fits on the leader's screen** is never scrolled, so a
+  follower who can't see all of it may now scroll it with a finger, still
+  following. The leader's next move brings them back. Any other time a touch
+  still doesn't move a follower's page.
+
+### Shared sets
+
+- **Watch how to play from a shared set.** The landing screen of a shared
+  link, and the manual's sections on shared sets and leading the band, link
+  to a 4-minute video.
+
+### Importing
+
+- **A song file with no title line** (a plain text file of chords and words)
+  is named after its file, instead of coming in untitled.
+- The songbook report says "1 has no chords and is left unticked", not
+  "1 have no chords and are left unticked".
+
 ## v2.1.3 — 2026-12-04
 
 ### Learning Cue
