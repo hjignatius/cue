@@ -280,7 +280,8 @@ export function bookReport(pages = [], marks = []) {
       const long = real.filter(s => s.lastPage - s.firstPage + 1 > SONG_PAGES_MAX);
       if (long.length) reasons.push(`${plural(long.length, 'song')} ${long.length === 1 ? 'runs' : 'run'} longer than ${SONG_PAGES_MAX} pages — “${long[0].title}” is ${long[0].lastPage - long[0].firstPage + 1} — so songs after ${long.length === 1 ? 'it' : 'them'} may have run together.`);
     }
-    if (real.length < songs.length * CHORDED_GOOD) reasons.push(`${songs.length - real.length} have no chords and are left unticked.`);
+    const bare = songs.length - real.length;
+    if (real.length < songs.length * CHORDED_GOOD) reasons.push(`${bare} ${bare === 1 ? 'has' : 'have'} no chords and ${bare === 1 ? 'is' : 'are'} left unticked.`);
     if (reasons.length) verdict = 'check';
   }
 
