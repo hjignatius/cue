@@ -1,4 +1,5 @@
-import { BookOpen, ChevronDown, Library, MoreVertical, Plus, User } from 'lucide-react';
+import { BookOpen, ChevronDown, Library, MoreVertical, PlayCircle, Plus, User } from 'lucide-react';
+import { BOOKS_VIDEO } from '../utils/videoLink.js';
 import { dismissOnOutside } from '../utils/overlayDismiss.js';
 import { shelfTree, viewName, normalizeView } from '../utils/books.js';
 
@@ -79,6 +80,9 @@ export default function BooksMenu({ dark, open, onToggle, view, records, songs, 
               <button onClick={() => { onToggle(false); onNewShelf(); }} className={`${row} ${idle}`}>
                 <Plus size={15} className="shrink-0 opacity-70" /> New shelf
               </button>
+              <a href={BOOKS_VIDEO} target="_blank" rel="noopener noreferrer" onClick={() => onToggle(false)} className={`${row} ${idle}`}>
+                <PlayCircle size={15} className="shrink-0 opacity-70" /> Watch how books work (4 min)
+              </a>
             </div>
           </div>
         </>

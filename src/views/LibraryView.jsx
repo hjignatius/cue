@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Search, XCircle, Plus, Upload, Trash2, Merge, ChevronRight, Music, Download, GripVertical, Pencil, DownloadCloud, Link2, Settings, Archive, SquarePen, Tv, Copy, UploadCloud, CloudOff, Share, ListPlus, Sparkles, Loader2, Library, FileStack, FileText, Scissors, ArrowDownAZ, Columns2, QrCode as QrCodeIcon, ScanQrCode, UserPlus, UserMinus, BookPlus } from 'lucide-react';
+import { Search, XCircle, Plus, Upload, Trash2, Merge, ChevronRight, Music, Download, GripVertical, Pencil, DownloadCloud, Link2, Settings, Archive, SquarePen, Tv, Copy, UploadCloud, CloudOff, Share, ListPlus, Sparkles, Loader2, Library, FileStack, FileText, Scissors, ArrowDownAZ, Columns2, QrCode as QrCodeIcon, ScanQrCode, UserPlus, UserMinus, BookPlus, PlayCircle } from 'lucide-react';
 import { CloseCircle } from '../components/CornerClose.jsx';
 import { hasApiKey, suggestSetOrder, estimateSetTime, suggestSongsToLearn, findDuplicateSongs, suggestSongsForSet, escalatedTierLabel } from '../lib/ai.js';
 import { AiCaution, AiProgress } from '../components/AiCaution.jsx';
@@ -57,6 +57,7 @@ import BookDialog from '../components/BookDialog.jsx';
 import AddToBookDialog from '../components/AddToBookDialog.jsx';
 import { songsInView, isMine, normalizeView, MY_SONGS, selectionBook, wholeBookDelete, viewName, removeFromBookPlan } from '../utils/books.js';
 import { shortDuration } from '../utils/duration.js';
+import { IMPORTING_VIDEO } from '../utils/videoLink.js';
 
 // Compact pill in the round-button language, shared by the panel/toolbar
 // sub-headers (Library, Sets, Setlist). Neutral grey fill (opaque slate on light
@@ -3230,7 +3231,15 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
               {songs.length === 0 && (
                 <div className="flex flex-col items-center justify-center h-full gap-3 text-center px-6">
                   <Music size={32} className="text-gray-300 dark:text-gray-700" />
-                  <p className="text-gray-400 dark:text-gray-500 text-sm">No songs yet.<br />Create a new song or import a .cho file.</p>
+                  <p className="text-gray-400 dark:text-gray-500 text-sm">No songs yet.<br />Create a new song, or tap Import to bring songs in from files or PDFs.</p>
+                  <a
+                    href={IMPORTING_VIDEO}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+                  >
+                    <PlayCircle size={16} /> Watch how to bring songs in (8 min)
+                  </a>
                 </div>
               )}
               {songs.length > 0 && sorted.length === 0 && (

@@ -1,4 +1,4 @@
-import { GETTING_STARTED_VIDEO, SHARED_SET_VIDEO } from './videoLink.js';
+import { GETTING_STARTED_VIDEO, SHARED_SET_VIDEO, IMPORTING_VIDEO, BOOKS_VIDEO } from './videoLink.js';
 
 function manualHTML() {
   return `<!DOCTYPE html>
@@ -220,7 +220,7 @@ function manualHTML() {
 <!-- 1 -->
 <h1>1. Overview</h1>
 <p>Cue is a web-based chord and lyric app built for live performance. It stores songs in your browser and presents them full-screen on a TV or projector via screen mirroring. All songs and sets are stored locally on the device — no account is needed to create and perform songs.</p>
-<p><strong>New to Cue?</strong> Watch the 6½-minute <a href="${GETTING_STARTED_VIDEO}" target="_blank" rel="noopener noreferrer">getting-started video</a> (${GETTING_STARTED_VIDEO.replace(/^https:\/\//, '')}). It shows finding songs, adding your own, building a set and playing it in Present mode.</p>
+<p><strong>New to Cue?</strong> Watch the 6-minute <a href="${GETTING_STARTED_VIDEO}" target="_blank" rel="noopener noreferrer">getting-started video</a> (${GETTING_STARTED_VIDEO.replace(/^https:\/\//, '')}). It shows finding songs, adding your own, building a set and playing it in Present mode.</p>
 <p>Cue is designed to be fast to set up. Open it in Safari on an iPad, mirror to an Apple TV, and you are ready to go. An optional account lets you share sets with other Cue users via a private link — see <em>Shared Sets</em>.</p>
 <p>Appearance preferences (theme, chord color) are controlled from the <strong>Settings</strong> panel, opened with the gear icon (⚙) in the top-right of the Library header. Settings persist in your browser and apply immediately across all views.</p>
 
@@ -319,6 +319,7 @@ function manualHTML() {
   <li><strong>A book</strong> — the songs of one book.</li>
   <li><strong>A shelf</strong> — the songs of every book on that shelf. Shelves are yours to name, such as Club or Christmas. Tap <strong>New shelf</strong> to make one. A book doesn't have to be on a shelf.</li>
 </ul>
+<p><strong>Watch it:</strong> a 4-minute <a href="${BOOKS_VIDEO}" target="_blank" rel="noopener noreferrer">video on books, shelves and My songs</a> (${BOOKS_VIDEO.replace(/^https:\/\//, '')}) shows the switch, how a book's song becomes one of yours, Add to Book, and shelves. It is also at the foot of the switch.</p>
 <p><strong>How a song from a book becomes one of My songs.</strong> It does so when you put it in a set of your own, ink it, or choose <strong>Add to My songs</strong> from its ⋮ menu (<strong>Take out of My songs</strong> undoes that). Editing it does not. It stays in its book as well: it is one song, seen in both places.</p>
 <p><strong>Books get there in four ways:</strong> from a songbook PDF (see <em>Importing PDFs</em>), by putting a single PDF song into a book as you import it, by choosing a book when you copy someone's shared set, or with <strong>Add to Book</strong>.</p>
 <p><strong>Add to Book</strong> is <strong>Book…</strong> in the <strong>Add to…</strong> menu under the song list. Tick the songs you want in whichever list you're in, tap <strong>Add to…</strong>, then <strong>Book…</strong>, and choose where they go in <strong>Add to</strong>: a book you have, or <strong>New book…</strong> with a shelf if you like. Ticked in a book, you can also choose <strong>My songs</strong>.</p>
@@ -354,6 +355,7 @@ function manualHTML() {
   <li><code>.txt</code> — ChordPro saved with a .txt extension, or plain text with the chords on the line above the words, as song websites show them</li>
   <li><code>.pdf</code> — a lead sheet or a whole songbook (see <em>Importing PDFs</em> below)</li>
 </ul>
+<p><strong>Watch it:</strong> an 8-minute <a href="${IMPORTING_VIDEO}" target="_blank" rel="noopener noreferrer">video on bringing songs into Cue</a> (${IMPORTING_VIDEO.replace(/^https:\/\//, '')}) shows each of these, pasting a song into New Song, and a songbook PDF going through the page picker.</p>
 <p>When importing a JSON set bundle, Cue brings in the set and all its songs in a single step.</p>
 <p>You can select multiple files in the picker and Cue imports them all in sequence.</p>
 <p><strong>The title.</strong> A ChordPro file names its song with a <code>{title:}</code> line, and fills in the artist and key the same way. A file with no title line, such as a plain text chart, is named after the file: <em>Red River Valley.txt</em> comes in as <em>Red River Valley</em>. Change it in the editor if you like.</p>
