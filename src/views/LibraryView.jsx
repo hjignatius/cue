@@ -2610,6 +2610,10 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
   const filtered = shelfSongs.filter(s => {
     if (!search.trim()) return true;
     const q = normSearch(search);
+    // By Artist searches artist names only: the box narrows the artist list,
+    // and the songs behind it are just the matching artists' songs. A title
+    // search belongs in By Title.
+    if (sortBy === 'artist') return normSearch(s.metadata?.artist).includes(q);
     return (
       normSearch(s.metadata?.title).includes(q) ||
       normSearch(s.metadata?.artist).includes(q) ||
@@ -2660,10 +2664,13 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
   // songbook's 2,000 artists times its 4,600 songs on every render.
   const artists = useMemo(() => {
     if (sortBy !== 'artist') return null;
+    const q = normSearch(search.trim());
     const counts = new Map();
     for (const s of shelfSongs) if (s.metadata?.artist) counts.set(s.metadata.artist, (counts.get(s.metadata.artist) || 0) + 1);
-    return [...counts.keys()].sort((a, b) => a.localeCompare(b)).map(name => ({ name, count: counts.get(name) }));
-  }, [shelfSongs, sortBy]);
+    return [...counts.keys()]
+      .filter(name => !q || normSearch(name).includes(q))
+      .sort((a, b) => a.localeCompare(b)).map(name => ({ name, count: counts.get(name) }));
+  }, [shelfSongs, sortBy, search]);
 
   async function handleDuplicate(song) {
     const newId = await saveSong({
@@ -3039,7 +3046,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
                 ref={searchInputRef}
                 value={search}
                 onChange={e => { setSearch(e.target.value); setArtistFilter(null); }}
-                placeholder="Search songs, artists…"
+                placeholder={sortBy === 'artist' ? 'Search artists…' : 'Search songs, artists…'}
                 className={`w-full border rounded-lg pl-9 pr-10 py-1.5 text-sm focus:outline-none focus:border-indigo-500 ${dark ? 'bg-gray-900 border-gray-700 text-white placeholder-gray-500' : 'bg-white border-gray-300 text-gray-900 placeholder-gray-400'}`}
               />
               {search && (
@@ -3206,9 +3213,12 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
             </RoundButton>
           </div>
 
-          {sortBy === 'artist' && artistFilter === null && !search && artists && (
+          {sortBy === 'artist' && artistFilter === null && artists && (
             <div ref={artistListRef} onScroll={saveScroll} data-phone-scroll className="flex-1 overflow-y-auto">
-              {shelfSongs.filter(s => !s.metadata?.artist).length > 0 && (
+              {search.trim() && artists.length === 0 && (
+                <p className="px-4 py-6 text-sm text-gray-400 dark:text-gray-600 text-center">No artists match your search.</p>
+              )}
+              {!search.trim() && shelfSongs.filter(s => !s.metadata?.artist).length > 0 && (
                 <button onClick={() => setArtistFilter('')} className={`w-full flex items-center justify-between px-4 py-3 border-b ${border} hover:bg-gray-100 dark:hover:bg-gray-900 text-left`}>
                   <span className="text-sm text-gray-400 italic">No artist</span>
                   <span className="text-xs text-gray-400 dark:text-gray-600">{shelfSongs.filter(s => !s.metadata?.artist).length}</span>
@@ -3226,7 +3236,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
             </div>
           )}
 
-          {(sortBy !== 'artist' || artistFilter !== null || search) && (
+          {(sortBy !== 'artist' || artistFilter !== null) && (
             <div ref={songListRef} onScroll={saveScroll} data-phone-scroll className="flex-1 overflow-y-auto">
               {songs.length === 0 && (
                 <div className="flex flex-col items-center justify-center h-full gap-3 text-center px-6">

@@ -304,7 +304,7 @@ function manualHTML() {
 <ul>
   <li><strong>A–Z</strong> — alphabetical by title</li>
   <li><strong>Newest / Oldest</strong> — by save date</li>
-  <li><strong>By Artist</strong> — groups songs under artist names; tap an artist name to see only their songs</li>
+  <li><strong>By Artist</strong> — lists artist names; tap one to see only their songs. Here the search bar looks for artists only, narrowing the list of names (switch to <strong>A–Z</strong> to search for a song by title)</li>
   <li><strong>By Key</strong> — groups songs under their key; tap a key name to see only songs in that key</li>
 </ul>
 <p><strong>Double-tap</strong> any song row to open it in the editor. Tick its checkbox to select it for batch operations. Tap <strong>New Song</strong> in the Library panel header to create a blank song.</p>
@@ -421,7 +421,7 @@ function manualHTML() {
 <h2>Adding Songs to a Set</h2>
 <p>Adding songs is driven from the <strong>Library</strong> panel:</p>
 <ol>
-  <li>Check the songs you want (every row has a checkbox). The <strong>select-all checkbox</strong> checks every song currently listed — so you can search or filter first (for example sort <strong>By Artist</strong> and open one artist, or type an artist's name in the search bar) and then select-all to grab that whole group.</li>
+  <li>Check the songs you want (every row has a checkbox). The <strong>select-all checkbox</strong> checks every song currently listed — so you can search or filter first (for example sort <strong>By Artist</strong> and type part of an artist's name in the search bar and open them) and then select-all to grab that whole group.</li>
   <li>Tap <strong>Add to…</strong> on the right of the action bar, then <strong>Set…</strong>.</li>
   <li>A window opens: type a name and tap <strong>Create</strong> to make a new set from your selection, or tap an existing set in the list to add them there. It always asks, so the songs never land in a set you didn't pick.</li>
 </ol>
