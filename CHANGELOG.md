@@ -3,6 +3,23 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.5 — 2026-12-08
+
+### Library
+
+- **Searching By Artist finds artists.** With the Library sorted By Artist,
+  the search bar now narrows the list of artist names, each with its song
+  count, and you tap one to see their songs. It used to swap the artist list
+  for a list of songs, mixing in any song whose title matched. Searching by
+  title is still there under A–Z.
+
+### Videos
+
+- **Re-recorded videos.** Getting Started and Playing from a Shared Set link
+  to their re-recorded versions, and two new videos are linked: how to bring
+  songs in (from the empty Library and the manual's Importing Songs) and how
+  books work (from the foot of the Library's switch and the manual).
+
 ## v2.1.4 — 2026-12-05
 
 ### Following the leader
