@@ -15,19 +15,29 @@ import { parseChord } from './chordFormula.js';
 import { shapesForName } from './chordLookup.js';
 import { loadCustomChords, loadHiddenChords } from './chordStorage.js';
 import { isNoneInstrument } from '../data/chordLibraries.js';
+import { transposeChord, transposeKey, keyPitch, displaySemitones } from './transpose.js';
 
-export const DIFFICULTIES = [
-  { id: 'easy',   label: 'Easy' },
-  { id: 'medium', label: 'Medium' },
-  { id: 'harder', label: 'Harder' },
-];
+// How hard a set may be, as two limits the player slides (Howard, 2026-12-10:
+// Easy/Medium/Harder chips were too coarse, and a chord that is hard in one key
+// is easy in another). The top of each slider is "Any": no limit at all.
+export const CHORD_LIMIT = { min: 3, max: 12 };   // most different chords in a song
+export const HARD_LIMIT  = { min: 0, max: 4 };    // most of them that are hard
 
-// What a player at each level would ask for first. Only the starting ticks: the
-// player changes them freely.
-export function defaultDifficulties(level) {
-  if (level === 'beginner') return ['easy'];
-  if (level === 'intermediate') return ['easy', 'medium'];
-  return ['easy', 'medium', 'harder'];
+// Where the sliders start for a player at each AI level. Only the starting
+// point: the player moves them freely.
+export function defaultLimits(level) {
+  if (level === 'beginner') return { maxChords: 5, maxHard: 0 };
+  if (level === 'intermediate') return { maxChords: 8, maxHard: 2 };
+  return { maxChords: CHORD_LIMIT.max, maxHard: HARD_LIMIT.max };
+}
+
+export function noLimits({ maxChords, maxHard }) {
+  return maxChords >= CHORD_LIMIT.max && maxHard >= HARD_LIMIT.max;
+}
+
+function fits(chords, hard, { maxChords, maxHard }) {
+  return (maxChords >= CHORD_LIMIT.max || chords <= maxChords)
+      && (maxHard >= HARD_LIMIT.max || hard <= maxHard);
 }
 
 // The chord families any strummer meets in their first year. Anything else — a
@@ -64,18 +74,22 @@ export function chordIsHard(name, shapesOf) {
   return shapeIsHard(shapes[0].frets);
 }
 
-// { level: 'easy'|'medium'|'harder', chords, hard } — or null when the song has
-// no chords Cue can read: a PDF song, or words only.
-export function rateSong(song, shapesOf) {
+// { chords, hard, hardAt } — or null when the song has no chords Cue can read:
+// a PDF song, or words only.
+//   chords: how many different chords;
+//   hardAt: hard chords if the song is played d semitones up from how it is
+//           played now, d = 0…11 — "now" being the song's View Key and capo,
+//           the chords you actually finger;
+//   hard:   hardAt[0].
+// `isHard(name)` judges one chord: see hardness().
+export function rateSong(song, isHard) {
   if (song?.type === 'pdf') return null;
   const chords = detectChords(song?.text || '');
   if (!chords.length) return null;
-  const hard = chords.filter(c => chordIsHard(c, shapesOf)).length;
-  const n = chords.length;
-  const level = hard === 0 && n <= 5 ? 'easy'
-    : hard <= 2 && n <= 8 ? 'medium'
-    : 'harder';
-  return { level, chords: n, hard };
+  const base = displaySemitones(song?.metadata, song?.displayKey);
+  const hardAt = Array.from({ length: 12 }, (_, d) =>
+    chords.filter(c => isHard(transposeChord(c, base + d))).length);
+  return { chords: chords.length, hard: hardAt[0], hardAt };
 }
 
 // One shape lookup per chord NAME for a whole pass, not per song: a book of
@@ -92,22 +106,70 @@ export function shapeLookup(instrument) {
   };
 }
 
+// chordIsHard for one instrument, remembered per chord name.
+export function hardness(instrument) {
+  const look = shapeLookup(instrument);
+  const cache = new Map();
+  return (name) => {
+    if (!cache.has(name)) cache.set(name, chordIsHard(name, look));
+    return cache.get(name);
+  };
+}
+
 // The songs that pass the checks Cue makes itself.
-//   keys:   [] = any key
-//   levels: every level ticked = any difficulty, songs Cue can't rate included;
-//           otherwise only rated songs at a ticked level.
-export function filterCandidates(songs, { keys = [], levels = [], keyOf, ratingOf }) {
-  const anyLevel = DIFFICULTIES.every(d => levels.includes(d.id));
-  const keySet = new Set(keys);
+//   keys:      [] = any key. Matched as keys, so Bb finds A# and Gm is not G.
+//   maxChords, maxHard: the sliders; both at the top = any difficulty, songs
+//              Cue can't rate included.
+//   transpose: a song may be moved to another key to fit. It is moved only
+//              when it doesn't fit as it is; then to the key with the fewest
+//              hard chords, the nearest of those, and with keys ticked only
+//              into one of them. A song Cue can't rate is never moved.
+// Returns { songs, unrated, moves }: moves is Map(id → { shift, key }), shift
+// 1…11 semitones up, key the new key's name ('' when the song has no key).
+export function filterCandidates(songs, { keys = [], maxChords = CHORD_LIMIT.max, maxHard = HARD_LIMIT.max, transpose = false, keyOf, ratingOf }) {
+  const limits = { maxChords, maxHard };
+  const any = noLimits(limits);
+  const wanted = keys.map(keyPitch).filter(Boolean);
+  const inKeys = (k) => {
+    if (!wanted.length) return true;
+    const p = keyPitch(k);
+    return !!p && wanted.some(w => w.pc === p.pc && w.minor === p.minor);
+  };
   let unrated = 0;
+  const moves = new Map();
   const out = songs.filter(s => {
-    if (keySet.size && !keySet.has(keyOf(s))) return false;
-    if (anyLevel) return true;
+    const key = keyOf(s);
     const r = ratingOf(s);
-    if (!r) { unrated++; return false; }
-    return levels.includes(r.level);
+    if (!r) {
+      if (!inKeys(key)) return false;
+      if (!any) { unrated++; return false; }
+      return true;
+    }
+    if (inKeys(key) && fits(r.chords, r.hard, limits)) return true;
+    if (!transpose) return false;
+    let best = null;
+    for (let d = 1; d < 12; d++) {
+      const to = transposeKey(key, d);
+      if (wanted.length && !inKeys(to)) continue;
+      if (!fits(r.chords, r.hardAt[d], limits)) continue;
+      const far = Math.min(d, 12 - d);
+      if (!best || r.hardAt[d] < best.hard || (r.hardAt[d] === best.hard && far < best.far)) {
+        best = { shift: d, key: to, hard: r.hardAt[d], far };
+      }
+    }
+    if (!best) return false;
+    moves.set(s.id, { shift: best.shift, key: best.key });
+    return true;
   });
-  return { songs: out, unrated };
+  return { songs: out, unrated, moves };
+}
+
+// How a move reads in a list: "Bb → G · down 3", or "up 2" for a song with no
+// key. Up to 6 semitones up reads as up, past that as down: the smaller jump
+// for a singer.
+export function moveLabel(fromKey, move) {
+  const dir = move.shift <= 6 ? `up ${move.shift}` : `down ${12 - move.shift}`;
+  return move.key && fromKey ? `${fromKey} → ${move.key} · ${dir}` : dir;
 }
 
 // How many to send the model at most. A big book is thousands of songs and

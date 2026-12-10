@@ -167,3 +167,21 @@ export function spellingKey(metadata, displayKey) {
   const fingered = ((at - capo) % 12 + 12) % 12;
   return (minor ? MINOR_KEYS : MAJOR_KEYS)[fingered];
 }
+
+// A key as a pitch (0–11) and a mode, so "Bb" and "A#" are the same key and
+// "Gm" is not "G". null for anything that isn't a key.
+export function keyPitch(key) {
+  const k = String(key || '').trim();
+  const minor = /m$/.test(k);
+  const at = noteIndex(k.replace(/m$/, ''));
+  return at === -1 ? null : { pc: at, minor };
+}
+
+// A key moved up by `semitones`, by its usual name (Bb up 2 is C, A up 1 is
+// Bb, not A#). '' when the key isn't one Cue can read.
+export function transposeKey(key, semitones) {
+  const p = keyPitch(key);
+  if (!p) return '';
+  const at = ((p.pc + semitones) % 12 + 12) % 12;
+  return (p.minor ? MINOR_KEYS : MAJOR_KEYS)[at];
+}

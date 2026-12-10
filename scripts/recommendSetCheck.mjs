@@ -9,9 +9,10 @@ globalThis.localStorage = {
   _: {}, getItem(k) { return this._[k] ?? null; }, setItem(k, v) { this._[k] = String(v); }, removeItem(k) { delete this._[k]; },
 };
 const {
-  shapeIsHard, chordIsHard, rateSong, shapeLookup, filterCandidates, sampleCandidates, defaultDifficulties, DIFFICULTIES,
-  themeWords, mentionsTheme,
+  shapeIsHard, chordIsHard, rateSong, shapeLookup, hardness, filterCandidates, sampleCandidates, defaultLimits,
+  CHORD_LIMIT, HARD_LIMIT, moveLabel, themeWords, mentionsTheme,
 } = await import('../src/utils/recommendSet.js');
+const { transposeKey, keyPitch } = await import('../src/utils/transpose.js');
 
 let pass = 0, fail = 0;
 const check = (label, got, want) => {
@@ -40,39 +41,73 @@ check('guitar: F is hard, E is not', [chordIsHard('F', gtr), chordIsHard('E', gt
 check('no instrument: only the family counts', [chordIsHard('Bb', null), chordIsHard('Bdim', null)], [false, true]);
 check('instrument "none" has no lookup', shapeLookup('none'), null);
 
+// ── Keys ──
+check('Bb up 2 is C', transposeKey('Bb', 2), 'C');
+check('A up 1 is Bb, not A#', transposeKey('A', 1), 'Bb');
+check('Em up 3 is Gm', transposeKey('Em', 3), 'Gm');
+check('no key stays no key', transposeKey('', 2), '');
+check('A# and Bb are one key', JSON.stringify(keyPitch('A#')) === JSON.stringify(keyPitch('Bb')), true);
+check('G and Gm are not', keyPitch('G').minor === keyPitch('Gm').minor, false);
+
 // ── Songs ──
-const song = (id, text, extra = {}) => ({ id, text, metadata: { title: id, key: extra.key || 'C' }, ...extra });
+const isHard = hardness('ukulele_gcea');
+const song = (id, text, extra = {}) => ({ id, text, ...extra, metadata: { title: id, key: 'C', ...(extra.metadata || {}) } });
 const easy   = song('easy',   '[C]one [F]two [G]three [Am]four [G7]five');
 const medium = song('medium', '[C]a [F]b [G]c [Bb]d [E]e [Am]f');
-const harder = song('harder', '[C]a [Bb]b [E]c [Ddim]d [F]e');
 const many   = song('many',   '[C]a [D]b [Em]c [F]d [G]e [Am]f [A7]g [Dm]h [E7]i');
 const words  = song('words',  'just words\nno chords at all');
 const pdf    = song('pdf',    '', { type: 'pdf' });
-check('easy: five common open chords', rateSong(easy, uke), { level: 'easy', chords: 5, hard: 0 });
-check('medium: two hard chords', rateSong(medium, uke)?.level, 'medium');
-check('harder: three hard chords', rateSong(harder, uke)?.level, 'harder');
-check('harder: nine chords, all easy', rateSong(many, uke)?.level, 'harder');
-check('words only: no rating', rateSong(words, uke), null);
-check('pdf: no rating', rateSong(pdf, uke), null);
-check('a section label in brackets is not a chord', rateSong(song('lbl', '[Chorus]\n[C]la [G]la'), uke), { level: 'easy', chords: 2, hard: 0 });
+// Bb Eb F: two barres on ukulele; down 3 (up 9) it is G C D, all open.
+const inBb   = song('inBb',   '[Bb]a [Eb]b [F]c', { metadata: { key: 'Bb' } });
+const r = (s) => rateSong(s, isHard);
+check('easy: five chords, none hard', [r(easy).chords, r(easy).hard], [5, 0]);
+check('medium: Bb and E are hard', r(medium).hard, 2);
+check('nine chords', r(many).chords, 9);
+check('words only: no rating', r(words), null);
+check('pdf: no rating', r(pdf), null);
+check('a section label in brackets is not a chord', [r(song('lbl', '[Chorus]\n[C]la [G]la')).chords, r(song('lbl', '[Chorus]\n[C]la [G]la')).hard], [2, 0]);
+check('Bb Eb F: two hard as written', r(inBb).hard, 2);
+check('… and none up 9 (G C D)', r(inBb).hardAt[9], 0);
+check('hardAt covers all twelve', r(inBb).hardAt.length, 12);
+check('a View Key is what you play', r({ ...inBb, displayKey: 'G' }).hard, 0);
+check('so is a capo: C F G with capo 3 is fingered A D E', r(song('capo', '[C]a [F]b [G]c', { metadata: { capo: 3 } })).hard, 1);
 
 // ── Filtering ──
-const all = [easy, medium, harder, words, pdf, song('inG', '[G]x [C]y [D]z', { key: 'G' })];
-const look = new Map(all.map(s => [s.id, rateSong(s, uke)]));
+const inG = song('inG', '[G]x [C]y [D]z', { metadata: { key: 'G' } });
+const all = [easy, medium, words, pdf, inG, inBb, many];
+const look = new Map(all.map(s => [s.id, r(s)]));
 const opts = (o) => ({ keyOf: s => s.metadata.key, ratingOf: s => look.get(s.id), ...o });
-const ids = (r) => r.songs.map(s => s.id);
-const ALL = DIFFICULTIES.map(d => d.id);
-check('every level ticked keeps unrated songs', ids(filterCandidates(all, opts({ levels: ALL }))), ['easy', 'medium', 'harder', 'words', 'pdf', 'inG']);
-check('Easy only', ids(filterCandidates(all, opts({ levels: ['easy'] }))), ['easy', 'inG']);
-check('Easy only leaves out the two it cannot rate', filterCandidates(all, opts({ levels: ['easy'] })).unrated, 2);
-check('key G only', ids(filterCandidates(all, opts({ keys: ['G'], levels: ALL }))), ['inG']);
-check('key C, Medium and Harder', ids(filterCandidates(all, opts({ keys: ['C'], levels: ['medium', 'harder'] }))), ['medium', 'harder']);
-check('nothing ticked under difficulty finds nothing rated', ids(filterCandidates(all, opts({ levels: [] }))), []);
+const ids = (x) => x.songs.map(s => s.id);
+const ANY = { maxChords: CHORD_LIMIT.max, maxHard: HARD_LIMIT.max };
+check('both sliders on Any keeps unrated songs', ids(filterCandidates(all, opts(ANY))), ['easy', 'medium', 'words', 'pdf', 'inG', 'inBb', 'many']);
+check('5 chords, 0 hard', ids(filterCandidates(all, opts({ maxChords: 5, maxHard: 0 }))), ['easy', 'inG']);
+check('… leaves out the two it cannot rate', filterCandidates(all, opts({ maxChords: 5, maxHard: 0 })).unrated, 2);
+check('6 chords, 2 hard', ids(filterCandidates(all, opts({ maxChords: 6, maxHard: 2 }))), ['easy', 'medium', 'inG', 'inBb']);
+check('any number of chords, 0 hard (all nine of "many" are open)', ids(filterCandidates(all, opts({ maxChords: CHORD_LIMIT.max, maxHard: 0 }))), ['easy', 'inG', 'many']);
+check('key G only', ids(filterCandidates(all, opts({ keys: ['G'], ...ANY }))), ['inG']);
+check('key A# finds the song in Bb', ids(filterCandidates(all, opts({ keys: ['A#'], ...ANY }))), ['inBb']);
 
-// ── Level defaults ──
-check('beginner starts on Easy', defaultDifficulties('beginner'), ['easy']);
-check('intermediate starts on Easy + Medium', defaultDifficulties('intermediate'), ['easy', 'medium']);
-check('advanced starts on all three', defaultDifficulties('advanced'), ['easy', 'medium', 'harder']);
+// ── Transposing ──
+const easyT = filterCandidates(all, opts({ maxChords: 5, maxHard: 0, transpose: true }));
+check('transposing lets Bb in', ids(easyT), ['easy', 'inG', 'inBb']);
+check('… moved up 2 to C (C F G), nearer than down 3 to G', easyT.moves.get('inBb'), { shift: 2, key: 'C' });
+check('down is chosen when it is the nearer move', filterCandidates([inBb], opts({ keys: ['G'], maxChords: 5, maxHard: 0, transpose: true })).moves.get('inBb'), { shift: 9, key: 'G' });
+check('… and only that one moved', [...easyT.moves.keys()], ['inBb']);
+check('a song that fits is never moved', easyT.moves.has('easy'), false);
+check('it reads Bb → G · down 3', moveLabel('Bb', { shift: 9, key: 'G' }), 'Bb → G · down 3');
+check('it reads Bb → C · up 2', moveLabel('Bb', easyT.moves.get('inBb')), 'Bb → C · up 2');
+check('with no key it reads as a move', moveLabel('', { shift: 2, key: '' }), 'up 2');
+const intoC = filterCandidates(all, opts({ keys: ['C'], maxChords: 5, maxHard: 0, transpose: true }));
+check('key C: G and Bb songs move into C', ids(intoC), ['easy', 'inG', 'inBb']);
+check('… Bb up 2 to C', intoC.moves.get('inBb'), { shift: 2, key: 'C' });
+check('… G up 5 to C', intoC.moves.get('inG'), { shift: 5, key: 'C' });
+check('transposing never moves a song Cue cannot rate', filterCandidates([words], opts({ keys: ['G'], ...ANY, transpose: true })).songs.length, 0);
+check('transposing does not add chords: nine is still nine', ids(filterCandidates([many], opts({ maxChords: 8, maxHard: HARD_LIMIT.max, transpose: true }))), []);
+
+// ── Slider starting points ──
+check('beginner starts at 5 chords, 0 hard', defaultLimits('beginner'), { maxChords: 5, maxHard: 0 });
+check('intermediate starts at 8 chords, 2 hard', defaultLimits('intermediate'), { maxChords: 8, maxHard: 2 });
+check('advanced starts on Any', defaultLimits('advanced'), ANY);
 
 // ── Sampling ──
 const big = Array.from({ length: 50 }, (_, i) => ({ id: i }));

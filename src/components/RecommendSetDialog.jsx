@@ -1,7 +1,9 @@
 // Recommend a set — the Library AI menu's set builder (Howard, 2026-12-10).
 //
 // Asks five things: a theme, how many songs, which keys, how hard, which
-// genres. Cue applies count, keys and difficulty itself (utils/recommendSet.js);
+// genres. How hard is two sliders, most chords and most hard chords, with an
+// Allow transposing switch that lets a song move to a key where it fits
+// (Howard, 2026-12-10: a chord hard in one key is easy in another). Cue applies count, keys and difficulty itself (utils/recommendSet.js);
 // the model gets what is left and chooses for theme, genre and a set that
 // hangs together. The theme is free text and goes first, because it is the
 // one answer that says what the set is FOR (Howard, 2026-12-10).
@@ -19,8 +21,8 @@ import { useAiAbort } from '../hooks/useAiAbort.js';
 import { recommendSet } from '../lib/ai.js';
 import { MUSIC_GENRES } from '../context/PrefsContext.jsx';
 import {
-  DIFFICULTIES, defaultDifficulties, rateSong, shapeLookup,
-  filterCandidates, sampleCandidates, MAX_CANDIDATES, themeWords, mentionsTheme,
+  CHORD_LIMIT, HARD_LIMIT, defaultLimits, noLimits, rateSong, hardness,
+  filterCandidates, moveLabel, sampleCandidates, MAX_CANDIDATES, themeWords, mentionsTheme,
 } from '../utils/recommendSet.js';
 
 const MIN_COUNT = 1;
@@ -33,12 +35,13 @@ export default function RecommendSetDialog({
 }) {
   const [count, setCount]   = useState(12);
   const [keys, setKeys]     = useState([]);
-  const [levels, setLevels] = useState(() => defaultDifficulties(level));
+  const [limits, setLimits] = useState(() => defaultLimits(level));
+  const [transpose, setTranspose] = useState(false);
   const [genres, setGenres] = useState(() => [...prefGenres]);
   const [theme, setTheme]   = useState('');
   const [phase, setPhase]   = useState('ask');   // ask | busy | done
   const [error, setError]   = useState('');
-  const [result, setResult] = useState(null);    // { picks, guessed, note, sampledFrom, askedFor, allMatched }
+  const [result, setResult] = useState(null);    // { picks, guessed, note, sampledFrom, askedFor, allMatched, moves }
   const { startAi, cancelAi } = useAiAbort();
 
   // Back to the questions each time it opens, with the last answers kept: a
@@ -48,8 +51,8 @@ export default function RecommendSetDialog({
   // Rated once per opening, not per tap: a big book is thousands of charts.
   const ratings = useMemo(() => {
     if (!open) return new Map();
-    const look = shapeLookup(instrument);
-    return new Map(songs.map(s => [s.id, rateSong(s, look)]));
+    const isHard = hardness(instrument);
+    return new Map(songs.map(s => [s.id, rateSong(s, isHard)]));
   }, [open, songs, instrument]);
   const ratingOf = (s) => ratings.get(s.id);
 
@@ -58,13 +61,9 @@ export default function RecommendSetDialog({
     for (const s of songs) { const k = keyOf(s); if (k) m.set(k, (m.get(k) || 0) + 1); }
     return [...m].sort((a, b) => a[0].localeCompare(b[0]));
   }, [songs, keyOf]);
-  const levelCounts = useMemo(() => {
-    const c = { easy: 0, medium: 0, harder: 0, unrated: 0 };
-    for (const r of ratings.values()) c[r ? r.level : 'unrated']++;
-    return c;
-  }, [ratings]);
 
-  const { songs: matches, unrated } = filterCandidates(songs, { keys, levels, keyOf, ratingOf });
+  const { songs: matches, unrated, moves } = filterCandidates(songs, { keys, ...limits, transpose, keyOf, ratingOf });
+  const anyDifficulty = noLimits(limits);
   const topic = theme.trim();
   // With a theme, every match has to be judged against it, so even a short
   // list goes to the AI rather than being ticked whole.
@@ -78,7 +77,7 @@ export default function RecommendSetDialog({
     // Nothing to choose between: tick them all, and spend nothing.
     if (tickAll) {
       onTick(matches.map(s => s.id));
-      setResult({ picks: matches, guessed: [], note: '', sampledFrom: 0, askedFor: count, allMatched: true });
+      setResult({ picks: matches, guessed: [], note: '', sampledFrom: 0, askedFor: count, allMatched: true, moves });
       setPhase('done');
       return;
     }
@@ -93,7 +92,7 @@ export default function RecommendSetDialog({
         return;
       }
       onTick(res.picks.map(s => s.id));
-      setResult({ ...res, sampledFrom: offered.length < matches.length ? matches.length : 0, themed: !!topic, askedFor: count, allMatched: false });
+      setResult({ ...res, sampledFrom: offered.length < matches.length ? matches.length : 0, themed: !!topic, askedFor: count, allMatched: false, moves });
       setPhase('done');
     } catch (e) {
       if (e?.code === 'aborted') return;
@@ -172,17 +171,22 @@ export default function RecommendSetDialog({
                 )}
             </div>
 
-            <div className="flex flex-col gap-2">
-              <span className={label}>Difficulty</span>
-              <div className="flex flex-wrap gap-1.5">
-                {DIFFICULTIES.map(d => (
-                  <button key={d.id} type="button" aria-pressed={levels.includes(d.id)} className={chip(levels.includes(d.id))}
-                    onClick={() => toggle(levels, setLevels, d.id)}>{d.label} <span className="opacity-60">{levelCounts[d.id]}</span></button>
-                ))}
-              </div>
+            <div className="flex flex-col gap-3">
+              <span className={label}>Difficulty <span className="normal-case font-normal tracking-normal">· {anyDifficulty ? 'any' : 'up to these'}</span></span>
+              <Slider dark={dark} name="Most chords" value={limits.maxChords} range={CHORD_LIMIT}
+                onChange={v => setLimits(l => ({ ...l, maxChords: v }))} />
+              <Slider dark={dark} name="Most hard chords" value={limits.maxHard} range={HARD_LIMIT}
+                onChange={v => setLimits(l => ({ ...l, maxHard: v }))} />
+              <label className="flex items-start gap-2 cursor-pointer select-none">
+                <input type="checkbox" checked={transpose} onChange={e => setTranspose(e.target.checked)} className="h-4 w-4 mt-0.5 accent-indigo-600 shrink-0" />
+                <span className={`text-sm ${dark ? 'text-gray-200' : 'text-gray-800'}`}>
+                  Allow transposing
+                  <span className={`block text-[0.6875rem] ${muted}`}>A song that’s too hard as written may move to a key where it fits{keys.length ? ', one of the keys ticked above' : ''}. Your songs aren’t changed: the new key is shown with each song.</span>
+                </span>
+              </label>
               <p className={`text-[0.6875rem] ${muted}`}>
-                Cue rates each chart by its chords on your instrument: how many there are, and how many need a barre, a stretch or an unusual shape.
-                {unrated > 0 && ` ${plural(unrated, 'song')} with no chords to read (PDF pages, words only) ${unrated === 1 ? 'is' : 'are'} left out unless all three are ticked.`}
+                Cue counts each chart’s different chords on your instrument. A hard chord needs a barre, a stretch or the 5th fret and up, or is an unusual kind (dim, aug, 9…).
+                {unrated > 0 && ` ${plural(unrated, 'song')} with no chords to read (PDF pages, words only) ${unrated === 1 ? 'is' : 'are'} left out unless both sliders are on Any.`}
               </p>
             </div>
 
@@ -201,10 +205,10 @@ export default function RecommendSetDialog({
             <div className="flex flex-col items-center gap-2">
               <p className={`text-sm ${muted}`}>
                 {matches.length === 0
-                  ? 'No songs match those keys and difficulty.'
+                  ? `No songs match those keys and difficulty.${transpose ? '' : ' Allow transposing, or move a slider.'}`
                   : tickAll
-                    ? `${plural(matches.length, 'song matches', 'songs match')}, so all of them will be ticked.`
-                    : `${plural(matches.length, 'song matches', 'songs match')}. AI chooses up to ${count}${topic ? ' that fit the theme' : genres.length ? ' by genre' : ''}.`}
+                    ? `${plural(matches.length, 'song matches', 'songs match')}${moves.size ? ` (${moves.size} transposed)` : ''}, so all of them will be ticked.`
+                    : `${plural(matches.length, 'song matches', 'songs match')}${moves.size ? ` (${moves.size} transposed)` : ''}. AI chooses up to ${count}${topic ? ' that fit the theme' : genres.length ? ' by genre' : ''}.`}
               </p>
               <button type="button" disabled={matches.length === 0} onClick={run}
                 className="min-h-11 px-5 py-1.5 inline-flex items-center justify-center gap-2 text-sm font-medium bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-full transition-colors">
@@ -238,12 +242,15 @@ export default function RecommendSetDialog({
                     {s.metadata?.artist && <span className={muted}> · {s.metadata.artist}</span>}
                   </span>
                   <span className={`shrink-0 text-xs ${muted}`}>
-                    {[keyOf(s), result.guessed.includes(s) && 'guessed'].filter(Boolean).join(' · ')}
+                    {[result.moves?.has(s.id) ? moveLabel(keyOf(s), result.moves.get(s.id)) : keyOf(s), result.guessed.includes(s) && 'guessed'].filter(Boolean).join(' · ')}
                   </span>
                 </li>
               ))}
             </ul>
 
+            {result.picks.some(s => result.moves?.has(s.id)) && (
+              <p className={`text-xs ${muted}`}>Songs with an arrow fit only in the new key. They haven’t been changed: set the View Key when you play them.</p>
+            )}
             {result.sampledFrom > 0 && (
               <p className={`text-xs ${muted}`}>Chosen from {MAX_CANDIDATES.toLocaleString()} of the {result.sampledFrom.toLocaleString()} matching songs: {result.themed ? 'any whose title or artist names the theme, then others' : 'picked'} at random. Recommend again for others.</p>
             )}
@@ -270,6 +277,23 @@ export default function RecommendSetDialog({
           </>)}
         </div>
       </div>
+    </div>
+  );
+}
+
+// One limit, with Any at the top of its range.
+function Slider({ dark, name, value, range, onChange }) {
+  const any = value >= range.max;
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-baseline justify-between">
+        <span className={`text-sm ${dark ? 'text-gray-200' : 'text-gray-800'}`}>{name}</span>
+        <span className={`text-sm font-semibold tabular-nums ${dark ? 'text-white' : 'text-gray-900'}`}>{any ? 'Any' : value}</span>
+      </div>
+      <input type="range" min={range.min} max={range.max} step="1" value={value}
+        onChange={e => onChange(Number(e.target.value))} aria-label={name}
+        aria-valuetext={any ? 'Any' : String(value)}
+        className="w-full accent-indigo-600 cursor-pointer" />
     </div>
   );
 }
