@@ -10,7 +10,7 @@ globalThis.localStorage = {
 };
 const {
   shapeIsHard, chordIsHard, rateSong, shapeLookup, chordJudge, filterCandidates, sampleCandidates, defaultLimits,
-  CHORD_LIMIT, HARD_LIMIT, moveLabel, themeWords, mentionsTheme,
+  CHORD_LIMIT, HARD_LIMIT, moveLabel, themeWords, mentionsTheme, keyFromTitle, keyFromChords, keyForSong,
 } = await import('../src/utils/recommendSet.js');
 const { transposeKey, keyPitch } = await import('../src/utils/transpose.js');
 
@@ -115,6 +115,24 @@ check('… Bb up 2 to C', intoC.moves.get('inBb'), { shift: 2, key: 'C' });
 check('… G up 5 to C', intoC.moves.get('inG'), { shift: 5, key: 'C' });
 check('transposing never moves a song Cue cannot rate', filterCandidates([words], opts({ keys: ['G'], ...ANY, transpose: true })).songs.length, 0);
 check('transposing does not add chords: nine is still nine', ids(filterCandidates([many], opts({ maxChords: 8, maxHard: HARD_LIMIT.max, transpose: true }))), []);
+
+// ── A key for a song that has none ──
+check('title key: Danny Boy [F]', keyFromTitle('Danny Boy [F]'), 'F');
+check('title key: Delilah [Am]', keyFromTitle('Delilah [Am]'), 'Am');
+check('title key: none', keyFromTitle('Daniel'), '');
+check('title key: [Intro] is not a key', keyFromTitle('Song [Intro]'), '');
+check('chords: C G7 F D G ending on C is C', keyFromChords(['C', 'G7', 'F', 'D', 'G'], 'C'), 'C');
+check('chords: G C D7 Em ending on G is G', keyFromChords(['G', 'C', 'D7', 'Em'], 'G'), 'G');
+check('chords: Am Dm E7 F ending on Am is Am', keyFromChords(['Am', 'Dm', 'E7', 'F'], 'Am'), 'Am');
+check('chords: Bb F Eb C7 ending on F is F', keyFromChords(['F', 'Bb', 'C7', 'Eb'], 'F'), 'F');
+check('the last chord is the last bracket, not the last new one', r(song('act', '[C]a [G7]b [F]c [D]d\n[G]all I gotta do is act natura-[C]lly [G7] [C]')).guess, 'C');
+const titled = song('Danny Boy [F]', '[C]a [G]b');
+titled.metadata.title = 'Danny Boy [F]'; delete titled.metadata.key;
+check('own key wins', keyForSong(titled, 'G', r(titled)), { key: 'G', guessed: false });
+check('then the title', keyForSong(titled, '', r(titled)), { key: 'F', guessed: true });
+const plain = song('plain', '[G]a [C]b [D7]c [G]d'); delete plain.metadata.key;
+check('then the chords', keyForSong(plain, '', r(plain)), { key: 'G', guessed: true });
+check('no chords, no key', keyForSong(words, '', r(words)), { key: '', guessed: false });
 
 // ── Slider starting points ──
 check('beginner starts at 5 chords, 0 hard', defaultLimits('beginner'), { maxChords: 5, maxHard: 0 });

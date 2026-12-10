@@ -95,7 +95,8 @@ export function rateSong(song, judge) {
   // way the chord panel reads them: converted to brackets first. Without
   // this, most imported songs had no chords and could only come in at
   // Any/Any (Howard, 2026-12-10: the count went from 3 to over 1,000).
-  const names = detectChords(convertToBrackets(song?.text || ''));
+  const chart = convertToBrackets(song?.text || '');
+  const names = detectChords(chart);
   if (!names.length) return null;
   const base = displaySemitones(song?.metadata, song?.displayKey);
   const chordsAt = [], hardAt = [];
@@ -108,7 +109,72 @@ export function rateSong(song, judge) {
     chordsAt.push(shapes.size);
     hardAt.push([...shapes.values()].filter(Boolean).length);
   }
-  return { chords: chordsAt[0], hard: hardAt[0], chordsAt, hardAt };
+  return { chords: chordsAt[0], hard: hardAt[0], chordsAt, hardAt, guess: keyFromChords(names, lastChord(chart)) };
+}
+
+// The last chord played: the last bracket that holds a chord. Not the last
+// NEW chord on the line, which in "act natura-[C]lly [G7] [C]" is G7.
+function lastChord(chart) {
+  const tokens = chart.match(/\[[^\]\n]+\]/g) || [];
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    const found = detectChords(tokens[i]);
+    if (found.length) return found[0];
+  }
+  return null;
+}
+
+// ── A key for a song that has none ──
+//
+// Howard, 2026-12-10: of 4,661 songs in Jim's Ukulele Songbook only 4 had a
+// key, so the Keys chips offered C 2 and F 2 and nothing else. A song with no
+// key now gets one here, used only by this window and never saved:
+//   1. a key in the title, as Jim names his arrangements: "Danny Boy [F]";
+//   2. else the key its chords fit best: each chord that belongs to the key
+//      scores 1, and the key's own chord scores 2 more as the first chord and
+//      3 more as the last, the strongest single sign of a key.
+
+export function keyFromTitle(title) {
+  const all = [...String(title || '').matchAll(/\[\s*([A-G][#b]?m?)\s*\]/g)];
+  const k = all.length ? all[all.length - 1][1] : '';
+  return keyPitch(k) ? k : '';
+}
+
+const quality = (suffix) => /^(dim|aug|m7b5|o|\+)/.test(suffix) ? 'x' : /^m(?!aj)/.test(suffix) ? 'm' : 'M';
+// The chords of a major key, by semitones above its tonic: I ii iii IV V vi.
+const IN_MAJOR = { 0: 'M', 2: 'm', 4: 'm', 5: 'M', 7: 'M', 9: 'm' };
+
+export function keyFromChords(names, last = null) {
+  const parsed = names.map(n => parseChord(n)).filter(Boolean).map(c => ({ root: c.root, q: quality(c.suffix) }));
+  if (!parsed.length) return '';
+  const first = parsed[0];
+  const end = last ? parseChord(last) : null;
+  const lastC = end ? { root: end.root, q: quality(end.suffix) } : null;
+  let best = null;
+  for (let tonic = 0; tonic < 12; tonic++) {
+    for (const minor of [false, true]) {
+      const major = minor ? (tonic + 3) % 12 : tonic;   // a minor key shares its relative major's chords
+      const tq = minor ? 'm' : 'M';
+      let score = 0;
+      for (const c of parsed) {
+        const deg = (c.root - major + 12) % 12;
+        if (IN_MAJOR[deg] === c.q) score += 1;
+        // A minor key's V is usually major: E or E7 in A minor.
+        else if (minor && (c.root - tonic + 12) % 12 === 7 && c.q === 'M') score += 1;
+      }
+      if (first.root === tonic && first.q === tq) score += 2;
+      if (lastC && lastC.root === tonic && lastC.q === tq) score += 3;
+      if (!best || score > best.score) best = { score, tonic, minor };
+    }
+  }
+  return best.minor ? transposeKey('Am', best.tonic - 9) : transposeKey('C', best.tonic);
+}
+
+// The key the window goes by: the song's own, else the title's, else the
+// chords'. `guessed` says it isn't the song's own.
+export function keyForSong(song, ownKey, rating) {
+  if (ownKey) return { key: ownKey, guessed: false };
+  const k = keyFromTitle(song?.metadata?.title) || rating?.guess || '';
+  return { key: k, guessed: !!k };
 }
 
 // One shape lookup per chord NAME for a whole pass, not per song: a book of

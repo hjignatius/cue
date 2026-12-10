@@ -22,7 +22,7 @@ import { recommendSet } from '../lib/ai.js';
 import { MUSIC_GENRES } from '../context/PrefsContext.jsx';
 import {
   CHORD_LIMIT, HARD_LIMIT, defaultLimits, noLimits, rateSong, chordJudge,
-  filterCandidates, moveLabel, sampleCandidates, MAX_CANDIDATES, themeWords, mentionsTheme,
+  filterCandidates, moveLabel, keyForSong, sampleCandidates, MAX_CANDIDATES, themeWords, mentionsTheme,
 } from '../utils/recommendSet.js';
 
 const MIN_COUNT = 1;
@@ -56,13 +56,33 @@ export default function RecommendSetDialog({
   }, [open, songs, instrument]);
   const ratingOf = (s) => ratings.get(s.id);
 
+  // Each song's key: its own, else one worked out from its title or chords
+  // (keyForSong), so a book whose songs carry no key — Jim's Ukulele Songbook,
+  // 4 keys in 4,661 songs — still has keys to choose from. Never saved.
+  const songKeys = useMemo(() => new Map(songs.map(s => [s.id, keyForSong(s, keyOf(s), ratings.get(s.id))])), [songs, keyOf, ratings]);
+  const keyOfHere = (s) => songKeys.get(s.id)?.key || '';
+  const keyLabel = (s) => { const k = songKeys.get(s.id); return k?.key ? `${k.key}${k.guessed ? ' (est.)' : ''}` : ''; };
+  const guessedCount = useMemo(() => [...songKeys.values()].filter(k => k.guessed).length, [songKeys]);
+
   const keyCounts = useMemo(() => {
     const m = new Map();
-    for (const s of songs) { const k = keyOf(s); if (k) m.set(k, (m.get(k) || 0) + 1); }
+    for (const { key } of songKeys.values()) if (key) m.set(key, (m.get(key) || 0) + 1);
     return [...m].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [songs, keyOf]);
+  }, [songKeys]);
 
-  const { songs: matches, unrated, moves } = filterCandidates(songs, { keys, ...limits, transpose, keyOf, ratingOf });
+  // A key ticked for another list stays ticked only if this list has it. The
+  // window keeps its answers between runs, and a key with no chip here can't
+  // be seen or unticked, yet it turned every song away (Howard, 2026-12-10:
+  // "KEYS · only these" over two unticked chips, and nothing matched).
+  // Only while open: closed, the chords aren't read, so the worked-out keys
+  // are missing and a good tick would be lost.
+  useEffect(() => {
+    if (!open) return;
+    const here = new Set(keyCounts.map(([k]) => k));
+    setKeys(ks => (ks.every(k => here.has(k)) ? ks : ks.filter(k => here.has(k))));
+  }, [open, keyCounts]);
+
+  const { songs: matches, unrated, moves } = filterCandidates(songs, { keys, ...limits, transpose, keyOf: keyOfHere, ratingOf });
   const anyDifficulty = noLimits(limits);
   const topic = theme.trim();
   // With a theme, every match has to be judged against it, so even a short
@@ -169,6 +189,11 @@ export default function RecommendSetDialog({
                     ))}
                   </div>
                 )}
+              {guessedCount > 0 && (
+                <p className={`text-[0.6875rem] ${muted}`}>
+                  {plural(guessedCount, 'song')} here {guessedCount === 1 ? 'has' : 'have'} no key set, so Cue worked out {guessedCount === 1 ? 'its' : 'their'} key from the title or the chords, marked “est.” It’s only used in this window.
+                </p>
+              )}
             </div>
 
             <div className="flex flex-col gap-3">
@@ -242,7 +267,7 @@ export default function RecommendSetDialog({
                     {s.metadata?.artist && <span className={muted}> · {s.metadata.artist}</span>}
                   </span>
                   <span className={`shrink-0 text-xs ${muted}`}>
-                    {[result.moves?.has(s.id) ? moveLabel(keyOf(s), result.moves.get(s.id)) : keyOf(s), result.guessed.includes(s) && 'guessed'].filter(Boolean).join(' · ')}
+                    {[result.moves?.has(s.id) ? moveLabel(keyLabel(s), result.moves.get(s.id)) : keyLabel(s), result.guessed.includes(s) && 'guessed'].filter(Boolean).join(' · ')}
                   </span>
                 </li>
               ))}
