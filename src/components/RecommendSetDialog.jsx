@@ -21,7 +21,7 @@ import { useAiAbort } from '../hooks/useAiAbort.js';
 import { recommendSet } from '../lib/ai.js';
 import { MUSIC_GENRES } from '../context/PrefsContext.jsx';
 import {
-  CHORD_LIMIT, HARD_LIMIT, defaultLimits, noLimits, rateSong, hardness,
+  CHORD_LIMIT, HARD_LIMIT, defaultLimits, noLimits, rateSong, chordJudge,
   filterCandidates, moveLabel, sampleCandidates, MAX_CANDIDATES, themeWords, mentionsTheme,
 } from '../utils/recommendSet.js';
 
@@ -51,8 +51,8 @@ export default function RecommendSetDialog({
   // Rated once per opening, not per tap: a big book is thousands of charts.
   const ratings = useMemo(() => {
     if (!open) return new Map();
-    const isHard = hardness(instrument);
-    return new Map(songs.map(s => [s.id, rateSong(s, isHard)]));
+    const judge = chordJudge(instrument);
+    return new Map(songs.map(s => [s.id, rateSong(s, judge)]));
   }, [open, songs, instrument]);
   const ratingOf = (s) => ratings.get(s.id);
 
@@ -173,7 +173,7 @@ export default function RecommendSetDialog({
 
             <div className="flex flex-col gap-3">
               <span className={label}>Difficulty <span className="normal-case font-normal tracking-normal">· {anyDifficulty ? 'any' : 'up to these'}</span></span>
-              <Slider dark={dark} name="Most chords" value={limits.maxChords} range={CHORD_LIMIT}
+              <Slider dark={dark} name="Most chord shapes" value={limits.maxChords} range={CHORD_LIMIT}
                 onChange={v => setLimits(l => ({ ...l, maxChords: v }))} />
               <Slider dark={dark} name="Most hard chords" value={limits.maxHard} range={HARD_LIMIT}
                 onChange={v => setLimits(l => ({ ...l, maxHard: v }))} />
@@ -185,7 +185,7 @@ export default function RecommendSetDialog({
                 </span>
               </label>
               <p className={`text-[0.6875rem] ${muted}`}>
-                Cue counts each chart’s different chords on your instrument. A hard chord needs a barre, a stretch or the 5th fret and up, or is an unusual kind (dim, aug, 9…).
+                Cue counts the different chord shapes each chart needs on your instrument, so C and C/G are one. A hard chord needs a barre, a stretch or the 5th fret and up, or is an unusual kind (dim, aug, 9…).
                 {unrated > 0 && ` ${plural(unrated, 'song')} with no chords to read (PDF pages, words only) ${unrated === 1 ? 'is' : 'are'} left out unless both sliders are on Any.`}
               </p>
             </div>

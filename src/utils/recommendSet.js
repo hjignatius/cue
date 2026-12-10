@@ -74,22 +74,36 @@ export function chordIsHard(name, shapesOf) {
   return shapeIsHard(shapes[0].frets);
 }
 
-// { chords, hard, hardAt } — or null when the song has no chords Cue can read:
-// a PDF song, or words only.
-//   chords: how many different chords;
-//   hardAt: hard chords if the song is played d semitones up from how it is
-//           played now, d = 0…11 — "now" being the song's View Key and capo,
-//           the chords you actually finger;
-//   hard:   hardAt[0].
-// `isHard(name)` judges one chord: see hardness().
-export function rateSong(song, isHard) {
+// { chords, hard, chordsAt, hardAt } — or null when the song has no chords
+// Cue can read: a PDF song, or words only.
+//
+// Counted in SHAPES, not names (Howard, 2026-12-10): C and C/G are one shape
+// on a ukulele, so are A# and Bb, and a bass walk Am, Am/G, Am/F# under one Am
+// is one thing to play, not three. Each shape counts once however often it is
+// played.
+//   chordsAt[d], hardAt[d]: different shapes, and how many of them are hard,
+//     if the song is played d semitones up from how it is played now (d =
+//     0…11) — "now" being the song's View Key and capo, the chords you
+//     actually finger. A count can differ by key: two chords may share a shape
+//     in one key and not another.
+//   chords, hard: the same, as played now.
+// `judge(name)` → { hard, id }: see chordJudge().
+export function rateSong(song, judge) {
   if (song?.type === 'pdf') return null;
-  const chords = detectChords(song?.text || '');
-  if (!chords.length) return null;
+  const names = detectChords(song?.text || '');
+  if (!names.length) return null;
   const base = displaySemitones(song?.metadata, song?.displayKey);
-  const hardAt = Array.from({ length: 12 }, (_, d) =>
-    chords.filter(c => isHard(transposeChord(c, base + d))).length);
-  return { chords: chords.length, hard: hardAt[0], hardAt };
+  const chordsAt = [], hardAt = [];
+  for (let d = 0; d < 12; d++) {
+    const shapes = new Map();   // id → hard
+    for (const n of names) {
+      const { hard, id } = judge(transposeChord(n, base + d));
+      if (!shapes.has(id)) shapes.set(id, hard);
+    }
+    chordsAt.push(shapes.size);
+    hardAt.push([...shapes.values()].filter(Boolean).length);
+  }
+  return { chords: chordsAt[0], hard: hardAt[0], chordsAt, hardAt };
 }
 
 // One shape lookup per chord NAME for a whole pass, not per song: a book of
@@ -106,12 +120,23 @@ export function shapeLookup(instrument) {
   };
 }
 
-// chordIsHard for one instrument, remembered per chord name.
-export function hardness(instrument) {
+// One chord on one instrument, remembered per chord name: whether it is hard,
+// and an id that is the same for every name played with the same shape — the
+// frets of the shape Cue draws. With no shape (instrument "none", or one Cue
+// can't draw) the id is the chord itself less any bass note, by pitch, so A#
+// and Bb, and C and C/G, are still one.
+export function chordJudge(instrument) {
   const look = shapeLookup(instrument);
   const cache = new Map();
   return (name) => {
-    if (!cache.has(name)) cache.set(name, chordIsHard(name, look));
+    if (!cache.has(name)) {
+      const shape = look?.(name)?.[0];
+      const parsed = parseChord(name);
+      const id = shape ? `f:${shape.frets.join(',')}`
+        : parsed ? `c:${parsed.root}:${parsed.suffix}`
+        : `n:${name}`;
+      cache.set(name, { hard: chordIsHard(name, look), id });
+    }
     return cache.get(name);
   };
 }
@@ -151,7 +176,7 @@ export function filterCandidates(songs, { keys = [], maxChords = CHORD_LIMIT.max
     for (let d = 1; d < 12; d++) {
       const to = transposeKey(key, d);
       if (wanted.length && !inKeys(to)) continue;
-      if (!fits(r.chords, r.hardAt[d], limits)) continue;
+      if (!fits(r.chordsAt[d], r.hardAt[d], limits)) continue;
       const far = Math.min(d, 12 - d);
       if (!best || r.hardAt[d] < best.hard || (r.hardAt[d] === best.hard && far < best.far)) {
         best = { shift: d, key: to, hard: r.hardAt[d], far };

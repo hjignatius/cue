@@ -9,7 +9,7 @@ globalThis.localStorage = {
   _: {}, getItem(k) { return this._[k] ?? null; }, setItem(k, v) { this._[k] = String(v); }, removeItem(k) { delete this._[k]; },
 };
 const {
-  shapeIsHard, chordIsHard, rateSong, shapeLookup, hardness, filterCandidates, sampleCandidates, defaultLimits,
+  shapeIsHard, chordIsHard, rateSong, shapeLookup, chordJudge, filterCandidates, sampleCandidates, defaultLimits,
   CHORD_LIMIT, HARD_LIMIT, moveLabel, themeWords, mentionsTheme,
 } = await import('../src/utils/recommendSet.js');
 const { transposeKey, keyPitch } = await import('../src/utils/transpose.js');
@@ -50,7 +50,7 @@ check('A# and Bb are one key', JSON.stringify(keyPitch('A#')) === JSON.stringify
 check('G and Gm are not', keyPitch('G').minor === keyPitch('Gm').minor, false);
 
 // ── Songs ──
-const isHard = hardness('ukulele_gcea');
+const judge = chordJudge('ukulele_gcea');
 const song = (id, text, extra = {}) => ({ id, text, ...extra, metadata: { title: id, key: 'C', ...(extra.metadata || {}) } });
 const easy   = song('easy',   '[C]one [F]two [G]three [Am]four [G7]five');
 const medium = song('medium', '[C]a [F]b [G]c [Bb]d [E]e [Am]f');
@@ -59,7 +59,7 @@ const words  = song('words',  'just words\nno chords at all');
 const pdf    = song('pdf',    '', { type: 'pdf' });
 // Bb Eb F: two barres on ukulele; down 3 (up 9) it is G C D, all open.
 const inBb   = song('inBb',   '[Bb]a [Eb]b [F]c', { metadata: { key: 'Bb' } });
-const r = (s) => rateSong(s, isHard);
+const r = (s) => rateSong(s, judge);
 check('easy: five chords, none hard', [r(easy).chords, r(easy).hard], [5, 0]);
 check('medium: Bb and E are hard', r(medium).hard, 2);
 check('nine chords', r(many).chords, 9);
@@ -69,6 +69,15 @@ check('a section label in brackets is not a chord', [r(song('lbl', '[Chorus]\n[C
 check('Bb Eb F: two hard as written', r(inBb).hard, 2);
 check('… and none up 9 (G C D)', r(inBb).hardAt[9], 0);
 check('hardAt covers all twelve', r(inBb).hardAt.length, 12);
+
+// ── Shapes, not names ──
+check('C and C/G are one shape', r(song('slash', '[C]a [C/G]b [F]c')).chords, 2);
+check('a bass walk under Am is one shape', r(song('walk', '[Am]a [Am/G]b [Am/F#]c [F]d')).chords, 2);
+check('A# and Bb are one shape', r(song('enh', '[A#]a [Bb]b [F]c')).chords, 2);
+check('… and one hard chord, not two', r(song('enh', '[A#]a [Bb]b [F]c')).hard, 1);
+check('C6 and Am7 share 0000 on ukulele', r(song('same', '[C6]a [Am7]b')).chords, 1);
+check('no instrument: C and C/G still one', rateSong(song('slash', '[C]a [C/G]b [F]c'), chordJudge('none')).chords, 2);
+check('no instrument: A# and Bb still one', rateSong(song('enh', '[A#]a [Bb]b'), chordJudge('none')).chords, 1);
 check('a View Key is what you play', r({ ...inBb, displayKey: 'G' }).hard, 0);
 check('so is a capo: C F G with capo 3 is fingered A D E', r(song('capo', '[C]a [F]b [G]c', { metadata: { capo: 3 } })).hard, 1);
 
