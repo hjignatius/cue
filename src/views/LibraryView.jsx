@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Search, XCircle, Plus, Upload, Trash2, Merge, ChevronRight, Music, Download, GripVertical, Pencil, DownloadCloud, Link2, Settings, Archive, SquarePen, Tv, Copy, UploadCloud, CloudOff, Share, ListPlus, Sparkles, Loader2, Library, FileStack, FileText, Scissors, ArrowDownAZ, Columns2, QrCode as QrCodeIcon, ScanQrCode, UserPlus, UserMinus, BookPlus, PlayCircle } from 'lucide-react';
+import { Search, XCircle, Plus, Upload, Trash2, Merge, ChevronRight, Music, Download, GripVertical, Pencil, DownloadCloud, Link2, Settings, Archive, SquarePen, Tv, Copy, UploadCloud, CloudOff, Share, ListPlus, Sparkles, Loader2, Library, FileStack, FileText, Scissors, ArrowDownAZ, Columns2, QrCode as QrCodeIcon, ScanQrCode, UserPlus, UserMinus, BookPlus, PlayCircle, ListMusic } from 'lucide-react';
 import { CloseCircle } from '../components/CornerClose.jsx';
 import { hasApiKey, suggestSetOrder, estimateSetTime, suggestSongsToLearn, findDuplicateSongs, suggestSongsForSet, escalatedTierLabel } from '../lib/ai.js';
 import { AiCaution, AiProgress } from '../components/AiCaution.jsx';
@@ -49,6 +49,7 @@ import { useAutoHideOnScroll } from '../hooks/useAutoHideOnScroll.js';
 import SegmentedControl, { PILL_BOTTOM, PILL_CLEARANCE } from '../components/SegmentedControl.jsx';
 import AiRetryLink from '../components/AiRetryLink.jsx';
 import SongSuggestionsDialog from '../components/SongSuggestionsDialog.jsx';
+import RecommendSetDialog from '../components/RecommendSetDialog.jsx';
 import RowMenu from '../components/RowMenu.jsx';
 import { dismissOnOutside } from '../utils/overlayDismiss.js';
 import { mergedSongIds, mergeCounts } from '../utils/mergeSets.js';
@@ -2166,6 +2167,8 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
       setSuggestBusy(false);
     }
   }
+  // "Recommend a set" — its answer is the Library's own ticks (see the dialog).
+  const [recommendOpen, setRecommendOpen] = useState(false);
   // "Find duplicates" dialog.
   const [dupOpen, setDupOpen]     = useState(false);
   const [dupBusy, setDupBusy]     = useState(false);
@@ -3142,6 +3145,12 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
                   <div className="fixed inset-0 z-10" {...dismissOnOutside(() => setAiMenuOpen(false))} />
                   <div className="absolute right-0 top-full mt-1 z-20 w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl overflow-hidden py-1">
                     <button
+                      onClick={() => { setAiMenuOpen(false); setRecommendOpen(true); }}
+                      className="w-full flex items-center gap-2 px-4 py-2 text-sm text-left text-gray-800 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700"
+                    >
+                      <ListMusic size={15} className="opacity-70 shrink-0" /> Recommend a set
+                    </button>
+                    <button
                       onClick={() => { setAiMenuOpen(false); runSuggest(); }}
                       className="w-full flex items-center gap-2 px-4 py-2 text-sm text-left text-gray-800 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700"
                     >
@@ -3418,6 +3427,23 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
         footerNote="Suggestions — difficulty is an estimate. Links open real chord sources."
         busy={suggestBusy} error={suggestErr} results={suggestResults} stage={suggestStage}
         usedModel={suggestModel} onRetry={m => runSuggest(m)}
+      />
+
+      {/* Recommend a set — ticks a set's worth of songs in the list on screen,
+          chosen by count, key, difficulty (Cue's own) and genre (AI). */}
+      <RecommendSetDialog
+        open={recommendOpen} onClose={() => setRecommendOpen(false)} dark={dark} border={border}
+        songs={shelfSongs} viewLabel={viewName(shownView, books)} keyOf={effectiveKey}
+        instrument={instrument} level={aiLevel} prefGenres={genres || []}
+        aiReady={aiReady} onSetUpAi={() => { setRecommendOpen(false); openAiSettings(); }}
+        onTick={(ids) => {
+          setSelected(new Set(ids));
+          // Show them: ticked rows float to the top under Checked, and nothing
+          // that would hide one (a search, an artist or key filter) stays on.
+          setSortBy('checked'); setSearch(''); setArtistFilter(null); setKeyFilter(null);
+        }}
+        onAddToSet={handleAddSelectedToSet}
+        onAddToBook={() => setAddToBookOpen(true)}
       />
 
       {/* Find duplicates — groups of the same song saved more than once, with a

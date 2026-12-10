@@ -779,6 +779,63 @@ If there are no duplicates, return [].`;
     .filter((g) => g.songs.length >= 2);
 }
 
+// ── Recommend a set ─────────────────────────────────────────────────────────
+// Pick a set's worth of songs from the player's OWN list. Key, difficulty and
+// the song count are settled before this is called (utils/recommendSet.js), so
+// every song offered here already qualifies on those; what is asked of the model
+// is the judgement a filter can't make — which songs belong to the genres asked
+// for, and which of them make a set worth playing.
+//
+// `songs` are library songs; the reply names them by number, never by title, so
+// a pick can only ever be a song that exists.
+// Result: { picks: songs[], guessed: songs[], note }.
+export async function recommendSet({ songs = [], count = 12, genres = [], instrument, level, model, signal } = {}) {
+  const list = songs.map((s, i) => {
+    const row = { n: i + 1, title: s.metadata?.title || 'Untitled' };
+    if (s.metadata?.artist) row.artist = s.metadata.artist;
+    if (s.metadata?.tempo) row.bpm = s.metadata.tempo;
+    return row;
+  });
+  if (!list.length) return { picks: [], guessed: [], note: '' };
+  const want = Math.max(1, Math.min(count, list.length));
+  const inst = instrument
+    ? instrument.split('_')[0].charAt(0).toUpperCase() + instrument.split('_')[0].slice(1)
+    : 'Guitar';
+  const genreLine = genres.length
+    ? `Only songs that belong to these genres: ${genres.join(', ')}. Judge each from what you know of the song and the artist.`
+    : 'Any genre — choose for a set that hangs together.';
+
+  const system = `You choose a set for a ${inst} player at a ${level || 'intermediate'} level, from songs they already have. You are given a numbered list; every song on it already suits their keys and difficulty.
+
+Choose ${want} songs. ${genreLine}
+
+Make it a set worth playing: a mix of tempos and moods, a song that opens well and one that closes well, and no more than two songs by one artist unless the list leaves no choice.
+
+If you don't recognise a song, choose it only when its title and artist make the genre plain, and list its number under "guessed". If fewer than ${want} songs fit, choose fewer — never pad the set with songs that don't fit.
+
+Respond with ONLY JSON (no prose, no code fence):
+{"picks":[<numbers, in a good playing order>],"guessed":[<numbers of picks whose genre you guessed>],"note":"one short sentence about the set, or why it came out short"}`;
+
+  const data = await callClaude({
+    ...(model ? { model } : {}),
+    max_tokens: 3000,
+    signal,
+    output_config: { effort: 'low' },
+    system,
+    messages: [{ role: 'user', content: JSON.stringify(list) }],
+  });
+  const json = extractJson(textOf(data)) || {};
+  const pick = (arr) => [...new Set((Array.isArray(arr) ? arr : []).map(Number))]
+    .map((n) => songs[n - 1]).filter(Boolean);
+  const picks = pick(json.picks).slice(0, want);
+  const chosen = new Set(picks);
+  return {
+    picks,
+    guessed: pick(json.guessed).filter((s) => chosen.has(s)),
+    note: String(json.note || '').trim(),
+  };
+}
+
 // ── Suggest songs to learn ──────────────────────────────────────────────────
 // Personal recommendations: real songs to learn next, matched to the player's
 // instrument, skill level, and taste (explicit genres/artists AND the songs
