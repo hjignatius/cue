@@ -1,3 +1,4 @@
+import { isBracketWord } from './chordWord.js';
 const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLATS  = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
@@ -26,6 +27,8 @@ function transposeNote(note, semitones, useFlats = false) {
  */
 export function transposeChord(chord, semitones, useFlats = false) {
   if (!chord || semitones === 0) return chord;
+  // [Chorus] is a label, not a C chord to move: see chordWord.js.
+  if (isBracketWord(chord)) return chord;
 
   // Match root note (1-2 chars) + optional modifier + optional bass note
   const match = chord.match(/^([A-G][#b]?)(.*)$/);

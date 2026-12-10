@@ -1,4 +1,5 @@
 import { parseChordPro } from './chordPro.js';
+import { isBracketWord } from './chordWord.js';
 
 // Chord names always start with a note letter A-G.
 // Strumming markers (↑↓ etc.) start with non-letter — exclude them.
@@ -67,6 +68,9 @@ export function detectChords(text) {
       // looking for a fingering for it. "Am7(b5)" is unaffected: it opens with a
       // note letter, not a bracket.
       if (typeof seg.chord === 'string' && seg.chord.trimStart().startsWith('(')) continue;
+      // A section label in brackets, [Chorus] or [Bridge], is not a chord either:
+      // see chordWord.js.
+      if (isBracketWord(seg.chord)) continue;
       // Canonicalize first (folds parens/dash/plus alterations), THEN strip any
       // trailing strum glyph — so "Am7(b5)"'s ")" isn't stripped before the
       // parens are folded away.
