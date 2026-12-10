@@ -115,12 +115,43 @@ export function filterCandidates(songs, { keys = [], levels = [], keyOf, ratingO
 // alphabetically, which would only ever offer songs starting with A.
 export const MAX_CANDIDATES = 1200;
 
-export function sampleCandidates(songs, max = MAX_CANDIDATES, random = Math.random) {
+//
+// `prefer` picks songs that must not be lost to the draw: with a theme of
+// "Beatles", a random 1,200 of 4,600 would drop most of the Beatles songs before
+// the model ever saw them. Preferred songs go in first, the rest fill up.
+export function sampleCandidates(songs, max = MAX_CANDIDATES, random = Math.random, prefer = null) {
   if (songs.length <= max) return songs;
-  const pool = [...songs];
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  return pool.slice(0, max);
+  const shuffle = (list) => {
+    const pool = [...list];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool;
+  };
+  if (!prefer) return shuffle(songs).slice(0, max);
+  const first = songs.filter(prefer);
+  const rest = songs.filter(s => !prefer(s));
+  return [...shuffle(first), ...shuffle(rest)].slice(0, max);
+}
+
+// The words of a theme worth looking for in a title or an artist. "love songs"
+// is "love"; "the Beatles" is "beatles". Words that only say what kind of list
+// it is are dropped, or "songs" would match every "Songs of…" in a book.
+const THEME_NOISE = new Set(['songs', 'song', 'the', 'and', 'about', 'for', 'with', 'from', 'music', 'tunes', 'tune', 'by', 'of', 'some', 'any', 'set']);
+export function themeWords(theme) {
+  return [...new Set(String(theme || '').toLowerCase().split(/[^\p{L}\p{N}']+/u)
+    .map(w => w.replace(/^'+|'+$/g, ''))
+    .filter(w => w.length >= 3 && !THEME_NOISE.has(w)))];
+}
+
+// Does a song's title or artist name one of the theme's words? Used only to
+// decide what a big book's sample keeps, never to choose: "love" in a title is
+// a hint, and the model still judges whether it is a love song.
+export function mentionsTheme(words) {
+  if (!words.length) return null;
+  return (song) => {
+    const hay = `${song?.metadata?.title || ''} ${song?.metadata?.artist || ''}`.toLowerCase();
+    return words.some(w => hay.includes(w));
+  };
 }

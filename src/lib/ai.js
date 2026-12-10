@@ -789,7 +789,7 @@ If there are no duplicates, return [].`;
 // `songs` are library songs; the reply names them by number, never by title, so
 // a pick can only ever be a song that exists.
 // Result: { picks: songs[], guessed: songs[], note }.
-export async function recommendSet({ songs = [], count = 12, genres = [], instrument, level, model, signal } = {}) {
+export async function recommendSet({ songs = [], count = 12, genres = [], theme = '', instrument, level, model, signal } = {}) {
   const list = songs.map((s, i) => {
     const row = { n: i + 1, title: s.metadata?.title || 'Untitled' };
     if (s.metadata?.artist) row.artist = s.metadata.artist;
@@ -804,17 +804,23 @@ export async function recommendSet({ songs = [], count = 12, genres = [], instru
   const genreLine = genres.length
     ? `Only songs that belong to these genres: ${genres.join(', ')}. Judge each from what you know of the song and the artist.`
     : 'Any genre — choose for a set that hangs together.';
+  // The player's own words, so it can be anything: a subject ("love songs"),
+  // a style or setting ("western"), an occasion, or an artist ("Beatles").
+  const topic = String(theme || '').trim().slice(0, 120);
+  const themeLine = topic
+    ? `\n\nTheme: "${topic}". Only songs that fit it. It may be a subject (love songs: songs about love), a style or setting (western), an occasion, or an artist (Beatles: songs by them). Judge each song from what you know of it, not from a word in its title alone.`
+    : '';
 
   const system = `You choose a set for a ${inst} player at a ${level || 'intermediate'} level, from songs they already have. You are given a numbered list; every song on it already suits their keys and difficulty.
 
-Choose ${want} songs. ${genreLine}
+Choose ${want} songs. ${genreLine}${themeLine}
 
-Make it a set worth playing: a mix of tempos and moods, a song that opens well and one that closes well, and no more than two songs by one artist unless the list leaves no choice.
+Make it a set worth playing: a mix of tempos and moods, a song that opens well and one that closes well, and no more than two songs by one artist unless the theme is that artist or the list leaves no choice.
 
-If you don't recognise a song, choose it only when its title and artist make the genre plain, and list its number under "guessed". If fewer than ${want} songs fit, choose fewer — never pad the set with songs that don't fit.
+If you don't recognise a song, choose it only when its title and artist make the genre${topic ? ' and the theme' : ''} plain, and list its number under "guessed". If fewer than ${want} songs fit, choose fewer — never pad the set with songs that don't fit.
 
 Respond with ONLY JSON (no prose, no code fence):
-{"picks":[<numbers, in a good playing order>],"guessed":[<numbers of picks whose genre you guessed>],"note":"one short sentence about the set, or why it came out short"}`;
+{"picks":[<numbers, in a good playing order>],"guessed":[<numbers of picks you judged from the title and artist alone>],"note":"one short sentence about the set, or why it came out short"}`;
 
   const data = await callClaude({
     ...(model ? { model } : {}),

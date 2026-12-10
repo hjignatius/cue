@@ -1,8 +1,10 @@
 // Recommend a set — the Library AI menu's set builder (Howard, 2026-12-10).
 //
-// Asks four things: how many songs, which keys, how hard, which genres. Cue
-// applies the first three itself (utils/recommendSet.js); the model gets what
-// is left and chooses for genre and for a set that hangs together.
+// Asks five things: a theme, how many songs, which keys, how hard, which
+// genres. Cue applies count, keys and difficulty itself (utils/recommendSet.js);
+// the model gets what is left and chooses for theme, genre and a set that
+// hangs together. The theme is free text and goes first, because it is the
+// one answer that says what the set is FOR (Howard, 2026-12-10).
 //
 // The answer is the Library's own ticks, not a list of its own: the picks are
 // ticked in the songs you are looking at and float to the top, so you can tick
@@ -18,7 +20,7 @@ import { recommendSet } from '../lib/ai.js';
 import { MUSIC_GENRES } from '../context/PrefsContext.jsx';
 import {
   DIFFICULTIES, defaultDifficulties, rateSong, shapeLookup,
-  filterCandidates, sampleCandidates, MAX_CANDIDATES,
+  filterCandidates, sampleCandidates, MAX_CANDIDATES, themeWords, mentionsTheme,
 } from '../utils/recommendSet.js';
 
 const MIN_COUNT = 1;
@@ -33,6 +35,7 @@ export default function RecommendSetDialog({
   const [keys, setKeys]     = useState([]);
   const [levels, setLevels] = useState(() => defaultDifficulties(level));
   const [genres, setGenres] = useState(() => [...prefGenres]);
+  const [theme, setTheme]   = useState('');
   const [phase, setPhase]   = useState('ask');   // ask | busy | done
   const [error, setError]   = useState('');
   const [result, setResult] = useState(null);    // { picks, guessed, note, sampledFrom, askedFor, allMatched }
@@ -62,13 +65,18 @@ export default function RecommendSetDialog({
   }, [ratings]);
 
   const { songs: matches, unrated } = filterCandidates(songs, { keys, levels, keyOf, ratingOf });
+  const topic = theme.trim();
+  // With a theme, every match has to be judged against it, so even a short
+  // list goes to the AI rather than being ticked whole.
+  const tickAll = matches.length > 0 && matches.length <= count && !topic;
+  const needsAi = matches.length > 0 && !tickAll;
 
   const toggle = (list, set, v) => set(list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
 
   async function run() {
     setError('');
     // Nothing to choose between: tick them all, and spend nothing.
-    if (matches.length <= count) {
+    if (tickAll) {
       onTick(matches.map(s => s.id));
       setResult({ picks: matches, guessed: [], note: '', sampledFrom: 0, askedFor: count, allMatched: true });
       setPhase('done');
@@ -77,15 +85,15 @@ export default function RecommendSetDialog({
     if (!aiReady) { onSetUpAi(); return; }
     setPhase('busy');
     try {
-      const offered = sampleCandidates(matches);
-      const res = await recommendSet({ songs: offered, count, genres, instrument, level, signal: startAi('recommend') });
+      const offered = sampleCandidates(matches, MAX_CANDIDATES, Math.random, mentionsTheme(themeWords(topic)));
+      const res = await recommendSet({ songs: offered, count, genres, theme: topic, instrument, level, signal: startAi('recommend') });
       if (!res.picks.length) {
-        setError(res.note || 'No songs fitted. Try another genre, or more keys.');
+        setError(res.note || `No songs fitted. Try ${topic ? 'another theme or genre' : 'another genre'}, or more keys.`);
         setPhase('ask');
         return;
       }
       onTick(res.picks.map(s => s.id));
-      setResult({ ...res, sampledFrom: offered.length < matches.length ? matches.length : 0, askedFor: count, allMatched: false });
+      setResult({ ...res, sampledFrom: offered.length < matches.length ? matches.length : 0, themed: !!topic, askedFor: count, allMatched: false });
       setPhase('done');
     } catch (e) {
       if (e?.code === 'aborted') return;
@@ -128,6 +136,16 @@ export default function RecommendSetDialog({
 
           {phase === 'ask' && (<>
             <p className={`text-sm ${muted}`}>From <strong className={dark ? 'text-gray-200' : 'text-gray-800'}>{viewLabel}</strong> · {plural(songs.length, 'song')}</p>
+
+            <label className="flex flex-col gap-2">
+              <span className={label}>Theme <span className="normal-case font-normal tracking-normal">· optional</span></span>
+              <input
+                type="text" value={theme} onChange={e => setTheme(e.target.value)} maxLength={120}
+                placeholder="Love songs, westerns, the Beatles…"
+                onKeyDown={e => { if (e.key === 'Enter' && matches.length > 0) run(); }}
+                className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 ${dark ? 'bg-gray-900 border-gray-700 text-white placeholder-gray-500' : 'bg-white border-gray-300 text-gray-900 placeholder-gray-400'}`}
+              />
+            </label>
 
             <div className="flex items-center justify-between gap-3">
               <span className={label}>Songs in the set</span>
@@ -184,17 +202,17 @@ export default function RecommendSetDialog({
               <p className={`text-sm ${muted}`}>
                 {matches.length === 0
                   ? 'No songs match those keys and difficulty.'
-                  : matches.length <= count
+                  : tickAll
                     ? `${plural(matches.length, 'song matches', 'songs match')}, so all of them will be ticked.`
-                    : `${plural(matches.length, 'song matches', 'songs match')}. AI chooses ${count}${genres.length ? ' by genre' : ''}.`}
+                    : `${plural(matches.length, 'song matches', 'songs match')}. AI chooses up to ${count}${topic ? ' that fit the theme' : genres.length ? ' by genre' : ''}.`}
               </p>
               <button type="button" disabled={matches.length === 0} onClick={run}
                 className="min-h-11 px-5 py-1.5 inline-flex items-center justify-center gap-2 text-sm font-medium bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-full transition-colors">
-                <Sparkles size={15} /> {matches.length > count && !aiReady ? 'Set up AI…' : matches.length > 0 && matches.length <= count ? `Tick ${plural(matches.length, 'song')}` : 'Recommend'}
+                <Sparkles size={15} /> {needsAi && !aiReady ? 'Set up AI…' : tickAll ? `Tick ${plural(matches.length, 'song')}` : 'Recommend'}
               </button>
-              {matches.length > count && (
+              {needsAi && (
                 <p className={`text-[0.6875rem] text-center ${muted}`}>
-                  Sends the titles and artists of the matching songs to Claude{matches.length > MAX_CANDIDATES ? ` (${MAX_CANDIDATES.toLocaleString()} of them, picked at random)` : ''}.
+                  Sends the titles and artists of the matching songs to Claude{matches.length > MAX_CANDIDATES ? ` (${MAX_CANDIDATES.toLocaleString()} of them: ${topic ? 'any that name the theme, then others' : 'picked'} at random)` : ''}.
                 </p>
               )}
             </div>
@@ -220,17 +238,17 @@ export default function RecommendSetDialog({
                     {s.metadata?.artist && <span className={muted}> · {s.metadata.artist}</span>}
                   </span>
                   <span className={`shrink-0 text-xs ${muted}`}>
-                    {[keyOf(s), result.guessed.includes(s) && 'genre guessed'].filter(Boolean).join(' · ')}
+                    {[keyOf(s), result.guessed.includes(s) && 'guessed'].filter(Boolean).join(' · ')}
                   </span>
                 </li>
               ))}
             </ul>
 
             {result.sampledFrom > 0 && (
-              <p className={`text-xs ${muted}`}>Chosen from {MAX_CANDIDATES.toLocaleString()} of the {result.sampledFrom.toLocaleString()} matching songs, picked at random. Recommend again for others.</p>
+              <p className={`text-xs ${muted}`}>Chosen from {MAX_CANDIDATES.toLocaleString()} of the {result.sampledFrom.toLocaleString()} matching songs: {result.themed ? 'any whose title or artist names the theme, then others' : 'picked'} at random. Recommend again for others.</p>
             )}
             {!result.allMatched && (
-              <AiCaution dark={dark}>AI can get a genre wrong. Untick anything that doesn’t belong, and tick any song you’d add.</AiCaution>
+              <AiCaution dark={dark}>AI can get a genre or theme wrong. Untick anything that doesn’t belong, and tick any song you’d add.</AiCaution>
             )}
 
             <div className="flex flex-wrap items-center justify-center gap-2">

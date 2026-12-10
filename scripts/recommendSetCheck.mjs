@@ -10,6 +10,7 @@ globalThis.localStorage = {
 };
 const {
   shapeIsHard, chordIsHard, rateSong, shapeLookup, filterCandidates, sampleCandidates, defaultDifficulties, DIFFICULTIES,
+  themeWords, mentionsTheme,
 } = await import('../src/utils/recommendSet.js');
 
 let pass = 0, fail = 0;
@@ -81,6 +82,22 @@ const sample = sampleCandidates(big, 10, rnd);
 check('a long list is cut to the cap', sample.length, 10);
 check('no song twice', new Set(sample.map(s => s.id)).size, 10);
 check('not simply the first ten', sample.map(s => s.id).every(n => n < 10), false);
+
+// ── Theme ──
+check('"love songs" looks for love', themeWords('Love songs'), ['love']);
+check('"the Beatles" looks for beatles', themeWords('the Beatles'), ['beatles']);
+check('"Rock \'n\' roll" keeps both words', themeWords("Rock 'n' roll"), ['rock', 'roll']);
+check('no theme, no words', themeWords('  '), []);
+check('no words, no preference', mentionsTheme([]), null);
+const named = mentionsTheme(themeWords('Beatles'));
+check('names the theme in the artist', named({ metadata: { title: 'Help', artist: 'The Beatles' } }), true);
+check('names the theme in the title', mentionsTheme(['love'])({ metadata: { title: 'Love Me Do' } }), true);
+check('does not name it', named({ metadata: { title: 'Jolene', artist: 'Dolly Parton' } }), false);
+const book = Array.from({ length: 100 }, (_, i) => ({ id: i, metadata: { title: `Song ${i}`, artist: i % 25 === 0 ? 'The Beatles' : 'Someone' } }));
+seed = 7;
+const themed = sampleCandidates(book, 10, rnd, named);
+check('a big book keeps every song naming the theme', [0, 25, 50, 75].every(id => themed.some(s => s.id === id)), true);
+check('and fills up to the cap', themed.length, 10);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
