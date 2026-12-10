@@ -24,6 +24,7 @@ import { mmss } from '../utils/duration.js';
 import { MAX_CAPO } from '../utils/transpose.js';
 import { DURATION_RE, YOUTUBE_RE } from '../utils/songMetadata.js';
 import { stripEmptyDirectives } from '../utils/chordGuard.js';
+import { tightenInlineChords } from '../utils/tightenChords.js';
 
 const KEY_STORAGE = 'cue:anthropic_key';
 // ── Quality tiers ───────────────────────────────────────────────────────────
@@ -517,6 +518,7 @@ NEVER remove, change, or "correct" musical content or notation. Preserve every n
 
 DO:
 - Keep the input's chord notation — chords-above-lyrics OR inline [brackets]; do not convert between them.
+- An inline [chord] sits hard against the syllable it falls on, with no space or hyphen between them: "back [C]home", "Cali[C]fornia". Never add one.
 - In over-lyrics, align each chord directly above its syllable using spaces (never tabs).
 - Put section labels (Intro, Verse, Chorus, Bridge, Outro, …) on their own line in Title Case.
 - Remove ONLY clear website clutter: ads, "Tabs by", ratings, view counts, difficulty labels, capo-selector widgets, navigation text, decorative ASCII rule/box art, and stray line numbers; collapse 3+ blank lines to one; keep a single capo note near the top.
@@ -594,7 +596,10 @@ export async function cleanUpChart(text, { symbols, model, onProgress, signal } 
     : CLEANUP_SYSTEM;
 
   // Empty "{c: }" lines go before the model sees the chart: see chordGuard.js.
-  const input = stripEmptyDirectives(text);
+  // So do spaces and hyphens that push an inline chord off its syllable
+  // ("back[C] home", "Cali-[C]fornia"): see tightenChords.js. Both are Cue's
+  // own exact edits, not left to the model.
+  const input = tightenInlineChords(stripEmptyDirectives(text));
   const out = await streamClaude({
     ...(model ? { model } : {}),
     max_tokens: 8000,
