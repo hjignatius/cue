@@ -3,6 +3,18 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.6 — 2026-12-10
+
+### Library
+
+- **Recommend a set.** A new item in the Library's AI menu picks a set from
+  the songs you're looking at, in My songs or a book. Choose how many songs,
+  which keys, how hard (Easy, Medium or Harder) and which genres. Cue sorts
+  out the keys and difficulty itself, rating each chart from its chords on
+  your instrument, and the AI chooses from what's left by genre and for a set
+  with a good mix. The picks are ticked at the top of your Library, ready for
+  Add to… → Set… or Book…, and you can tick or untick others first.
+
 ## v2.1.5 — 2026-12-08
 
 ### Library
