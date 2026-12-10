@@ -70,6 +70,9 @@ check('Bb Eb F: two hard as written', r(inBb).hard, 2);
 check('… and none up 9 (G C D)', r(inBb).hardAt[9], 0);
 check('hardAt covers all twelve', r(inBb).hardAt.length, 12);
 
+check('chords written above the words are read', [r(song('above', 'C        F       G\nSome words go here\nAm       F\nMore words here'))?.chords, r(song('above', 'C        F       G\nSome words go here\nAm       F\nMore words here'))?.hard], [4, 0]);
+check('… with a hard one among them', r(song('above2', 'Bb       F       C\nSome words go here'))?.hard, 1);
+
 // ── Shapes, not names ──
 check('C and C/G are one shape', r(song('slash', '[C]a [C/G]b [F]c')).chords, 2);
 check('a bass walk under Am is one shape', r(song('walk', '[Am]a [Am/G]b [Am/F#]c [F]d')).chords, 2);

@@ -11,6 +11,7 @@
 // be guessing about somebody else's arrangement, not this chart.
 
 import { detectChords } from './chordDetect.js';
+import { convertToBrackets } from './chordStyle.js';
 import { parseChord } from './chordFormula.js';
 import { shapesForName } from './chordLookup.js';
 import { loadCustomChords, loadHiddenChords } from './chordStorage.js';
@@ -90,7 +91,11 @@ export function chordIsHard(name, shapesOf) {
 // `judge(name)` → { hard, id }: see chordJudge().
 export function rateSong(song, judge) {
   if (song?.type === 'pdf') return null;
-  const names = detectChords(song?.text || '');
+  // Charts written with the chords on the line above the words are read the
+  // way the chord panel reads them: converted to brackets first. Without
+  // this, most imported songs had no chords and could only come in at
+  // Any/Any (Howard, 2026-12-10: the count went from 3 to over 1,000).
+  const names = detectChords(convertToBrackets(song?.text || ''));
   if (!names.length) return null;
   const base = displaySemitones(song?.metadata, song?.displayKey);
   const chordsAt = [], hardAt = [];
