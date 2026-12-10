@@ -12,8 +12,14 @@
 // ticked in the songs you are looking at and float to the top, so you can tick
 // or untick anything else there and finish with Add to… → Set… or Book… as
 // usual. This window offers those two as a shortcut.
+//
+// A song in the answer can be struck off with its ✕ (Howard, 2026-12-10). The
+// model sends a few spares with the set, so the next one takes the struck
+// song's place at once; when they run out, Find more asks again with the rest
+// of the set kept. Struck songs stay out until the window closes, through
+// Find more and any new Recommend.
 import { useEffect, useMemo, useState } from 'react';
-import { Sparkles, Minus, Plus, ListPlus, BookPlus } from 'lucide-react';
+import { Sparkles, Minus, Plus, ListPlus, BookPlus, X } from 'lucide-react';
 import { CloseCircle } from './CornerClose.jsx';
 import { AiCaution, AiProgress } from './AiCaution.jsx';
 import { dismissOnOutside } from '../utils/overlayDismiss.js';
@@ -23,6 +29,7 @@ import { MUSIC_GENRES } from '../context/PrefsContext.jsx';
 import {
   CHORD_LIMIT, HARD_LIMIT, defaultLimits, noLimits, rateSong, chordJudge,
   filterCandidates, moveLabel, keyForSong, sampleCandidates, MAX_CANDIDATES, themeWords, mentionsTheme,
+  spareCount, strikeOff, keepOrder,
 } from '../utils/recommendSet.js';
 
 const MIN_COUNT = 1;
@@ -41,12 +48,15 @@ export default function RecommendSetDialog({
   const [theme, setTheme]   = useState('');
   const [phase, setPhase]   = useState('ask');   // ask | busy | done
   const [error, setError]   = useState('');
-  const [result, setResult] = useState(null);    // { picks, guessed, note, sampledFrom, askedFor, allMatched, moves }
+  const [result, setResult] = useState(null);    // { picks, spares, guessed, note, sampledFrom, askedFor, allMatched, allCount, moves, fresh, exhausted }
+  const [struck, setStruck] = useState(() => new Set());   // ids struck off, until the window closes
+  const [finding, setFinding] = useState(false);           // Find more is asking
+  const [moreError, setMoreError] = useState('');
   const { startAi, cancelAi } = useAiAbort();
 
   // Back to the questions each time it opens, with the last answers kept: a
   // second run usually changes one thing, not all four.
-  useEffect(() => { if (open) { setPhase('ask'); setError(''); setResult(null); } }, [open]);
+  useEffect(() => { if (open) { setPhase('ask'); setError(''); setResult(null); setStruck(new Set()); setFinding(false); setMoreError(''); } }, [open]);
 
   // Rated once per opening, not per tap: a big book is thousands of charts.
   const ratings = useMemo(() => {
@@ -82,7 +92,10 @@ export default function RecommendSetDialog({
     setKeys(ks => (ks.every(k => here.has(k)) ? ks : ks.filter(k => here.has(k))));
   }, [open, keyCounts]);
 
-  const { songs: matches, unrated, moves } = filterCandidates(songs, { keys, ...limits, transpose, keyOf: keyOfHere, ratingOf });
+  const { songs: matched, unrated, moves } = filterCandidates(songs, { keys, ...limits, transpose, keyOf: keyOfHere, ratingOf });
+  // Songs struck off an answer are never offered again while the window is open.
+  const matches = struck.size ? matched.filter(s => !struck.has(s.id)) : matched;
+  const struckHere = matched.length - matches.length;
   const anyDifficulty = noLimits(limits);
   const topic = theme.trim();
   // With a theme, every match has to be judged against it, so even a short
@@ -97,7 +110,7 @@ export default function RecommendSetDialog({
     // Nothing to choose between: tick them all, and spend nothing.
     if (tickAll) {
       onTick(matches.map(s => s.id));
-      setResult({ picks: matches, guessed: [], note: '', sampledFrom: 0, askedFor: count, allMatched: true, moves });
+      setResult({ picks: matches, spares: [], guessed: [], note: '', sampledFrom: 0, askedFor: count, allMatched: true, allCount: matches.length, moves, fresh: new Set() });
       setPhase('done');
       return;
     }
@@ -105,19 +118,65 @@ export default function RecommendSetDialog({
     setPhase('busy');
     try {
       const offered = sampleCandidates(matches, MAX_CANDIDATES, Math.random, mentionsTheme(themeWords(topic)));
-      const res = await recommendSet({ songs: offered, count, genres, theme: topic, instrument, level, signal: startAi('recommend') });
+      const res = await recommendSet({ songs: offered, count, spares: spareCount(count), genres, theme: topic, instrument, level, signal: startAi('recommend') });
       if (!res.picks.length) {
         setError(res.note || `No songs fitted. Try ${topic ? 'another theme or genre' : 'another genre'}, or more keys.`);
         setPhase('ask');
         return;
       }
       onTick(res.picks.map(s => s.id));
-      setResult({ ...res, sampledFrom: offered.length < matches.length ? matches.length : 0, themed: !!topic, askedFor: count, allMatched: false, moves });
+      setResult({ ...res, sampledFrom: offered.length < matches.length ? matches.length : 0, themed: !!topic, askedFor: count, allMatched: false, moves, fresh: new Set() });
+      setMoreError('');
       setPhase('done');
     } catch (e) {
       if (e?.code === 'aborted') return;
       setError(e?.message || 'Couldn’t recommend a set. Try again.');
       setPhase('ask');
+    }
+  }
+
+  // ✕ on a song in the answer: out of the set and unticked, the next spare in
+  // its place (and ticked), and never offered again while the window is open.
+  function strike(id) {
+    const { picks, spares, added } = strikeOff(result.picks, result.spares || [], id);
+    setStruck(st => new Set(st).add(id));
+    setResult({ ...result, picks, spares, fresh: added ? new Set(result.fresh).add(added.id) : result.fresh });
+    onTick(picks.map(s => s.id));
+  }
+
+  // The spares are gone and the set is short: ask again for the missing songs,
+  // with the set so far kept and re-ordered around them.
+  async function findMore() {
+    const keep = result.picks;
+    const keptIds = new Set(keep.map(s => s.id));
+    const pool = matches.filter(s => !keptIds.has(s.id));
+    setMoreError('');
+    if (!pool.length) { setResult({ ...result, exhausted: true }); return; }
+    if (!aiReady) { onSetUpAi(); return; }
+    setFinding(true);
+    try {
+      const offered = [...keep, ...sampleCandidates(pool, MAX_CANDIDATES - keep.length, Math.random, mentionsTheme(themeWords(topic)))];
+      const res = await recommendSet({
+        songs: offered, keep, count: result.askedFor, spares: spareCount(result.askedFor),
+        genres, theme: topic, instrument, level, signal: startAi('recommend'),
+      });
+      const picks = keepOrder(res.picks, keep, result.askedFor - keep.length);
+      const inSet = new Set(picks.map(s => s.id));
+      const added = picks.filter(s => !keptIds.has(s.id));
+      // New picks past the number wanted are as good as spares.
+      const spares = [...new Map([...res.picks, ...res.spares].filter(s => !inSet.has(s.id) && !keptIds.has(s.id)).map(s => [s.id, s])).values()];
+      setResult({
+        ...result, picks, spares, exhausted: !added.length,
+        guessed: [...result.guessed.filter(s => inSet.has(s.id)), ...res.guessed],
+        note: res.note || result.note,
+        fresh: new Set([...result.fresh, ...added.map(s => s.id)]),
+      });
+      if (added.length) onTick(picks.map(s => s.id));
+    } catch (e) {
+      if (e?.code === 'aborted') return;
+      setMoreError(e?.message || 'Couldn’t find more. Try again.');
+    } finally {
+      setFinding(false);
     }
   }
 
@@ -225,6 +284,14 @@ export default function RecommendSetDialog({
               </div>
             </div>
 
+            {struckHere > 0 && (
+              <p className={`text-xs ${muted}`}>
+                {plural(struckHere, 'song')} you struck off {struckHere === 1 ? 'is' : 'are'} left out.{' '}
+                <button type="button" onClick={() => setStruck(new Set())}
+                  className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300">Bring {struckHere === 1 ? 'it' : 'them'} back</button>
+              </p>
+            )}
+
             {error && <p className="text-sm text-red-500">{error}</p>}
 
             <div className="flex flex-col items-center gap-2">
@@ -251,27 +318,58 @@ export default function RecommendSetDialog({
             <p className={`text-sm ${dark ? 'text-gray-200' : 'text-gray-800'}`}>
               Ticked {plural(result.picks.length, 'song')} in {viewLabel}, at the top of the list.
             </p>
-            {result.allMatched && result.picks.length < result.askedFor && (
-              <p className={`text-sm ${muted}`}>Only {plural(result.picks.length, 'song')} matched, so that’s all of them.</p>
+            {result.allMatched && result.allCount < result.askedFor && (
+              <p className={`text-sm ${muted}`}>Only {plural(result.allCount, 'song')} matched, so that’s all of them.</p>
             )}
             {!result.allMatched && result.picks.length < result.askedFor && (
-              <p className={`text-sm ${muted}`}>That’s fewer than the {result.askedFor} you asked for: only these fitted.</p>
+              <p className={`text-sm ${muted}`}>That’s {result.picks.length} of the {result.askedFor} you asked for{result.exhausted ? ': no others fitted' : ''}.</p>
             )}
             {result.note && <p className={`text-sm italic ${muted}`}>{result.note}</p>}
 
             <ul className={`rounded-xl border divide-y ${dark ? 'border-gray-700 divide-gray-800' : 'border-gray-200 divide-gray-100'}`}>
               {result.picks.map(s => (
-                <li key={s.id} className="px-3 py-2 flex items-baseline justify-between gap-3 text-sm">
+                <li key={s.id} className="pl-3 pr-1 py-1 flex items-center justify-between gap-2 text-sm">
                   <span className={`min-w-0 truncate ${dark ? 'text-gray-100' : 'text-gray-900'}`}>
                     {s.metadata?.title || 'Untitled'}
                     {s.metadata?.artist && <span className={muted}> · {s.metadata.artist}</span>}
                   </span>
-                  <span className={`shrink-0 text-xs ${muted}`}>
-                    {[result.moves?.has(s.id) ? moveLabel(keyLabel(s), result.moves.get(s.id)) : keyLabel(s), result.guessed.includes(s) && 'guessed'].filter(Boolean).join(' · ')}
+                  <span className="shrink-0 flex items-center gap-1">
+                    <span className={`text-xs ${muted}`}>
+                      {result.fresh?.has(s.id) && <span className="font-medium text-indigo-600 dark:text-indigo-400">new{keyLabel(s) || result.guessed.includes(s) ? ' · ' : ''}</span>}
+                      {[result.moves?.has(s.id) ? moveLabel(keyLabel(s), result.moves.get(s.id)) : keyLabel(s), result.guessed.includes(s) && 'guessed'].filter(Boolean).join(' · ')}
+                    </span>
+                    <button type="button" onClick={() => strike(s.id)} disabled={finding}
+                      aria-label={`Strike off ${s.metadata?.title || 'Untitled'}`} title="Strike off"
+                      className={`w-8 h-8 inline-flex items-center justify-center rounded-full transition-colors disabled:opacity-30 ${
+                        dark ? 'text-gray-500 hover:text-red-400 hover:bg-gray-800' : 'text-gray-400 hover:text-red-500 hover:bg-gray-100'
+                      }`}>
+                      <X size={15} />
+                    </button>
                   </span>
                 </li>
               ))}
             </ul>
+
+            {finding
+              ? <AiProgress label="Finding more…" percent={null} dark={dark} onCancel={() => cancelAi('recommend')} />
+              : (<>
+                <p className={`text-xs ${muted}`}>
+                  {result.allMatched
+                    ? 'Tap ✕ to take a song out.'
+                    : result.spares?.length
+                      ? `Tap ✕ to strike a song off: one of ${plural(result.spares.length, 'spare')} takes its place.`
+                      : 'Tap ✕ to strike a song off.'}
+                </p>
+                {!result.allMatched && !result.exhausted && result.picks.length < result.askedFor && (
+                  <button type="button" onClick={findMore}
+                    className={`self-center min-h-11 px-4 py-1.5 inline-flex items-center justify-center gap-2 text-sm font-medium rounded-full border transition-colors ${
+                      dark ? 'border-indigo-500/60 text-indigo-300 hover:bg-gray-800' : 'border-indigo-300 text-indigo-700 hover:bg-indigo-50'
+                    }`}>
+                    <Sparkles size={15} /> Find {result.askedFor - result.picks.length} more
+                  </button>
+                )}
+                {moreError && <p className="text-sm text-red-500 text-center">{moreError}</p>}
+              </>)}
 
             {result.picks.some(s => result.moves?.has(s.id)) && (
               <p className={`text-xs ${muted}`}>Songs with an arrow fit only in the new key. They haven’t been changed: set the View Key when you play them.</p>
@@ -280,7 +378,7 @@ export default function RecommendSetDialog({
               <p className={`text-xs ${muted}`}>Chosen from {MAX_CANDIDATES.toLocaleString()} of the {result.sampledFrom.toLocaleString()} matching songs: {result.themed ? 'any whose title or artist names the theme, then others' : 'picked'} at random. Recommend again for others.</p>
             )}
             {!result.allMatched && (
-              <AiCaution dark={dark}>AI can get a genre or theme wrong. Untick anything that doesn’t belong, and tick any song you’d add.</AiCaution>
+              <AiCaution dark={dark}>AI can get a genre or theme wrong. Strike off anything that doesn’t belong, and tick any song you’d add in the Library.</AiCaution>
             )}
 
             <div className="flex flex-wrap items-center justify-center gap-2">
@@ -295,8 +393,8 @@ export default function RecommendSetDialog({
                 <BookPlus size={15} /> Add to a book…
               </button>
             </div>
-            <button type="button" onClick={() => setPhase('ask')}
-              className="self-center text-sm font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300">
+            <button type="button" onClick={() => setPhase('ask')} disabled={finding}
+              className="self-center disabled:opacity-40 text-sm font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300">
               Change the choices
             </button>
           </>)}

@@ -11,6 +11,7 @@ globalThis.localStorage = {
 const {
   shapeIsHard, chordIsHard, rateSong, shapeLookup, chordJudge, filterCandidates, sampleCandidates, defaultLimits,
   CHORD_LIMIT, HARD_LIMIT, moveLabel, themeWords, mentionsTheme, keyFromTitle, keyFromChords, keyForSong,
+  spareCount, strikeOff, keepOrder,
 } = await import('../src/utils/recommendSet.js');
 const { transposeKey, keyPitch } = await import('../src/utils/transpose.js');
 
@@ -163,6 +164,26 @@ seed = 7;
 const themed = sampleCandidates(book, 10, rnd, named);
 check('a big book keeps every song naming the theme', [0, 25, 50, 75].every(id => themed.some(s => s.id === id)), true);
 check('and fills up to the cap', themed.length, 10);
+
+// ── Striking songs off ──
+check('12 songs get 6 spares', spareCount(12), 6);
+check('a short set still gets 3', spareCount(2), 3);
+check('a long set gets at most 10', spareCount(40), 10);
+const S = (id) => ({ id });
+const idsOf = (list) => list.map(s => s.id);
+let st = strikeOff([S(1), S(2), S(3)], [S(8), S(9)], 2);
+check('a spare takes the struck song\'s place', idsOf(st.picks), [1, 8, 3]);
+check('and leaves the spares', idsOf(st.spares), [9]);
+check('the spare that came in is named', st.added.id, 8);
+st = strikeOff([S(1), S(2), S(3)], [], 1);
+check('with no spares the set just gets shorter', idsOf(st.picks), [2, 3]);
+check('and nothing came in', st.added, null);
+check('a song not in the set changes nothing', idsOf(strikeOff([S(1)], [S(8)], 5).picks), [1]);
+const keep = [S(1), S(2), S(3)];
+check('Find more keeps the new order', idsOf(keepOrder([S(3), S(7), S(1), S(2), S(8)], keep, 2)), [3, 7, 1, 2, 8]);
+check('never more new songs than wanted', idsOf(keepOrder([S(7), S(1), S(8), S(2), S(9), S(3)], keep, 2)), [7, 1, 8, 2, 3]);
+check('a kept song the model dropped is not lost', idsOf(keepOrder([S(7), S(1), S(3)], keep, 2)), [1, 2, 3, 7]);
+check('no song twice', idsOf(keepOrder([S(7), S(7), S(1), S(2), S(3)], keep, 2)), [7, 1, 2, 3]);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

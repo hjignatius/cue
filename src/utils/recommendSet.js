@@ -313,3 +313,44 @@ export function mentionsTheme(words) {
     return words.some(w => hay.includes(w));
   };
 }
+
+// ── Striking songs off ──
+// The model is asked for the set plus a few runners-up, so a song struck off
+// the answer can be replaced on the spot without asking again (Howard,
+// 2026-12-10: "the list of 12 was okay but if I could eliminate a few others
+// would show up"). About half the set, at least 3, at most 10.
+export function spareCount(count) {
+  return Math.min(10, Math.max(3, Math.ceil(count / 2)));
+}
+
+// Take one song out of the set. The next spare goes into the same place, so
+// the set's order (an opener first, a closer last) is kept.
+// Result: { picks, spares, added } — added is the spare that came in, or null.
+export function strikeOff(picks, spares, id) {
+  const at = picks.findIndex(s => s.id === id);
+  if (at === -1) return { picks, spares: spares.filter(s => s.id !== id), added: null };
+  const [added = null, ...rest] = spares;
+  const next = [...picks];
+  if (added) next.splice(at, 1, added); else next.splice(at, 1);
+  return { picks: next, spares: rest, added };
+}
+
+// Find more: the model returns the whole set in a new order, the songs kept
+// included. Never more than `want` new ones, and a kept song is never lost: if
+// the model drops one, the kept songs go first in their old order and the new
+// ones follow.
+export function keepOrder(order, keep, want) {
+  const kept = new Set(keep.map(s => s.id));
+  const seen = new Set();
+  const fresh = [];
+  const out = [];
+  for (const s of order) {
+    if (!s || seen.has(s.id)) continue;
+    seen.add(s.id);
+    if (kept.has(s.id)) { out.push(s); continue; }
+    if (fresh.length >= want) continue;
+    fresh.push(s); out.push(s);
+  }
+  if (keep.some(s => !seen.has(s.id))) return [...keep, ...fresh];
+  return out;
+}

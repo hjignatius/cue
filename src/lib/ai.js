@@ -788,16 +788,24 @@ If there are no duplicates, return [].`;
 //
 // `songs` are library songs; the reply names them by number, never by title, so
 // a pick can only ever be a song that exists.
-// Result: { picks: songs[], guessed: songs[], note }.
-export async function recommendSet({ songs = [], count = 12, genres = [], theme = '', instrument, level, model, signal } = {}) {
+//
+// `spares` asks for that many runners-up as well, best first, so a pick struck
+// off can be replaced without asking again. `keep` (Find more) are songs
+// already in the set: they are on the list, marked in_set, and stay; the model
+// adds up to count − keep.length and returns the whole set in a new order.
+// Result: { picks: songs[], spares: songs[], guessed: songs[], note }.
+export async function recommendSet({ songs = [], count = 12, spares = 0, keep = [], genres = [], theme = '', instrument, level, model, signal } = {}) {
+  const inSet = new Set(keep);
   const list = songs.map((s, i) => {
     const row = { n: i + 1, title: s.metadata?.title || 'Untitled' };
     if (s.metadata?.artist) row.artist = s.metadata.artist;
     if (s.metadata?.tempo) row.bpm = s.metadata.tempo;
+    if (inSet.has(s)) row.in_set = true;
     return row;
   });
-  if (!list.length) return { picks: [], guessed: [], note: '' };
-  const want = Math.max(1, Math.min(count, list.length));
+  if (!list.length) return { picks: [], spares: [], guessed: [], note: '' };
+  const want = Math.max(1, Math.min(count - keep.length, list.length - keep.length));
+  const spareN = Math.max(0, Math.min(spares, list.length - keep.length - want));
   const inst = instrument
     ? instrument.split('_')[0].charAt(0).toUpperCase() + instrument.split('_')[0].slice(1)
     : 'Guitar';
@@ -813,14 +821,18 @@ export async function recommendSet({ songs = [], count = 12, genres = [], theme 
 
   const system = `You choose a set for a ${inst} player at a ${level || 'intermediate'} level, from songs they already have. You are given a numbered list; every song on it already suits their keys and difficulty.
 
-Choose ${want} songs. ${genreLine}${themeLine}
+${keep.length
+    ? `The songs marked in_set (${keep.length}) are already in the set and stay. Choose ${want} more to go with them.`
+    : `Choose ${want} songs.`} ${genreLine}${themeLine}
 
 Make it a set worth playing: a mix of tempos and moods, a song that opens well and one that closes well, and no more than two songs by one artist unless the theme is that artist or the list leaves no choice.
 
 If you don't recognise a song, choose it only when its title and artist make the genre${topic ? ' and the theme' : ''} plain, and list its number under "guessed". If fewer than ${want} songs fit, choose fewer — never pad the set with songs that don't fit.
 
 Respond with ONLY JSON (no prose, no code fence):
-{"picks":[<numbers, in a good playing order>],"guessed":[<numbers of picks you judged from the title and artist alone>],"note":"one short sentence about the set, or why it came out short"}`;
+{"picks":[<numbers, in a good playing order${keep.length ? ', the in_set songs included' : ''}>],"spares":[<numbers>],"guessed":[<numbers of picks or spares you judged from the title and artist alone>],"note":"one short sentence about the set, or why it came out short"}
+
+${spareN ? `"spares" are ${spareN} more songs that fit just as well, best first: the player may strike songs off the set, and each one is replaced by the next spare. Never a song from "picks"${keep.length ? ' or in_set' : ''}.` : '"spares" is [].'}`;
 
   const data = await callClaude({
     ...(model ? { model } : {}),
@@ -833,11 +845,16 @@ Respond with ONLY JSON (no prose, no code fence):
   const json = extractJson(textOf(data)) || {};
   const pick = (arr) => [...new Set((Array.isArray(arr) ? arr : []).map(Number))]
     .map((n) => songs[n - 1]).filter(Boolean);
-  const picks = pick(json.picks).slice(0, want);
+  // With songs kept, the reply is the whole set: the caller (keepOrder) holds
+  // it to the kept songs plus at most `want` new ones.
+  const picks = keep.length ? pick(json.picks) : pick(json.picks).slice(0, want);
   const chosen = new Set(picks);
+  const extra = pick(json.spares).filter((s) => !chosen.has(s) && !inSet.has(s)).slice(0, spareN);
+  const offered = new Set([...picks, ...extra]);
   return {
     picks,
-    guessed: pick(json.guessed).filter((s) => chosen.has(s)),
+    spares: extra,
+    guessed: pick(json.guessed).filter((s) => offered.has(s) && !inSet.has(s)),
     note: String(json.note || '').trim(),
   };
 }
