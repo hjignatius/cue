@@ -3,6 +3,29 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.7 — 2026-12-10
+
+### Recommend a set
+
+- **A theme.** Say what the set is about in your own words, at the top of the
+  window: love songs, westerns, Christmas, the Beatles. The AI chooses only
+  songs that fit it.
+- **Difficulty sliders.** Easy, Medium and Harder are replaced by two sliders,
+  Most chord shapes and Most hard chords, starting from your playing level.
+  The match count changes as you slide. Cue counts the different chord
+  shapes you actually play, so C and C/G count as one, and it now reads
+  charts with the chords above the words as well as bracket charts.
+- **Allow transposing.** A song that's too hard as written can come in at a
+  key where it fits, shown as, say, Bb → C · up 2. Your songs aren't changed.
+- **Keys for songs with none.** A song with no key set gets one worked out
+  from its title or its chords, marked "est.", so a big book like Jim's
+  Ukulele Songbook has keys to choose from. A key ticked for another list no
+  longer hides everything.
+- **Strike songs off.** Each song in the answer has a ✕. The AI sends a few
+  spares with the set, so the next one takes the struck song's place at once,
+  and Find more fills the set again when the spares run out. Struck songs
+  stay out until you close the window.
+
 ## v2.1.6 — 2026-12-10
 
 ### Library
