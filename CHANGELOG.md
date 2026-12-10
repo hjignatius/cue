@@ -3,6 +3,20 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.8 — 2026-12-10
+
+### Editor
+
+- **Clean up formatting puts chords back on their words.** Bracket charts
+  loosened for easier reading, such as back[C] home or Cali-[C]fornia, put
+  the chord on a space or a hyphen, so over the lyrics it landed in the wrong
+  place. Clean up now tightens them to back [C]home and Cali[C]fornia. Cue does
+  this itself before the AI sees the chart. Everything else Clean up does is
+  unchanged.
+- **Section labels in brackets aren't chords.** [Chorus], [Bridge], [Coda]
+  and the like no longer show a chord tile in the chord panel, and
+  transposing leaves them alone instead of turning [Chorus] into [Dhorus].
+
 ## v2.1.7 — 2026-12-10
 
 ### Recommend a set
