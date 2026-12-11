@@ -190,6 +190,7 @@ export default function RecommendSetDialog({
   }`;
   const label = `text-xs font-semibold uppercase tracking-wide ${dark ? 'text-gray-400' : 'text-gray-500'}`;
   const muted = dark ? 'text-gray-400' : 'text-gray-500';
+  const clearLink = `text-xs font-medium ${dark ? 'text-indigo-400 hover:text-indigo-300' : 'text-indigo-600 hover:text-indigo-500'}`;
   const stepBtn = `w-9 h-9 inline-flex items-center justify-center rounded-full border disabled:opacity-30 ${
     dark ? 'border-gray-700 text-gray-200' : 'border-gray-300 text-gray-700'
   }`;
@@ -237,7 +238,10 @@ export default function RecommendSetDialog({
             </div>
 
             <div className="flex flex-col gap-2">
-              <span className={label}>Keys <span className="normal-case font-normal tracking-normal">· {keys.length ? 'only these' : 'any key'}</span></span>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className={label}>Keys <span className="normal-case font-normal tracking-normal">· {keys.length ? 'only these' : 'any key'}</span></span>
+                {keys.length > 0 && <button type="button" className={clearLink} onClick={() => setKeys([])}>Clear all</button>}
+              </div>
               {keyCounts.length === 0
                 ? <p className={`text-xs ${muted}`}>None of these songs has a key yet.</p>
                 : (
@@ -275,7 +279,10 @@ export default function RecommendSetDialog({
             </div>
 
             <div className="flex flex-col gap-2">
-              <span className={label}>Genres <span className="normal-case font-normal tracking-normal">· {genres.length ? 'only these' : 'any genre'}</span></span>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className={label}>Genres <span className="normal-case font-normal tracking-normal">· {genres.length ? 'only these' : 'any genre'}</span></span>
+                {genres.length > 0 && <button type="button" className={clearLink} onClick={() => setGenres([])}>Clear all</button>}
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {MUSIC_GENRES.map(g => (
                   <button key={g} type="button" aria-pressed={genres.includes(g)} className={chip(genres.includes(g))}
