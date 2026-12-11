@@ -3,6 +3,21 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.9 — 2026-12-11
+
+### Editor
+
+- **Clean up keeps real hyphens.** A word that is really spelled with a
+  hyphen keeps it when a chord sits at the hyphen: well-[C]known,
+  twenty-[G]one, merry-go-[C]round, a-[C]changin'. A hyphen put in only for
+  reading still goes: be-[C]hind, a-[G7]way, master-[C]mind, lone-[C]ly. Cue
+  decides when it can be sure: from how the song spells the word elsewhere, a
+  known hyphenated word, or a piece that can't be a word on its own. The AI
+  judges the rest, and if it joins a word Cue knows is hyphenated, Cue puts
+  the hyphen back.
+- **No space after an opening quote.** "[F] What now came out as " [F]What;
+  it is now "[F]What.
+
 ## v2.1.8 — 2026-12-10
 
 ### Editor
