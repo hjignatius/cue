@@ -1,7 +1,7 @@
 // Clean up formatting: inline chords pushed off their words go back on them.
 // Run: node scripts/tightenChordsCheck.mjs
 globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
-const { tightenLine, tightenInlineChords } = await import('../src/utils/tightenChords.js');
+const { tightenLine, tightenInlineChords, restoreHyphens } = await import('../src/utils/tightenChords.js');
 const { chordSequence } = await import('../src/utils/chordGuard.js');
 
 let pass = 0, fail = 0;
@@ -25,16 +25,55 @@ check('every chord on the line', t('Oh[C] my[G] darling[Am] Clementine'), 'Oh [C
 check('slash chord', t('back[C/G] home'), 'back [C/G]home');
 check('strum mark kept', t('back[G↓] home'), 'back [G↓]home');
 
-// ── Hyphens inside a word ──
-check('Cali-[C]fornia', t('Cali-[C]fornia'), 'Cali[C]fornia');
-check('Cali-[C]-fornia', t('Cali-[C]-fornia'), 'Cali[C]fornia');
-check('Cali[C]-fornia', t('Cali[C]-fornia'), 'Cali[C]fornia');
-check('Cali-[C] fornia', t('Cali-[C] fornia'), 'Cali[C]fornia');
-check('Cali -[C]- fornia', t('Cali -[C]- fornia'), 'Cali[C]fornia');
-check('two in one word', t('Hal-[C]le-[G]lu-[F]jah'), 'Hal[C]le[G]lu[F]jah');
-check('hyphens and spaces on one line', t('Hotel Cali-[C]-fornia[G] such'), 'Hotel Cali[C]fornia [G]such');
+// ── Hyphens inside a word: one form, "word-[C]word" ──
+// On its own line Cue can't tell "Cali-" from "well-", so the hyphen stays
+// for the model, in one form, chord after it.
+check('Cali-[C]fornia, unsure: stays', t('Cali-[C]fornia'), 'Cali-[C]fornia');
+check('Cali-[C]-fornia, unsure: one hyphen', t('Cali-[C]-fornia'), 'Cali-[C]fornia');
+check('Cali[C]-fornia, unsure: chord after', t('Cali[C]-fornia'), 'Cali-[C]fornia');
+check('Cali-[C] fornia, unsure', t('Cali-[C] fornia'), 'Cali-[C]fornia');
+check('Cali -[C]- fornia, unsure', t('Cali -[C]- fornia'), 'Cali-[C]fornia');
 check('a dash between words stays', t('home--[C]free'), 'home--[C]free');
 check('a spaced dash stays', t('home - [C]free'), 'home - [C]free');
+
+// ── Sure it is a split: joined ──
+check('a suffix: lone-[C]ly', t('lone-[C]ly'), 'lone[C]ly');
+check('a suffix: danc-[G]ing', t('danc-[G]ing'), 'danc[G]ing');
+check('a suffix after the chord: na-[C]-tion', t('na-[C]-tion'), 'na[C]tion');
+check('a lone letter: e-[C]ver', t('e-[C]ver'), 'e[C]ver');
+check('no vowel: rhy-[C]thm', t('rhy-[C]thm'), 'rhy[C]thm');
+check('a, i, o stand alone: a-[C]way unsure', t('a-[C]way'), 'a-[C]way');
+check('two in one word, sure and unsure', t('Hal-[C]le-[G]lu-[F]jah'), 'Hal-[C]le-[G]lu-[F]jah');
+
+// ── Sure it is a real hyphen: kept ──
+check('well-[C]known', t('well-[C]known'), 'well-[C]known');
+check('well[C]-known: chord after the hyphen', t('well[C]-known'), 'well-[C]known');
+check('well-[C]-known', t('well-[C]-known'), 'well-[C]known');
+check('twenty-[G]one', t('twenty-[G]one'), 'twenty-[G]one');
+check('broken-[C]hearted', t('broken-[C]hearted'), 'broken-[C]hearted');
+check('blue-[D]eyed', t('blue-[D]eyed'), 'blue-[D]eyed');
+check('rock-a-[G]bye', t('rock-a-[G]bye'), 'rock-a-[G]bye');
+check('rock-[C]a-bye', t('rock-[C]a-bye'), 'rock-[C]a-bye');
+check('la-[C]la', t('la-[C]la'), 'la-[C]la');
+check('a real hyphen with no chord is not touched', t('a well-known [C]tune'), 'a well-known [C]tune');
+
+// ── The song spells it elsewhere ──
+const song = (s) => tightenInlineChords(s);
+check('California elsewhere: joined', song('Hotel Cali-[C]fornia\nWelcome to California'), 'Hotel Cali[C]fornia\nWelcome to California');
+check('Cali[C]fornia elsewhere counts', song('Cali-[C]fornia\nsuch a Cali[G]fornia'), 'Cali[C]fornia\nsuch a Cali[G]fornia');
+check('the word in another hyphen form counts', song('Hal-[C]le-[G]lu-[F]jah\nHallelujah'), 'Hal[C]le[G]lu[F]jah\nHallelujah');
+check('well-known elsewhere: kept', song('a self-[C]made man\nthe self-made man'), 'a self-[C]made man\nthe self-made man');
+check('its own hyphen is no evidence', song('a self-[C]made man'), 'a self-[C]made man');
+check('evidence beats the suffix rule', song('lone-[C]ly\nthe lone-ly'), 'lone-[C]ly\nthe lone-ly');
+
+// ── The model joined a word Cue was sure of: the hyphen comes back ──
+const keep = [];
+const sent = tightenInlineChords('a well-[C]known [G]tune\nbroken[D]-hearted', keep);
+check('sure hyphens collected', JSON.stringify(keep), JSON.stringify(['well-[C]known', 'broken-[D]hearted']));
+check('put back after the model', restoreHyphens('a well[C]known [G]tune\nbroken[D]hearted', keep), sent);
+check('a model that kept them is untouched', restoreHyphens(sent, keep), sent);
+check('only that word', restoreHyphens('farewell[C]known', ['well-[C]known']), 'farewell[C]known');
+check('unsure ones are not collected', (() => { const k = []; tightenInlineChords('Cali-[C]fornia', k); return k.length; })(), 0);
 
 // ── Left alone ──
 check('chord then chord', t('[C] [G] [Am]'), '[C] [G] [Am]');
@@ -43,6 +82,7 @@ check('repeat mark', t('[C] [G] x2'), '[C] [G] x2');
 check('a section label in brackets', t('[Chorus] Oh my'), '[Chorus] Oh my');
 check('N.C.', t('[N.C.] Stop'), '[N.C.] Stop');
 check('a bracketed word that is not a chord', t('Cali-[Coda]fornia'), 'Cali-[Coda]fornia');
+check('not a chord, even after the hyphen', t('Cali[Coda]-fornia'), 'Cali[Coda]-fornia');
 check('chord at the end of a line', t('home [C]'), 'home [C]');
 check('a directive', t('{c: [C] Slowly}'), '{c: [C] Slowly}');
 check('a # label', t('# Verse [C] 1'), '# Verse [C] 1');
@@ -50,9 +90,9 @@ check('no chords', t('just words - here'), 'just words - here');
 check('chords above lyrics', t('C       G\nHome on the range'), 'C       G\nHome on the range');
 
 // ── Whole charts ──
-const chart = '{title: Test}\n[C] Hotel Cali-[G]-fornia\nSuch a[Am] lovely[F] place\n\n[C] [G] x2';
+const chart = '{title: Test}\n[C] Hotel Cali-[G]-fornia\nSuch a[Am] lovely[F] place\nWelcome to the Hotel California\n\n[C] [G] x2';
 const tidy = tightenInlineChords(chart);
-check('a whole chart', tidy, '{title: Test}\n[C]Hotel Cali[G]fornia\nSuch a [Am]lovely [F]place\n\n[C] [G] x2');
+check('a whole chart', tidy, '{title: Test}\n[C]Hotel Cali[G]fornia\nSuch a [Am]lovely [F]place\nWelcome to the Hotel California\n\n[C] [G] x2');
 check('no chord lost or changed', JSON.stringify(chordSequence(tidy)), JSON.stringify(chordSequence(chart)));
 check('a chart with nothing to do comes back the same', tightenInlineChords('[C]Home [G]on'), '[C]Home [G]on');
 check('run twice, nothing more changes', tightenInlineChords(tidy), tidy);

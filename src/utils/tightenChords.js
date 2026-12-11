@@ -8,11 +8,19 @@
 // and over lyrics it sits in the wrong place. Clean up formatting runs this
 // before the chart goes to the model, so it is exact, not a model's judgement.
 //
+// But some words are hyphenated: "well-[C]known" must not become "wellknown"
+// (Howard, 2026-12-11). Every hyphen at a chord is first put in one form,
+// "word-[C]word", then the hyphen goes only where realHyphens.js is sure it is
+// a split. Where it is sure the hyphen is real it stays, and restoreHyphens
+// puts it back if the model takes it out. Where it can't be sure, it stays for
+// the model to judge.
+//
 // Only real chords move: "[Chorus]", "[N.C.]" and other bracketed words are
 // left alone, as are a chord followed by another chord ("[C] [G]"), a repeat
 // mark ("[C] x2"), and ChordPro directives and # labels.
 import { parseChord } from './chordFormula.js';
 import { normalizeChordName } from './chordDetect.js';
+import { realHyphen, songWords } from './realHyphens.js';
 
 const STRUM = /[^a-zA-Z0-9#b/]+$/;
 const isChord = (inner) => {
@@ -32,12 +40,56 @@ const SPLIT_AFTER = new RegExp(String.raw`(\p{L})${CH}[ \t]*-(?=\p{L})`, 'gu');
 // before a repeat mark, "x2".
 const SPACED = new RegExp(String.raw`([ \t]*)${CH}[ \t]+(?=[\p{L}\p{N}'"‘“])(?![xX]\d)`, 'gu');
 
-export function tightenLine(line) {
+// A hyphen hard before a chord inside a word, as every split ends up.
+const JOINT = new RegExp(String.raw`(\p{L})-${CH}(?=\p{L})`, 'gu');
+const LETTER = /[\p{L}\p{M}'’]/u;
+
+// The letters next to `at`, going `step` (−1 back, +1 on).
+function lettersFrom(str, at, step) {
+  let i = at;
+  while (i >= 0 && i < str.length && LETTER.test(str[i])) i += step;
+  return step < 0 ? str.slice(i + 1, at + 1) : str.slice(at, i);
+}
+
+// The whole word around a chord: letters, hyphens and chords, no spaces.
+function wordAround(str, from, to) {
+  let a = from, b = to;
+  for (;;) {
+    const c = str[a - 1];
+    if (c && (LETTER.test(c) || c === '-')) a--;
+    else if (c === ']') { const o = str.lastIndexOf('[', a - 1); if (o < 0) break; a = o; }
+    else break;
+  }
+  for (;;) {
+    const c = str[b];
+    if (c && (LETTER.test(c) || c === '-')) b++;
+    else if (c === '[') { const e = str.indexOf(']', b); if (e < 0) break; b = e + 1; }
+    else break;
+  }
+  const raw = str.slice(a, b);
+  const strip = (s) => s.replace(/\[[^\]\n]*\]/g, '').replace(/^[-'’]+|[-'’]+$/g, '');
+  return { hyphened: strip(raw), joined: strip(raw.replace(/-(?=\[)/g, '')) };
+}
+
+// `ctx.words`: the song's own spellings (songWords). `ctx.keep`: where Cue is
+// sure a hyphen is real, collected as "well-[C]known" for restoreHyphens.
+export function tightenLine(line, ctx = {}) {
   if (!line.includes('[') || /^[ \t]*[{#]/.test(line)) return line;
+  const joint = (all, a, c) => (isChord(c) ? `${a}-[${c}]` : all);
   let out = line
-    .replace(SPLIT_BOTH, (all, a, c) => (isChord(c) ? `${a}[${c}]` : all))
-    .replace(SPLIT_BEFORE, (all, a, c) => (isChord(c) ? `${a}[${c}]` : all))
-    .replace(SPLIT_AFTER, (all, a, c) => (isChord(c) ? `${a}[${c}]` : all));
+    .replace(SPLIT_BOTH, joint)
+    .replace(SPLIT_BEFORE, joint)
+    .replace(SPLIT_AFTER, joint);
+  out = out.replace(JOINT, (all, a, c, at, str) => {
+    if (!isChord(c)) return all;
+    const end = at + all.length;
+    const left = lettersFrom(str, at, -1);
+    const right = lettersFrom(str, end, 1);
+    const real = realHyphen({ left, right, ...wordAround(str, at + 1, end) }, ctx.words);
+    if (real === false) return `${a}[${c}]`;
+    if (real === true && ctx.keep) ctx.keep.push(`${left}-[${c}]${right}`);
+    return all;
+  });
   out = out.replace(SPACED, (all, lead, c, at, str) => {
     if (!isChord(c)) return all;
     const before = str[at - 1];
@@ -50,8 +102,24 @@ export function tightenLine(line) {
   return out;
 }
 
-export function tightenInlineChords(text) {
+export function tightenInlineChords(text, keep) {
   const src = String(text ?? '');
-  const out = src.split('\n').map(tightenLine).join('\n');
+  const lines = src.split('\n');
+  // The song's spellings come from the chart as written: songWords breaks it
+  // at every hyphen beside a chord, whichever side the chord is on.
+  const ctx = { keep, words: songWords(src) };
+  const out = lines.map((l) => tightenLine(l, ctx)).join('\n');
   return out === src ? src : out;
+}
+
+// After the model: a hyphen Cue was sure of ("well-[C]known") comes back if
+// the model joined the word ("well[C]known").
+export function restoreHyphens(text, keep = []) {
+  let out = String(text ?? '');
+  for (const k of new Set(keep)) {
+    const joined = k.replace('-[', '[');
+    const esc = joined.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(String.raw`(?<![\p{L}\p{M}'’-])${esc}(?![\p{L}\p{M}'’])`, 'gu'), k);
+  }
+  return out;
 }
