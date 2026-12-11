@@ -11,8 +11,12 @@
 //     means split, "well-known" with no chord at the hyphen means real;
 //   - a known hyphenated word, or a hyphenated number ("twenty-one");
 //   - a second half that is a compound's tail: "broken-hearted", "blue-eyed";
-//   - a half that can't stand alone: a suffix ("lone-ly", "danc-ing"), a lone
-//     letter other than a/i/o/u/x/t, or a piece with no vowel.
+//   - an everyday word that splits into two words ("be-hind", "a-way",
+//     "master-mind"): those are joined;
+//   - a half that can't stand alone: a suffix ("lone-ly", "danc-ing",
+//     "lit-tle"), a lone letter other than a/i/o/u/x/t, or a piece with no vowel.
+//   - "a-" before a verb in -ing or -in' is the old prefix and stays:
+//     "a-[C]changin'", "a-[G]comin'".
 
 const KNOWN = [
   'well-known', 'rock-a-bye', 'hush-a-bye', 'rock-and-roll', 'rock-n-roll', "rock-'n'-roll",
@@ -50,12 +54,50 @@ const TAILS = new Set([
 const SUFFIXES = new Set([
   'ing', 'in', "in'", 'ly', 'ty', 'tion', 'tions', 'sion', 'sions', 'ness', 'ment', 'ments',
   'ful', 'less', 'ous', 'ible', 'ture', 'tures', 'y', 'ies', 'ied', 'ier', 'iest', 'er', 'ers',
-  'est', 'ed', 'en', 'ry', 'ny', 'ky', 'dy', 'py', 'by', 'gy', 'zy', 'sy', 'ty', 'ley', 'ney',
+  'est', 'ed', 'en', 'ry', 'ny', 'ky', 'dy', 'py', 'by', 'gy', 'zy', 'sy', 'ley', 'ney',
+  'ey', 'eys', 'ion', 'ions', 'tain', 'tains', 'ling', 'lings', 'ning', 'nings', 'ter', 'ters',
+  'der', 'ders', 'ver', 'vers', 'ber', 'bers', 'dow', 'dows', 'low', 'lows', 'row', 'rows', 'ow',
 ]);
+// "lit-tle", "can-dle", "trou-ble": a consonant and "le".
+const LE = /^[b-df-hj-np-tv-z]les?$/;
+
+// Everyday words people split at a chord where both halves are words, so
+// nothing else would tell them from "well-known". Joined.
+const SPLITS = new Set(`
+  about above across again against ago ahead alone along aloud among another apart around aside
+  asleep away awake aware awhile anew abroad alive alight alike amid amidst ashore astray adrift
+  aboard afar akin arise arose awoke apiece
+  became because become becoming before began begin begun behind behold belong belonging beloved
+  below beneath beside besides between beware beyond behave bewitched bedside betwixt befall
+  befriend bestow
+  forever forget forgot forgotten forgive forgiven forgiving forsake forsaken forward forbid
+  forbidden forgave fortune forehead foretold foresee
+  today tonight tomorrow together toward towards
+  inside into instead income indeed intend inland insight inward
+  outside outlaw outrun outdoor outdoors upon upside upstairs upset uptown upright
+  within without withdraw withhold withstand onto onward online oneself
+  someone something sometime sometimes somewhere somehow someday somebody someway someplace
+  anyone anything anyway anywhere anymore anybody anyhow anytime
+  everyone everything everywhere everyday everybody nobody nothing nowhere nowadays
+  myself yourself himself herself itself ourselves yourselves themselves
+  maybe cannot goodbye goodnight hello mastermind wherever whatever whenever whoever however
+  therefore overcome overnight overhead underneath understand understood
+  sunshine sunlight sunset sunrise sundown moonlight moonshine moonbeam starlight daylight
+  midnight nightfall sweetheart heartache heartbreak heartbeat highway railroad railway freeway
+  hallway doorway pathway roadside seaside countryside hillside riverside fireside sidewalk
+  downtown homeward homeland homesick homemade hometown lonesome wholesome handsome
+  rainbow raindrop snowflake snowman sunbeam wildfire wildflower firefly fireplace firework
+  fireworks birthday weekend bedroom ballroom cowboy cowgirl playground playmate playtime
+  lifetime nighttime daytime springtime summertime wintertime meantime pastime bluebird
+  blackbird songbird mockingbird girlfriend boyfriend grandfather grandmother grandma grandpa
+  butterfly blackberry strawberry blueberry honeymoon honeybee landslide tumbleweed
+  season passion carpet target window widow sorrow
+`.trim().split(/\s+/));
+const isSplit = (w) => SPLITS.has(w) || (w.endsWith('s') && SPLITS.has(w.slice(0, -1)));
 const LONE_LETTERS = new Set(['a', 'i', 'o', 'u', 'x', 't']);
 const noVowel = (s) => !/[aeiouy]/.test(s);
 const fragmentOnly = (s, tail) =>
-  (s.length === 1 && !LONE_LETTERS.has(s)) || noVowel(s) || (tail && SUFFIXES.has(s));
+  (s.length === 1 && !LONE_LETTERS.has(s)) || noVowel(s) || (tail && (SUFFIXES.has(s) || LE.test(s)));
 
 // Words the song spells for itself, read from places where no chord sits at a
 // hyphen. `plain` is the chart with those joints broken (so "well-[C]known" is
@@ -83,6 +125,8 @@ export function realHyphen({ left, right, hyphened, joined }, words) {
     if (h && !j) return true;
   }
   if (PAIRS.has(`${l}-${r}`) || TAILS.has(r)) return true;
+  if (isSplit(joined.toLowerCase().replace(/’/g, "'"))) return false;
+  if (l === 'a' && /(ing|in'?)$/.test(r) && r.length > 4) return true;
   if (fragmentOnly(l, false) || fragmentOnly(r, true)) return false;
   return null;
 }

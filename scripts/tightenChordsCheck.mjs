@@ -21,6 +21,12 @@ check('indent kept', t('  [C] Home'), '  [C]Home');
 check('after punctuation', t('home,[G7] now'), 'home, [G7]now');
 check('a quote counts as a word', t('[C] "Hello"'), '[C]"Hello"');
 check('a number counts as a word', t('[C] 4 times'), '[C]4 times');
+check('an opening quote at the line start', t('"[F] What now'), '"[F]What now');
+check('an opening quote mid-line', t('he said "[F] What now'), 'he said "[F]What now');
+check('a curly opening quote', t('said “[F] What'), 'said “[F]What');
+check('an opening bracket', t('(\u200b[C] softly)'.replace('\u200b', '')), '([C]softly)');
+check('a closing apostrophe still gets its space', t("lovin'[C] home"), "lovin' [C]home");
+check('a closing quote still gets its space', t('"home"[C] now'), '"home" [C]now');
 check('every chord on the line', t('Oh[C] my[G] darling[Am] Clementine'), 'Oh [C]my [G]darling [Am]Clementine');
 check('slash chord', t('back[C/G] home'), 'back [C/G]home');
 check('strum mark kept', t('back[G↓] home'), 'back [G↓]home');
@@ -42,8 +48,20 @@ check('a suffix: danc-[G]ing', t('danc-[G]ing'), 'danc[G]ing');
 check('a suffix after the chord: na-[C]-tion', t('na-[C]-tion'), 'na[C]tion');
 check('a lone letter: e-[C]ver', t('e-[C]ver'), 'e[C]ver');
 check('no vowel: rhy-[C]thm', t('rhy-[C]thm'), 'rhy[C]thm');
-check('a, i, o stand alone: a-[C]way unsure', t('a-[C]way'), 'a-[C]way');
+check('a, i, o stand alone: o-[C]pen unsure', t('o-[C]pen'), 'o-[C]pen');
 check('two in one word, sure and unsure', t('Hal-[C]le-[G]lu-[F]jah'), 'Hal-[C]le-[G]lu-[F]jah');
+check('merry-go-[C]round', t('merry-go-[C]round'), 'merry-go-[C]round');
+
+check('an everyday word: be-[C]hind', t('be-[C]hind'), 'be[C]hind');
+check('an everyday word: a-[G7]way', t('a-[G7]way'), 'a[G7]way');
+check('an everyday word: master-[C] mind', t('master-[C] mind'), 'master[C]mind');
+check('an everyday word with s: sweet-[C]hearts', t('sweet-[C]hearts'), 'sweet[C]hearts');
+check('to-[C]night', t('to-[C]night'), 'to[C]night');
+check('a consonant and le: lit-[C]tle', t('lit-[C]tle'), 'lit[C]tle');
+check('-low: fol-[C]low', t('fol-[C]low'), 'fol[C]low');
+check('the old a- prefix stays: a-[C]changin\'', t("a-[C]changin'"), "a-[C]changin'");
+check('a-[C]comin\'', t("a-[C]comin'"), "a-[C]comin'");
+check('a-[C]gain is again, not a-', t('a-[C]gain'), 'a[C]gain');
 
 // ── Sure it is a real hyphen: kept ──
 check('well-[C]known', t('well-[C]known'), 'well-[C]known');

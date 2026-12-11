@@ -97,6 +97,11 @@ export function tightenLine(line, ctx = {}) {
     // before is not between a word and this chord, so it stays as it is.
     // Otherwise one space parts the word before from the chord.
     if (at === 0 || before === ']') return `${lead}[${c}]`;
+    // An opening quote or bracket belongs to the word after it: '"[F] What'
+    // is '"[F]What', no space after the quote. A quote after a letter closes
+    // a word ('lovin\'[C] home'), so that one still gets its space.
+    const prev = str[at - 2];
+    if (!lead && ('“‘([{'.includes(before) || (`"'`.includes(before) && (at === 1 || /\s/.test(prev))))) return `[${c}]`;
     return ` [${c}]`;
   });
   return out;
