@@ -335,7 +335,13 @@ function takeHeader(cur, line, page, body) {
     const field = ARTIST_FIELD.exec(rest);
     if (field) { cur.artist = fieldValue(field[1]) || fieldValue(field[2]); return true; }
     const byLine = BY_PREFIX.test(rest) && /[a-z]{2,}/i.test(rest.replace(BY_PREFIX, ''));
-    const underTitle = cur.afterTitle === 1 && cur.titleSeen && looksLikeWriter(rest) && line.gapBefore < body * 3;
+    // Chord diagrams taken out of the lines (page.diagrams) leave a gap that
+    // isn't one: the writer under them is still close under the title.
+    const diagramsAbove = (page.diagrams || []).some(y => y > line.y && y < line.y + line.gapBefore);
+    // A name, though, with a capital: not the "unrestricted:" over one of
+    // Nowhere Man's two videos.
+    const underTitle = cur.afterTitle === 1 && cur.titleSeen && looksLikeWriter(rest)
+      && (line.gapBefore < body * 3 || (diagramsAbove && /^\p{Lu}/u.test(rest)));
     if ((byLine && !NOT_A_WRITER.test(rest)) || underTitle) {
       cur.artist = fieldValue(rest.replace(BY_PREFIX, ''));
       return true;
@@ -359,6 +365,8 @@ const DIAGRAM_SIZE = 0.15;
 // letters, "CD", "CF": ABBA, ABC and AC/DC are bands, BAD a song.
 const GLUED_CHORDS = /^(?:[A-G][#b♯♭]?(?:maj|min|m|dim|aug|sus|add)?\d{0,2}(?:\+\d?)?(?:-(?:alt|\d))?(?:\/[A-G][#b♯♭]?)?){2,}$/;
 const gluedChordNames = (t) => GLUED_CHORDS.test(t) && (/[a-z\d#♯♭]/.test(t) || t.length === 2);
+// One diagram's name, in the spellings GLUED_CHORDS knows: "Am-alt", "G7+5".
+const ONE_CHORD = new RegExp(GLUED_CHORDS.source.replace('{2,}', ''));
 function contentLines(page, junk) {
   const body = bodyHeight(page.lines);
   return page.lines.filter(l => !PAGE_NUMBER.test(l.text) && !printedByBrowser(l.text)
@@ -673,9 +681,11 @@ function pageHead(page, junk) {
     worthy: !text.includes('[') && titleWorthy(text) && /\p{L}{3}/u.test(text) && text.length <= 70
       && !SECTION_LABEL.test(text) && !(body && first.height < body),
     link: top.some(l => video(l.text)) || (page.links || []).some(k => youtubeOf(k.url) && k.top >= lowest - 2),
-    // Diagram names, in small type, just under the first line.
+    // Diagram names, in small type, just under the first line: still in the
+    // lines, or taken out of them (page.diagrams, withoutDiagramText).
     labels: page.lines.slice(firstAt + 1, firstAt + 3).some(l => !l.text.includes('[') && body
-      && l.height < body * (1 - DIAGRAM_SIZE) && (chordNamesOnly(l.text) || gluedChordNames(l.text.trim()))),
+      && l.height < body * (1 - DIAGRAM_SIZE) && (chordNamesOnly(l.text) || gluedChordNames(l.text.trim())))
+      || (page.diagrams || []).some(y => y < first.y && y > (page.lines[firstAt + 2]?.y ?? -Infinity)),
   };
 }
 
@@ -730,6 +740,82 @@ export function pagesLike(heads = [], p = 1, marks = []) {
     if (headsMatch(o, h.size, look) && Math.abs(o.size - h.size) <= h.size * 0.06 && LOOKS.every(f => !!o[f] === !!h[f])) out.push(i + 1);
   });
   return out;
+}
+
+// ---- Chord diagrams' text --------------------------------------------------
+//
+// Books that print a chord diagram for each chord (Ken Walker's: Cowboy Songs,
+// 30 Lovesongs, Beatles Songs) leave the diagrams' text in the PDF: the chord
+// names over them, at about 60% of the lyric size, and the finger numbers on
+// the dots, at about 40%. Read as text they land in the chart as lines of
+// their own ("Am C", "21 1 1") or on the end of a lyric, wherever a diagram
+// sits beside it ("pleasure3", "do CDm"). Each is its own run of text, so
+// they come out run by run, before the lines are put together: text this much
+// smaller than the lyrics (DIAGRAM_TEXT) that is only digits, or only chord
+// names, standing apart from other words. Only on a page with chords in
+// brackets — the lyrics give the size to measure by, and a contents page keeps
+// its page numbers — and with both kinds on it, names and finger numbers, as
+// diagrams have. Section labels in small type ("CHORUS") are words, and stay.
+const DIAGRAM_TEXT = 0.7;
+// Finger numbers are smaller still; a tab's fret numbers are not.
+const FINGER_TEXT = 0.5;
+const DIGITS_ONLY = /^[\d\s]+$/;
+
+/**
+ * A page's text runs without its chord diagrams' names and finger numbers:
+ * { items, names }, where `names` is the height up the page (y) of each chord
+ * name taken out — where the diagrams were, which is part of a book's look
+ * (pageHead).
+ */
+export function withoutDiagramText(items = []) {
+  const none = { items, names: [] };
+  const all = items.filter(it => it && typeof it.str === 'string');
+  const chords = all.map(it => it.str).join(' ').match(/\[[A-G][^\]\s]{0,9}\]/g) || [];
+  if (chords.length < 2) return none;
+  // The lyrics' size: the height that carries the most letters.
+  const weight = new Map();
+  for (const it of all) {
+    const letters = (it.str.match(/\p{L}/gu) || []).length;
+    if (letters < 3 || !it.height) continue;
+    const h = Math.round(it.height * 2) / 2;
+    weight.set(h, (weight.get(h) || 0) + letters);
+  }
+  const body = [...weight].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0];
+  if (!body) return none;
+  const kind = (it) => {
+    const t = it?.str?.trim();
+    if (!t || !it.height || it.height >= body * DIAGRAM_TEXT || t.includes('[')) return null;
+    if (DIGITS_ONLY.test(t)) return it.height < body * FINGER_TEXT ? 'finger' : null;
+    return chordNamesOnly(t) || gluedChordNames(t) || ONE_CHORD.test(t) ? 'name' : null;
+  };
+  const kinds = items.map(kind);
+  const at = (it) => ({ x: it.transform?.[4] ?? 0, y: it.transform?.[5] ?? 0, w: it.width || 0 });
+  // Small type that runs straight on from a word is part of it, as the small
+  // capital B of "By: Jim Messina" (Rock.n.Ukes) is, or a tab's fret number
+  // from its dashes. A diagram's text stands apart.
+  const touches = (it) => {
+    const a = at(it);
+    const near = Math.max(1, it.height * 0.3);
+    return items.some((o, j) => {
+      if (o === it || kinds[j] || !o?.str?.trim()) return false;
+      const b = at(o);
+      return Math.abs(b.y - a.y) <= 2 && (Math.abs(b.x - (a.x + a.w)) < near || Math.abs(a.x - (b.x + b.w)) < near);
+    });
+  };
+  const apart = items.map((it, i) => Boolean(kinds[i]) && !touches(it));
+  // A diagram is its name AND the finger numbers on its dots. Small chord
+  // names with no finger numbers are a chart's own — the chord row over the
+  // tab in Here Comes the Sun (Rock.n.Ukes) — and small digits with no names
+  // are something else again.
+  const count = (k) => kinds.filter((x, i) => x === k && apart[i]).length;
+  if (count('finger') < 2 || count('name') < 1) return none;
+  const names = [];
+  const kept = items.filter((it, i) => {
+    if (!apart[i]) return true;
+    if (kinds[i] === 'name') names.push(at(it).y);
+    return false;
+  });
+  return { items: kept, names };
 }
 
 // Every page's own lines — no furniture, no page numbers, no diagram names —

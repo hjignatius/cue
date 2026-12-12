@@ -88,7 +88,7 @@ export async function extractPdfText(data) {
 // Returns { pages, marks }: `marks` are the book's bookmarks, which say where
 // each song starts far better than anything on the page can (songbook.js).
 export async function extractSongbookPages(data, { onPage, signal } = {}) {
-  const [{ linesFromItems }, { chordsAbovePage }] = await Promise.all([import('./pdfText.js'), import('./chordsAbove.js')]);
+  const [{ linesFromItems }, { chordsAbovePage }, { withoutDiagramText }] = await Promise.all([import('./pdfText.js'), import('./chordsAbove.js'), import('./songbook.js')]);
   const pdfjs = await loadPdfjs();
   const buf = data instanceof ArrayBuffer ? data : await data.arrayBuffer();
   const doc = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise;
@@ -105,7 +105,14 @@ export async function extractSongbookPages(data, { onPage, signal } = {}) {
     // any chords above its lyrics put into them, kept only where there were
     // some, for the page picker to make a chart of (overPages, bookReport.js).
     const read = chordsAbovePage(content.items);
-    pages.push({ lines: linesFromItems(content.items), links, ...(read.merged ? { over: read.lines } : {}) });
+    // Chord diagrams' names and finger numbers stay out of the lines
+    // (withoutDiagramText, songbook.js); where the names were is kept.
+    const bare = withoutDiagramText(content.items);
+    pages.push({
+      lines: linesFromItems(bare.items), links,
+      ...(bare.names.length ? { diagrams: bare.names } : {}),
+      ...(read.merged ? { over: read.lines } : {}),
+    });
     page.cleanup();
     onPage?.(p, doc.numPages);
   }

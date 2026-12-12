@@ -741,7 +741,9 @@ export function pickedCharts(pages = [], songs = []) {
   const chances = round.map(readsAsChart);
   const content = bookContent(round);
   return songs.map(s => (s.chart !== false && s.pages.every(p => chances[p - 1])
-    ? chartFromPages(s.pages.map(p => ({ lines: content[p - 1], links: round[p - 1].links || [] })), s.title)
+    // Where chord diagrams were taken out (withoutDiagramText) goes too: the
+    // writer's line under them is still close under the title.
+    ? chartFromPages(s.pages.map(p => ({ lines: content[p - 1], links: round[p - 1].links || [], ...(round[p - 1].diagrams ? { diagrams: round[p - 1].diagrams } : {}) })), s.title)
     : null));
 }
 

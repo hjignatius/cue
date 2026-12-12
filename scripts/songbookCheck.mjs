@@ -6,7 +6,7 @@
 // ways a book can be laid out.
 //
 // Run: node scripts/songbookCheck.mjs
-import { splitSongbook, roundBracketChords, titleWorthy, headerFields, chartFromPages, readSongbook, bookHeads, bookLook, pagesLike } from '../src/utils/songbook.js';
+import { splitSongbook, roundBracketChords, titleWorthy, headerFields, chartFromPages, readSongbook, bookHeads, bookLook, pagesLike, withoutDiagramText } from '../src/utils/songbook.js';
 import { tidySong, bookReport, sheetInfo, sheetChart, sheetsReport, reportLines, pageTitle, pickerStart, songsFromMarks, isBook, pageChances, pickedCharts, sheetPickerStart, stepWords, overPages, chartSongs, switchChart, songsMatching, pagesMatching, songAround, songsFound, onlyThese, tapMark, setMark, songsToKeep, chartScore, pageDoubts } from '../src/utils/bookReport.js';
 import { openBook } from '../src/utils/pdfCut.js';
 import { linesFromItems } from '../src/utils/pdfText.js';
@@ -277,6 +277,57 @@ check('pages that begin like the one you made a new song', pagesLike(heads, 3, l
 check('…not a page in the middle of a song', pagesLike(heads, 2, likeMarks), []);
 check('…not a page that begins at another size (Money)', pagesLike(heads, 3, likeMarks).includes(10), false);
 check('…and nothing from a page that could not be a title', pagesLike(heads, 9, likeMarks), []);
+
+// ---- Chord diagrams' text (withoutDiagramText) ------------------------------
+// Text runs as pdf.js gives them. Ken Walker's layout: 14pt lyrics, diagram
+// names at 8.3pt and finger numbers at 5.3pt in a column at the right.
+const dRun = (str, x, y, h, w = str.length * h * 0.5) => ({ str, transform: [1, 0, 0, 1, x, y], width: w, height: h });
+const kwItems = [
+  dRun('El Paso', 36, 810, 16.8),
+  dRun('A7', 511, 769.4, 8.3, 9.5), dRun('D', 568.6, 769.4, 8.3, 4.5),
+  dRun('Marty Robbins:https://www.youtube.com/watch?v=R-y3DB0wLh4', 36, 765.6, 11.9, 300),
+  dRun('1', 508.8, 749.2, 5.3, 2.9), dRun('1', 551.3, 739.6, 5.3, 2.9), dRun('1', 563.5, 739.6, 5.3, 2.9), dRun('1', 575.8, 739.6, 5.3, 2.9),
+  dRun('[D] Out in the West Texas [Em] town of El Paso', 36, 724.4, 14, 280),
+  dRun('[A7] I fell in love with a Mexican [D] girl', 36, 707.9, 14, 260),
+  dRun('As [C] I was a-[F]walkin\' one [G7] mornin\' for [C] pleasure', 36, 690.6, 14, 330),
+  dRun('3', 563.5, 690.6, 5.3, 2.9),
+  dRun('Let me straddle my old saddle', 36, 674.1, 14, 200),
+  dRun('E7', 511.3, 674.1, 8.3, 9.5), dRun('F', 568.6, 674.1, 8.3, 4.5),
+  dRun('Am-alt', 501.4, 650, 8.3, 29.3), dRun('2', 520, 630, 5.3, 2.9), dRun('3', 540, 630, 5.3, 2.9),
+  dRun('CHORUS', 36, 655, 7.6, 40),
+];
+const kwBare = withoutDiagramText(kwItems);
+check('diagram names and finger numbers come out of the lines', linesFromItems(kwBare.items).map(l => l.text), [
+  'El Paso', 'Marty Robbins:https://www.youtube.com/watch?v=R-y3DB0wLh4',
+  '[D] Out in the West Texas [Em] town of El Paso', '[A7] I fell in love with a Mexican [D] girl',
+  "As [C] I was a-[F]walkin' one [G7] mornin' for [C] pleasure", 'Let me straddle my old saddle', 'CHORUS']);
+check('…and where the names were is kept', kwBare.names.length, 5);
+const kwPage = { lines: linesFromItems(kwBare.items), links: [], diagrams: kwBare.names };
+// Each page its own song: lines on every page are the book's furniture.
+const kwTitles = ['El Paso', 'Big Iron', 'Rawhide', 'Cool Water'];
+const kwWriters = ['Marty Robbins', 'Johnny Cash', 'Frankie Laine', 'Sons of the Pioneers'];
+const kwAs = (n) => ({ ...kwPage, lines: kwPage.lines.map(l => ({ ...l, text: l.text.replace(/^El Paso$/, kwTitles[n - 1]).replace('Marty Robbins', kwWriters[n - 1]).replace('West Texas', `West Texas ${kwTitles[n - 1]}`) })) });
+const kwSongs = readSongbook([kwAs(1), kwAs(2), kwAs(3), kwAs(4)]).songs;
+check('the writer across the diagrams’ gap is still the writer', kwSongs.map(x => x.artist), kwWriters);
+check('…and stays out of the chart', chartFromPages([kwPage], 'El Paso').text.split('\n')[0], '[D] Out in the West Texas [Em] town of El Paso');
+check('…as the picker makes it too', pickedCharts([kwPage], [{ title: 'El Paso', pages: [1] }])[0].text.split('\n')[0], '[D] Out in the West Texas [Em] town of El Paso');
+const unrestricted = { ...kwPage, lines: kwPage.lines.map(l => (l.text.startsWith('Marty') ? { ...l, text: 'unrestricted:https://www.youtube.com/watch?v=R4ZE4arxJwc' } : l)) };
+const unAs = (n) => ({ ...unrestricted, lines: unrestricted.lines.map(l => ({ ...l, text: l.text.replace(/^El Paso$/, kwTitles[n - 1]).replace('West Texas', `West Texas ${kwTitles[n - 1]}`) })) });
+const unSongs = readSongbook([unAs(1), unAs(2), unAs(3)]).songs;
+check('a caption over a video, “unrestricted:”, is no writer', [unSongs.map(x => x.title), unSongs.map(x => x.artist)], [kwTitles.slice(0, 3), ['', '', '']]);
+// A small capital that runs on into its word is part of it: "By: Jim Messina".
+const byItems = [dRun('Thinking of You', 28.8, 748.2, 16), dRun('B', 28.8, 735.5, 10, 6.7), dRun('y', 35.5, 735.5, 10, 5), dRun(': Jim Messina', 40.5, 735.5, 10, 60),
+  dRun('[D] Thinking of you', 28.8, 700, 15, 120), dRun('[G] all the time', 28.8, 680, 15, 100), dRun('1', 500, 720, 5, 3), dRun('2', 520, 720, 5, 3), dRun('G', 505, 730, 8, 5)];
+check('a small capital touching its word stays', linesFromItems(withoutDiagramText(byItems).items)[1].text, 'By: Jim Messina');
+// Small chord names with no finger numbers are a chart's own: a chord row
+// over tab. And a tab's fret numbers, touching its dashes, are no fingers.
+const tabItems = [dRun('[G] Here comes the [C] sun', 28.8, 700, 15, 200), dRun('[D7] du du du', 28.8, 680, 15, 100),
+  dRun('G', 40, 660, 10, 6), dRun('C', 80, 660, 10, 6), dRun('D7', 120, 660, 10, 12),
+  dRun('A|-', 28.8, 645, 10, 15), dRun('2', 43.8, 645, 10, 5), dRun('--', 48.8, 645, 10, 10), dRun('0', 58.8, 645, 10, 5), dRun('--', 63.8, 645, 10, 10)];
+check('chord names over tab, and its fret numbers, stay', linesFromItems(withoutDiagramText(tabItems).items).map(l => l.text), ['[G] Here comes the [C] sun', '[D7] du du du', 'GCD7', 'A|-2--0--']);
+// A contents page has no chords to measure by: its page numbers stay.
+const contentsItems = [dRun('Contents', 36, 800, 18), dRun('El Paso', 36, 760, 12, 60), dRun('14', 300, 760, 6, 8), dRun('Rawhide', 36, 740, 12, 60), dRun('30', 300, 740, 6, 8), dRun('G', 320, 740, 6, 4)];
+check('a page with no chords keeps everything', withoutDiagramText(contentsItems).items.length, contentsItems.length);
 
 check('a cover page is no song', tidySong({ title: 'HOLIDAY SONGS, Cover Page' }).noChords, true);
 check('ukulele sizes stuck to a title go', t('Bye Bye LoveSopranoBaritone'), ['Bye Bye Love', '', '']);
