@@ -6,7 +6,7 @@
 // ways a book can be laid out.
 //
 // Run: node scripts/songbookCheck.mjs
-import { splitSongbook, roundBracketChords, titleWorthy, headerFields, chartFromPages } from '../src/utils/songbook.js';
+import { splitSongbook, roundBracketChords, titleWorthy, headerFields, chartFromPages, readSongbook, bookHeads, bookLook, pagesLike } from '../src/utils/songbook.js';
 import { tidySong, bookReport, sheetInfo, sheetChart, sheetsReport, reportLines, pageTitle, pickerStart, songsFromMarks, isBook, pageChances, pickedCharts, sheetPickerStart, stepWords, overPages, chartSongs, switchChart, songsMatching, pagesMatching, songAround, songsFound, onlyThese, tapMark, setMark, songsToKeep, chartScore, pageDoubts } from '../src/utils/bookReport.js';
 import { openBook } from '../src/utils/pdfCut.js';
 import { linesFromItems } from '../src/utils/pdfText.js';
@@ -233,6 +233,51 @@ check('diagram names larger than the lyrics, run together, stay (a title is neve
 // A lyric line ending on a chord is a chord before the title, however it ends.
 const late = chartFromPages([page([['Way out where the doggies [C]'], ['Big Title', 16, 30], ['by Someone'], ['[G] the song goes on', 12, 30], ['and [C] on']])]);
 check('…so a title found under it is a guess, and every line is kept', late.text.split('\n')[0], 'Way out where the doggies [C]');
+check('a key before an article moved to the end', t('Hard Days Night [C], A'), ['Hard Days Night, A', '', 'C']);
+
+// ---- A book's look (bookLook, pagesLike) --------------------------------------
+// Ken Walker's layout: a 17pt title, tiny diagram names, a YouTube link, 14pt
+// lyrics. One song's title ("Money") set barely larger than its page of tab.
+const yt = (id) => `https://www.youtube.com/watch?v=${id}`;
+const kw = (title, id, size = 17) => page([[title, size], ['A7 Am', 8], [yt(id), 12], ['[C] One line of the song', 14, 30], ['and [G] another line', 14]]);
+const kwMore = () => page([['[F] more of the song', 14], ['and [C] on it goes', 14]]);
+const kwBook = [
+  kw('Across The Universe', 'a1'), kwMore(), kw('All Together Now', 'a2'), kw('Blackbird', 'a3'), kwMore(),
+  kw('Dear Prudence', 'a4'), kw('Eleanor Rigby', 'a5'), kw('Girl', 'a6'), kwMore(),
+  page([['Money', 15.3], ['A7B7', 7.5], [yt('m1'), 11], ['T A B', 13], ['[A7] The best things in life are free', 13, 30], ['but you can [D] give them', 13]]),
+  kw('Michelle', 'a7'), kw('Penny Lane', 'a8'),
+];
+const kwRead = readSongbook(kwBook);
+check('a song whose title is barely larger than its page starts by the book’s look', kwRead.songs.map(s => s.title),
+  ['Across The Universe', 'All Together Now', 'Blackbird', 'Dear Prudence', 'Eleanor Rigby', 'Girl', 'Money', 'Michelle', 'Penny Lane']);
+check('…and says so', kwRead.songs.filter(s => s.byLook).map(s => s.title), ['Money']);
+check('…with its video, as any song', kwRead.songs.find(s => s.title === 'Money').youtubeUrl, yt('m1'));
+check('…and the report counts it', bookReport(kwBook).byLook, 1);
+check('the book’s look: diagram names and a link under a title of its size', (({ look, size }) => [look, size])(bookLook(kwBook, [])
+  ?? bookLook(kwBook, kwRead.songs.map(s => ({ ...s, lines: [{ text: '[C] x' }] })))), [['link', 'labels'], 17]);
+// A link on every page still leaves a look when only song starts have the
+// diagram names under the title…
+const withLink = (pg) => ({ ...pg, lines: [...pg.lines.slice(0, 1), { ...pg.lines[0], text: yt('zQ9xLp'), height: 12, y: pg.lines[0].y - 14 }, ...pg.lines.slice(1)] });
+check('a link on every page, names only on starts: still a look', readSongbook(kwBook.map((pg, i) => (pg.lines[0].text.startsWith('[') ? withLink(pg) : pg))).songs.filter(s => s.byLook).map(s => s.title), ['Money']);
+// …but a book whose middle pages begin with the whole look has none to go on.
+const withAll = (pg) => ({ ...pg, lines: [...pg.lines.slice(0, 1), { ...pg.lines[0], text: 'A7 Am', height: 8, y: pg.lines[0].y - 10 }, { ...pg.lines[0], text: yt('zQ9xLp'), height: 12, y: pg.lines[0].y - 24 }, ...pg.lines.slice(1)] });
+check('middles that begin like starts: no look', readSongbook(kwBook.map(pg => (pg.lines[0].text.startsWith('[') ? withAll(pg) : pg))).songs.some(s => s.byLook), false);
+// A middle page that opens on a chorus label in about the titles' size (too
+// small for title type alone), then the link, is not a song.
+const chorusBook = kwBook.map((pg, i) => (i === 1 ? page([['CHORUS', 16], ['A7 Am', 8], [yt('c'), 12], ['[F] la la', 14, 30], ['[C] la', 14]]) : pg));
+check('a section label in title type is never a title by the look', readSongbook(chorusBook).songs.some(s => /CHORUS/.test(s.title)), false);
+// Without the look (no links, no diagram names), nothing is started by it.
+const plainBook = kwBook.map(pg => ({ ...pg, lines: pg.lines.filter(l => !/youtube|^A7 ?Am$|^A7B7$/.test(l.text)) }));
+check('no look, no songs found by it', readSongbook(plainBook).songs.some(s => s.byLook), false);
+
+// pagesLike: you make page p a new song; pages that begin like it are offered.
+const heads = bookHeads(kwBook);
+const likeMarks = ['start', 'same', 'same', 'same', 'same', 'start', 'start', 'start', 'same', 'same', 'start', 'start'];
+check('pages that begin like the one you made a new song', pagesLike(heads, 3, likeMarks), [4]);
+check('…not a page in the middle of a song', pagesLike(heads, 2, likeMarks), []);
+check('…not a page that begins at another size (Money)', pagesLike(heads, 3, likeMarks).includes(10), false);
+check('…and nothing from a page that could not be a title', pagesLike(heads, 9, likeMarks), []);
+
 check('a cover page is no song', tidySong({ title: 'HOLIDAY SONGS, Cover Page' }).noChords, true);
 check('ukulele sizes stuck to a title go', t('Bye Bye LoveSopranoBaritone'), ['Bye Bye Love', '', '']);
 check('a contents page is no song', tidySong({ title: 'Ukulele Songbook Table of Contents' }).noChords, true);

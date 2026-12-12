@@ -136,8 +136,10 @@ function chordsPlayed(text) {
 // "Ghost Riders in the Sky [Am]" (the Cowboy Songs book, 2026-12-12). It is
 // not a chord in the title, so the title is still a title; tidySong takes the
 // key out of it.
-export const KEY_MARK = /\s*\[\s*([A-G][#b♯♭]?m?)\s*\]\s*$/;
-export const withoutKeyMark = (text) => String(text ?? '').replace(KEY_MARK, '');
+// Also before an article moved to the end, as in the Beatles book's "Hard
+// Days Night [C], A".
+export const KEY_MARK = /\s*\[\s*([A-G][#b♯♭]?m?)\s*\](?=\s*(?:,\s*(?:The|the|An|an|A|a))?\s*$)/;
+export const withoutKeyMark = (text) => String(text ?? '').replace(KEY_MARK, '').replace(/\s+,/g, ',');
 
 // A title has a word in it. Not a line of chord names — Brighton's chord
 // diagrams print theirs larger than the lyrics — and not a single letter:
@@ -397,6 +399,12 @@ export function readSongbook(pages = [], marks = []) {
     const byLines = byByLines(pages);
     if (wellFound(byLines) > wellFound(found)) { found = byLines; how = 'bylines'; }
   }
+  // Songs the title type missed, found by how the book begins its songs.
+  const look = how === 'titles' && !found.onePerPage ? bookLook(pages, found) : null;
+  if (look?.starts.size) {
+    found = byTitleType(pages, look.starts);
+    for (const f of found) if (look.starts.has(f.firstPage)) f.byLook = true;
+  }
   const songs = found.map(s => ({ s, header: headerFields(textFromLines(s.lines)) })).map(({ s, header }) => ({
     title: s.title || (s.lines[0]?.text ?? '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim() || `Page ${s.firstPage}`,
     // The title-type lines one by one, when a title ran to two: a wrapped
@@ -410,6 +418,7 @@ export function readSongbook(pages = [], marks = []) {
     lastPage: s.lastPage,
     noChords: !s.lines.some(l => CHORD.test(l.text)),
     pictureOnly: Boolean(s.marked) && !s.lines.length,
+    ...(s.byLook ? { byLook: true } : {}),
   })).filter(s => s.text.trim() || s.pictureOnly);
   return { songs, how: how === 'titles' && found.onePerPage ? 'pages' : how };
 }
@@ -479,7 +488,9 @@ function byBookmarks(pages, placed) {
   return songs;
 }
 
-function byTitleType(pages) {
+// `starts`: pages whose first line is a song's title because the page begins
+// the way the book's songs do (bookLook), however large it is set.
+function byTitleType(pages, starts = null) {
   const junk = furniture(pages);
   const songs = [];
   let cur = null;
@@ -489,9 +500,10 @@ function byTitleType(pages) {
     // Measured on this page, not across the book: a book gathered from many
     // sources sets each song in its own size.
     const body = bodyHeight(page.lines);
-    const isTitle = (l) => body > 0 && !withoutKeyMark(l.text).includes('[') && titleWorthy(withoutKeyMark(l.text))
-      && (l.height >= body * TITLE_RATIO || (l.height >= body * TITLE_ARTIST_RATIO && TITLE_ARTIST_LINE.test(l.text)));
-    for (const line of contentLines(page, junk)) {
+    const lines = contentLines(page, junk);
+    const isTitle = (l) => (starts?.has(pageNo) && l === lines[0]) || (body > 0 && !withoutKeyMark(l.text).includes('[') && titleWorthy(withoutKeyMark(l.text))
+      && (l.height >= body * TITLE_RATIO || (l.height >= body * TITLE_ARTIST_RATIO && TITLE_ARTIST_LINE.test(l.text))));
+    for (const line of lines) {
       // A "by" line straight under a title is its writer, however large it is
       // set: TUSC prints "by Richard Whiting and Gus Kahn" bigger than the
       // "Ukulele Lady" over it. Anywhere else it may be a title — Moselele has
@@ -610,6 +622,114 @@ function byByLines(pages) {
 function wellFound(songs) {
   return songs.filter(s => s.title && titleWorthy(s.title) && s.title.length <= 70
     && s.lines.some(l => CHORD.test(l.text))).length;
+}
+
+// ---- A BOOK'S LOOK ---------------------------------------------------------
+//
+// Most books begin every song the same way, and the way is the book's own:
+// Ken Walker's (Cowboy Songs, 30 Lovesongs, Beatles Songs) put the title at
+// the top, the chord diagrams' names in tiny type under it, then a YouTube
+// link (Howard, 2026-12-12). Where the title is set barely larger than the
+// lyrics — "Money", over a page of tab — title type alone misses the song,
+// and it is read as the song before carried over. Its page still begins like
+// every other song's.
+//
+// So once the titles are found, Cue looks at how the pages they start on
+// begin: a video link near the top, a line of diagram names under the title.
+// What nearly every song start has (LOOK_SHARE) is the book's look, so long
+// as pages that are plainly the middle of a song — chords in their first line
+// — almost never have it (LOOK_ELSEWHERE_MAX). Then a page inside a song whose
+// first line could be a title, in about the titles' size, and which begins
+// with the whole look, starts a song too. Size alone is not a look: it is
+// what found the titles in the first place.
+const LOOK_MIN_SONGS = 6;
+const LOOK_SHARE = 0.85;
+const LOOK_ELSEWHERE_MAX = 0.1;
+const LOOK_TOP_LINES = 5;
+const LOOK_SIZE = [0.85, 1.15];
+const SECTION_LABEL = /^\s*(?:chorus|verse|bridge|intro|outro|refrain|tag|coda|pre-?chorus|instrumental|interlude|solo|ending)\b/i;
+const LOOKS = ['link', 'labels'];
+
+// How one page begins: its first line, whether that could be a title, and
+// what is round it.
+function pageHead(page, junk) {
+  const lines = contentLines(page, junk);
+  const first = lines[0];
+  if (!first) return null;
+  const body = bodyHeight(page.lines);
+  const text = withoutKeyMark(first.text).trim();
+  // The page's own lines, not its content: a link printed on every page is
+  // the book's furniture, but it is still there, and counts against a look.
+  const firstAt = page.lines.indexOf(first);
+  const top = page.lines.slice(firstAt, firstAt + LOOK_TOP_LINES);
+  const lowest = Math.min(...top.map(l => l.y));
+  const video = (t) => (t.match(URL_RE) || []).some(youtubeOf);
+  return {
+    text,
+    size: first.height,
+    // Set larger than the lyrics, if only a little.
+    big: !!body && first.height > body * 1.02,
+    chord: CHORD.test(first.text),
+    worthy: !text.includes('[') && titleWorthy(text) && /\p{L}{3}/u.test(text) && text.length <= 70
+      && !SECTION_LABEL.test(text) && !(body && first.height < body),
+    link: top.some(l => video(l.text)) || (page.links || []).some(k => youtubeOf(k.url) && k.top >= lowest - 2),
+    // Diagram names, in small type, just under the first line.
+    labels: page.lines.slice(firstAt + 1, firstAt + 3).some(l => !l.text.includes('[') && body
+      && l.height < body * (1 - DIAGRAM_SIZE) && (chordNamesOnly(l.text) || gluedChordNames(l.text.trim()))),
+  };
+}
+
+/** How every page of a book begins (pageHead), for the page picker. */
+export function bookHeads(pages = []) {
+  const junk = furniture(pages);
+  return pages.map(p => pageHead(p, junk));
+}
+
+// Do two pages begin the same way? `look` is which features count.
+function headsMatch(h, size, look) {
+  return !!h && h.worthy && h.size >= size * LOOK_SIZE[0] && h.size <= size * LOOK_SIZE[1] && look.every(f => h[f]);
+}
+
+/**
+ * The book's look, from the songs title type found: { size, look: ['link',
+ * 'labels'], starts: Set of pages inside songs that begin that way }, or null
+ * when the book has no look to go on.
+ */
+export function bookLook(pages = [], found = []) {
+  const heads = bookHeads(pages);
+  const starts = found.filter(s => s.lines.some(l => CHORD.test(l.text))).map(s => s.firstPage);
+  if (starts.length < LOOK_MIN_SONGS) return null;
+  const startHeads = starts.map(p => heads[p - 1]).filter(Boolean);
+  const sizes = startHeads.map(h => h.size).sort((a, b) => a - b);
+  const size = sizes[Math.floor(sizes.length / 2)];
+  const look = LOOKS.filter(f => startHeads.filter(h => h[f]).length >= starts.length * LOOK_SHARE);
+  if (!look.length) return null;
+  const isStart = new Set(starts);
+  const inSong = new Set(found.flatMap(s => (s.lastPage > s.firstPage ? Array.from({ length: s.lastPage - s.firstPage }, (_, i) => s.firstPage + 1 + i) : [])));
+  // The middle of a song, for sure: its first line has chords in it.
+  const middles = [...inSong].filter(p => heads[p - 1]?.chord);
+  if (middles.length && middles.filter(p => look.every(f => heads[p - 1][f])).length > middles.length * LOOK_ELSEWHERE_MAX) return null;
+  return { size, look, starts: new Set([...inSong].filter(p => !isStart.has(p) && headsMatch(heads[p - 1], size, look))) };
+}
+
+/**
+ * Pages that begin the way page `p` does, among those marked Same song — for
+ * the page picker to offer when you make `p` a new song. By the same features
+ * as the book's look: the first line's size, a video link near the top, the
+ * diagram names under it. A size alone is enough here: you've said what a
+ * start looks like, and you're asked before anything changes.
+ */
+export function pagesLike(heads = [], p = 1, marks = []) {
+  const h = heads[p - 1];
+  if (!h?.worthy) return [];
+  const look = LOOKS.filter(f => h[f]);
+  const out = [];
+  marks.forEach((m, i) => {
+    const o = heads[i];
+    if (i + 1 === p || m !== 'same' || !o) return;
+    if (headsMatch(o, h.size, look) && Math.abs(o.size - h.size) <= h.size * 0.06 && LOOKS.every(f => !!o[f] === !!h[f])) out.push(i + 1);
+  });
+  return out;
 }
 
 // Every page's own lines — no furniture, no page numbers, no diagram names —

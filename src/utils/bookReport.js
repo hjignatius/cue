@@ -18,7 +18,7 @@
 // of separate PDFs imported together.
 
 import { isChordLine } from './visualImport.js';
-import { readSongbook, roundBracketChords, chordNamesOnly, titleWorthy, bookContent, chartFromPages, printedByBrowser, KEY_MARK, withoutKeyMark } from './songbook.js';
+import { readSongbook, roundBracketChords, chordNamesOnly, titleWorthy, bookContent, chartFromPages, printedByBrowser, KEY_MARK, withoutKeyMark, bookHeads } from './songbook.js';
 
 // A page with less text than this is a picture of a page (or blank).
 const TEXT_PAGE_MIN = 40;
@@ -146,7 +146,7 @@ export function tidySong(song, { secondLineIsArtist = false, printedPage = null,
 
   const k = KEY_OF.exec(title) || KEY_OF_END.exec(title) || (withoutKeyMark(title).trim() ? KEY_MARK.exec(title) : null);
   if (k) {
-    title = title.replace(k[0], ' ').trim();
+    title = title.replace(k[0], ' ').replace(/\s+,/g, ',').trim();
     if (!key) key = k[1];
     tidied.add('key');
   }
@@ -285,7 +285,8 @@ export function bookReport(pages = [], marks = []) {
     if (reasons.length) verdict = 'check';
   }
 
-  return { kind, how, verdict, reasons, tidied, songs, pages: n, chartPages, score: chartScore(overPages(pages)) };
+  const byLook = songs.filter(s => s.byLook).length;
+  return { kind, how, verdict, reasons, tidied, songs, pages: n, chartPages, score: chartScore(overPages(pages)), byLook };
 }
 
 // ---- One PDF sheet, from a batch of separate PDFs ---------------------------
@@ -492,7 +493,9 @@ export function reportLines(report, inLibrary = 0) {
 
   lines.push({
     bookmarks: `Cue found ${plural(n, 'song')} from the book’s bookmarks.`,
-    titles: `Cue found ${plural(n, 'song')} by the large title at the top of each.`,
+    titles: report.byLook
+      ? `Cue found ${plural(n, 'song')} by the large title at the top of each, ${report.byLook === 1 ? 'one of them' : `${report.byLook} of them`} by ${report.byLook === 1 ? 'its page beginning' : 'their pages beginning'} the way the book’s songs do.`
+      : `Cue found ${plural(n, 'song')} by the large title at the top of each.`,
     bylines: `Cue found ${plural(n, 'song')} by the title and “by …” line at the top of each.`,
     pages: `Cue found ${plural(n, 'page')} and made each one a song.`,
     sheets: 'Titles, writers and keys are read from the top of each first page.',
@@ -786,9 +789,14 @@ export function pickerStart(report, pages = []) {
     marks = Array(n).fill('start');
     if (titleOverArtist && withText >= n * TEXT_BOOK_SHARE) for (let p = 2; p <= n; p++) if (!content[p - 1].length) marks[p - 1] = 'same';
   }
+  const heads = bookHeads(pages);
   for (let p = 1; p <= n; p++) {
     if (titles[p]) continue;
-    const found = pageTitle(content[p - 1], { titleOverArtist });
+    // A first line set a little larger than the lyrics, too little for
+    // pageTitle, is still the page's title if you make it a song (heads).
+    const h = heads[p - 1];
+    const found = pageTitle(content[p - 1], { titleOverArtist })
+      || (h?.worthy && h.big ? (({ title, artist, key }) => ({ title, artist, key }))(tidySong({ title: h.text })) : null);
     // In a book that heads every song with its title and artist, a page with
     // neither is the song before it carried over.
     if (!found && titleOverArtist && !split && p > 1 && marks[p - 1] === 'start') marks[p - 1] = 'same';
@@ -804,7 +812,10 @@ export function pickerStart(report, pages = []) {
   const chances = pageChances(pages);
   // A book that reads badly starts as PDFs, each one still a tap from a chart.
   const asPdf = report.score?.level === 'low' ? chances.flatMap((c, i) => (c ? [i + 1] : [])) : [];
-  return { marks, titles, chances, doubts: pageDoubts(pages), asPdf, texts: content.map(c => c.map(l => l.text.replace(/\[[^\]]*\]/g, '')).join(' ')) };
+  // How each page begins, for the picker to offer the pages like one you made
+  // a new song (pagesLike), and the songs found by the book's look (bookLook).
+  const looks = split ? report.songs.filter(s => s.byLook).map(s => s.firstPage) : [];
+  return { marks, titles, chances, doubts: pageDoubts(pages), asPdf, heads, looks, texts: content.map(c => c.map(l => l.text.replace(/\[[^\]]*\]/g, '')).join(' ')) };
 }
 
 // THE BACK OF A BOOK. After its last song a book often has pages that are no

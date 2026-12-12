@@ -1,7 +1,8 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Ban, CheckCheck, ChevronLeft, ChevronRight, Link2, Maximize2, Music, Plus, SkipForward, Trash2, Undo2 } from 'lucide-react';
+import { ArrowLeftRight, Ban, CheckCheck, ChevronLeft, ChevronRight, Link2, Maximize2, Music, Plus, SkipForward, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import { loadPdfjs } from '../utils/pdfjs.js';
 import { chartSongs, onlyThese, setMark, songsFound, songsFromMarks, songsToKeep, stepWords, switchChart, tapMark } from '../utils/bookReport.js';
+import { pagesLike } from '../utils/songbook.js';
 import BookChoice, { startBook, startOne, bookChoice } from './BookChoice.jsx';
 import { bookName } from '../utils/books.js';
 import CornerClose from './CornerClose.jsx';
@@ -33,6 +34,14 @@ import RoundButton, { GLASS, ROUND_SIZE_ACTION } from './RoundButton.jsx';
 // the mark is a switch, for that song or, with the tick box, all of them. A page
 // Cue thinks worth a look is a yellow "Check" (pageDoubts): still a chart, only
 // one to look over. A book that reads badly starts as PDFs (start.asPdf).
+//
+// Cue learns the book as you go. A song it started only because its page begins
+// the way the book's other songs do (bookLook, songbook.js) carries a small
+// sparkle. And when you make a page a New song that Cue had as more of the
+// song before, it looks for other pages that begin the same way — the first
+// line's size, a video link near the top, diagram names under it — and offers
+// to make them new songs too (pagesLike). It only offers: nothing changes until
+// you say so.
 //
 // The X in the corner leaves, as Cancel or, partway through several PDFs, as
 // "stop here". Marks are a lot to lose to a stray tap — the large page's own X
@@ -126,8 +135,27 @@ export default function PagePicker({ dark, fileName, file, start, records = [], 
   const makeSet = makeSetChoice ?? (!book.on && songs.length <= SET_DEFAULT_MAX);
 
   // A tap or a choice moves the rest of a song with its first page (setMark).
-  const tap = useCallback((p) => setMarks(prev => tapMark(prev, start.marks, p)), [start.marks]);
-  const mark = useCallback((p, m) => setMarks(prev => setMark(prev, start.marks, p, m)), [start.marks]);
+  // The page last changed, for the offer below to look at once the marks are in.
+  const touched = useRef(null);
+  const tap = useCallback((p) => { touched.current = p; setMarks(prev => tapMark(prev, start.marks, p)); }, [start.marks]);
+  const mark = useCallback((p, m) => { touched.current = p; setMarks(prev => setMark(prev, start.marks, p, m)); }, [start.marks]);
+  // Made a new song by you, on a page Cue had as more of the one before: the
+  // other pages that begin the same way, offered (pagesLike).
+  const [offer, setOffer] = useState(null);
+  useEffect(() => {
+    const p = touched.current;
+    touched.current = null;
+    if (!p) return;
+    if (marks[p - 1] !== 'start' || start.marks[p - 1] === 'start') { setOffer(o => (o && marks[o.p - 1] !== 'start' ? null : o)); return; }
+    const like = pagesLike(start.heads, p, marks);
+    setOffer(like.length ? { p, pages: like } : null);
+  }, [marks, start.marks, start.heads]);
+  const takeOffer = () => {
+    if (!offer) return;
+    setMarks(prev => offer.pages.reduce((m, q) => setMark(m, start.marks, q, 'start'), prev));
+    setOffer(null);
+  };
+  const looks = useMemo(() => new Set(start.looks || []), [start.looks]);
   // Through a ref, so that a tap re-renders the pages it changes, not every page.
   const songsNow = useRef(songs);
   useEffect(() => { songsNow.current = songs; }, [songs]);
@@ -189,6 +217,8 @@ export default function PagePicker({ dark, fileName, file, start, records = [], 
           </div>
         )}
 
+        {offer && <Offer offer={offer} titles={titles} onTake={takeOffer} onNo={() => setOffer(null)} dark={dark} secondary={secondary} />}
+
         <div ref={gridRef} className={`flex-1 min-h-0 overflow-y-auto border-y py-3 pr-3 ${dark ? 'border-gray-800' : 'border-gray-100'}`}>
           {failed ? (
             <p className={`text-sm ${muted}`}>Cue couldn’t open this PDF to show its pages.</p>
@@ -203,7 +233,7 @@ export default function PagePicker({ dark, fileName, file, start, records = [], 
                     Not counted: {results.more.length === 1 ? '1 more has' : `${results.more.length} more have`} “{search.trim()}” in the words on the page, not in a title or artist.
                   </p>
                 )}
-                <PageCell p={i + 1} doc={doc} root={gridRef} mark={shown[i]}
+                <PageCell p={i + 1} doc={doc} root={gridRef} mark={shown[i]} byLook={shown[i] === 'start' && looks.has(i + 1)}
                   title={shown[i] === 'start' ? titles[i + 1]?.title ?? '' : null} chart={comesAs(i + 1)} check={looksOff(i + 1)} canSwitch={switches(i + 1)}
                   onTap={tap} onSwitch={switchSong} onBig={setBig} onRetitle={retitle} dark={dark} muted={muted} />
                 </Fragment>
@@ -247,8 +277,9 @@ export default function PagePicker({ dark, fileName, file, start, records = [], 
         </div>
 
         {big && (
-          <BigPage doc={doc} p={big} count={marks.length} steps={steps} searching={!!found} mark={shown[big - 1]} chart={comesAs(big)} check={looksOff(big)} canSwitch={switches(big)} onSwitch={switchSong}
+          <BigPage doc={doc} p={big} count={marks.length} steps={steps} searching={!!found} mark={shown[big - 1]} byLook={shown[big - 1] === 'start' && looks.has(big)} chart={comesAs(big)} check={looksOff(big)} canSwitch={switches(big)} onSwitch={switchSong}
             title={titles[big]?.title ?? ''} onMark={mark} onRetitle={retitle} onGo={setBig} onClose={() => setBig(null)}
+            offer={offer && <Offer offer={offer} titles={titles} onTake={takeOffer} onNo={() => setOffer(null)} dark={dark} secondary={secondary} />}
             dark={dark} panel={panel} head={head} muted={muted} field={field} />
         )}
 
@@ -266,6 +297,24 @@ export default function PagePicker({ dark, fileName, file, start, records = [], 
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+// The pages that begin like the one you just made a new song (pagesLike), and
+// the choice to make them new songs too. Shown over the pages and over one
+// page large, since that is where most of the choosing happens.
+function Offer({ offer, titles, onTake, onNo, dark, secondary }) {
+  const { p, pages } = offer;
+  const named = pages.slice(0, 3).map(q => `“${titles[q]?.title || `Page ${q}`}”`);
+  const list = named.length === 1 ? named[0] : `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`;
+  const which = pages.length === 1 ? `Page ${pages[0]} begins` : pages.length <= 3 ? `Pages ${pages.slice(0, -1).join(', ')} and ${pages.at(-1)} begin` : `${pages.length} more pages begin`;
+  return (
+    <div role="status" className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm ${dark ? 'bg-indigo-950/60 text-indigo-100' : 'bg-indigo-50 text-indigo-900'}`}>
+      <Sparkles size={16} className="shrink-0" />
+      <span className="flex-1 min-w-0">{which} like page {p}{pages.length <= 3 ? <span className="opacity-75">: {list}</span> : null}.</span>
+      <button onClick={onTake} className={`${secondary} !h-9 !px-3 shrink-0`}><Plus size={16} /> {pages.length === 1 ? 'New song too' : 'New songs too'}</button>
+      <button onClick={onNo} aria-label="No thanks" title="No thanks" className="shrink-0 h-9 w-9 inline-flex items-center justify-center rounded-full hover:bg-black/10"><X size={16} /></button>
     </div>
   );
 }
@@ -288,7 +337,7 @@ const CHIP = {
 };
 
 // One page in the grid. Memoised: a tap re-renders the page tapped, not 300.
-const PageCell = memo(function PageCell({ p, doc, root, mark, title, chart, check, canSwitch, onTap, onSwitch, onBig, onRetitle, dark, muted }) {
+const PageCell = memo(function PageCell({ p, doc, root, mark, byLook, title, chart, check, canSwitch, onTap, onSwitch, onBig, onRetitle, dark, muted }) {
   const ring = mark === 'start' ? 'border-indigo-600' : dark ? 'border-gray-700' : 'border-gray-200';
   return (
     // Off-screen pages skip layout and paint; a 300-page book stays quick.
@@ -297,7 +346,9 @@ const PageCell = memo(function PageCell({ p, doc, root, mark, title, chart, chec
         <button onClick={() => onTap(p)} aria-label={`Page ${p}: ${WORDS[mark]}, ${chart ? 'reads as a chart' : 'a PDF page'}. Tap to change.`}
           className={`block w-full rounded-lg overflow-hidden border-2 ${ring} ${mark === 'skip' ? 'opacity-40' : ''}`}>
           <Thumb doc={doc} p={p} root={root} />
-          <span className={`absolute top-1 left-1 text-[10px] font-semibold leading-none px-1.5 py-1 rounded ${CHIP[mark]}`}>{WORDS[mark]}</span>
+          <span className={`absolute top-1 left-1 inline-flex items-center gap-0.5 text-[10px] font-semibold leading-none px-1.5 py-1 rounded ${CHIP[mark]}`}>
+            {WORDS[mark]}{byLook && <Sparkles size={10} strokeWidth={2.5} aria-label="found by how the page begins" />}
+          </span>
           <span className="absolute top-1 right-1 text-[10px] leading-none px-1 py-1 rounded bg-black/50 text-white">{p}</span>
           {!canSwitch && <Chance chart={chart} check={check} className="absolute bottom-1 left-1" />}
         </button>
@@ -369,7 +420,7 @@ function Thumb({ doc, p, root }) {
 // book can be gone through without reaching for the arrow: the choice already
 // lit counts too, agreeing with Cue's guess being a decision like any other.
 // After the last page, back to all the pages, where Make is.
-function BigPage({ doc, p, count, steps, searching, mark, chart, check, canSwitch, onSwitch, title, onMark, onRetitle, onGo, onClose, dark, panel, head, muted, field }) {
+function BigPage({ doc, p, count, steps, searching, mark, byLook, chart, check, canSwitch, onSwitch, title, onMark, onRetitle, onGo, onClose, offer, dark, panel, head, muted, field }) {
   const boxRef = useRef(null);
   const canvasRef = useRef(null);
   useEffect(() => {
@@ -452,6 +503,7 @@ function BigPage({ doc, p, count, steps, searching, mark, chart, check, canSwitc
           <RoundButton {...arrow} label={searching ? 'Found page after' : 'Page after'} disabled={!after} onActivate={() => onGo(after)}><ChevronRight size={26} strokeWidth={2.5} /></RoundButton>
         </div>
       </div>
+      {offer}
       <div className="flex gap-2">
         {[['start', Plus], ['same', Link2], ['skip', Ban]].map(([m, Icon]) => (
           <button key={m} onClick={() => decide(m)} className={choice(m)} aria-pressed={mark === m}>
@@ -461,6 +513,9 @@ function BigPage({ doc, p, count, steps, searching, mark, chart, check, canSwitc
       </div>
       {mark === 'start' && (
         <input value={title} onChange={e => onRetitle(p, e.target.value)} aria-label="Title" spellCheck={false} className={field} />
+      )}
+      {mark === 'start' && byLook && (
+        <p className={`flex items-center gap-1.5 text-xs ${muted}`}><Sparkles size={14} className="shrink-0" /> Cue started a song here because the page begins the way this book’s songs do.</p>
       )}
     </div>
   );
