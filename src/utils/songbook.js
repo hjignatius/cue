@@ -655,7 +655,7 @@ const LOOK_SHARE = 0.85;
 const LOOK_ELSEWHERE_MAX = 0.1;
 const LOOK_TOP_LINES = 5;
 const LOOK_SIZE = [0.85, 1.15];
-const SECTION_LABEL = /^\s*(?:chorus|verse|bridge|intro|outro|refrain|tag|coda|pre-?chorus|instrumental|interlude|solo|ending)\b/i;
+const SECTION_LABEL = /^\s*(?:chorus|verse|bridge|intro|outro|refrain|tag|coda|pre-?chorus|instrumental|interlude|solo|ending|spoken|key change|repeat)\b/i;
 const LOOKS = ['link', 'labels'];
 
 // How one page begins: its first line, whether that could be a title, and
@@ -672,8 +672,16 @@ function pageHead(page, junk) {
   const top = page.lines.slice(firstAt, firstAt + LOOK_TOP_LINES);
   const lowest = Math.min(...top.map(l => l.y));
   const video = (t) => (t.match(URL_RE) || []).some(youtubeOf);
+  // Set like a title, not a sentence: most of its longer words capitalised,
+  // no closing full stop or comma, no colon to end a label ("Spoken:"). So
+  // "Hickory Dickory Dock", not "And then we had another drink, before we
+  // sat to eat." or "A couple of extra verses not on the YouTube" (Jim's
+  // Ukulele Songbook).
+  const long = text.split(/\s+/).filter(w => /\p{L}{4}/u.test(w));
+  const capped = long.filter(w => /^\P{L}*\p{Lu}/u.test(w)).length;
   return {
     text,
+    titleCase: (!long.length || capped >= long.length * 0.6) && !/(?:\p{Ll}[.,]|:)\s*$/u.test(text),
     size: first.height,
     // Set larger than the lyrics, if only a little.
     big: !!body && first.height > body * 1.02,

@@ -278,6 +278,12 @@ check('…not a page in the middle of a song', pagesLike(heads, 2, likeMarks), [
 check('…not a page that begins at another size (Money)', pagesLike(heads, 3, likeMarks).includes(10), false);
 check('…and nothing from a page that could not be a title', pagesLike(heads, 9, likeMarks), []);
 
+// A Same song page's first line, set a little larger than its lyrics, is
+// offered as its title only if it reads as one (Jim's Ukulele Songbook).
+const headOf = (first) => bookHeads([page([[first, 13.3], ['[C] a line of the [G] song', 11.4, 20], ['and [F] on it [C] goes', 11.4]])])[0];
+check('a first line that reads as a title is one', ['Hickory Dickory Dock', 'Sing a Song of Six Pence', 'L.O.V.E.', 'Help!'].map(t => headOf(t).titleCase), [true, true, true, true]);
+check('a sentence, a note or a label is not', ['And then we had another drink, before we sat to eat.', 'A couple of extra verses not on the YouTube', 'Key change', 'Spoken:'].map(t => headOf(t).titleCase && headOf(t).worthy), [false, false, false, false]);
+
 // ---- Chord diagrams' text (withoutDiagramText) ------------------------------
 // Text runs as pdf.js gives them. Ken Walker's layout: 14pt lyrics, diagram
 // names at 8.3pt and finger numbers at 5.3pt in a column at the right.

@@ -798,7 +798,7 @@ export function pickerStart(report, pages = []) {
     // pageTitle, is still the page's title if you make it a song (heads).
     const h = heads[p - 1];
     const found = pageTitle(content[p - 1], { titleOverArtist })
-      || (h?.worthy && h.big ? (({ title, artist, key }) => ({ title, artist, key }))(tidySong({ title: h.text })) : null);
+      || (h?.worthy && h.big && h.titleCase ? (({ title, artist, key }) => ({ title, artist, key }))(tidySong({ title: h.text })) : null);
     // In a book that heads every song with its title and artist, a page with
     // neither is the song before it carried over.
     if (!found && titleOverArtist && !split && p > 1 && marks[p - 1] === 'start') marks[p - 1] = 'same';
