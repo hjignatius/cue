@@ -6,7 +6,7 @@
 // ways a book can be laid out.
 //
 // Run: node scripts/songbookCheck.mjs
-import { splitSongbook, roundBracketChords, titleWorthy, headerFields } from '../src/utils/songbook.js';
+import { splitSongbook, roundBracketChords, titleWorthy, headerFields, chartFromPages } from '../src/utils/songbook.js';
 import { tidySong, bookReport, sheetInfo, sheetChart, sheetsReport, reportLines, pageTitle, pickerStart, songsFromMarks, isBook, pageChances, pickedCharts, sheetPickerStart, stepWords, overPages, chartSongs, switchChart, songsMatching, pagesMatching, songAround, songsFound, onlyThese, tapMark, setMark, songsToKeep, chartScore, pageDoubts } from '../src/utils/bookReport.js';
 import { openBook } from '../src/utils/pdfCut.js';
 import { linesFromItems } from '../src/utils/pdfText.js';
@@ -187,6 +187,41 @@ check('a year after the writer goes, a bracket stays closed',
 check('a list of chord names is not an artist', t('X', 'Am F C G E7')[1], '');
 check('", Key of D" at the end moves to the key', [t('OVER THE RIVER, Key of D'), t('LITTLE DRUMMER BOY,.Key of G'), t('The Key of Life')],
   [['OVER THE RIVER', '', 'D'], ['LITTLE DRUMMER BOY', '', 'G'], ['The Key of Life', '', '']]);
+check('"[G]" at the end of a title moves to the key', [t('Desperado [G]'), t('Ghost Riders in the Sky [Am]'), t("Don't Fence Me In [ G ]")],
+  [['Desperado', '', 'G'], ['Ghost Riders in the Sky', '', 'Am'], ["Don't Fence Me In", '', 'G']]);
+check('…but not a chord inside the title, nor a bracket that is all there is', [t('Love [C] Me Do'), t('[G]')],
+  [['Love [C] Me Do', '', ''], ['[G]', '', '']]);
+
+// The Cowboy Songs book (2026-12-12): the key in brackets after the title, and
+// the chord diagrams' names, in small type, run together under it as "CD7".
+const cowboy = [
+  page([T('Cattle Call'), ['CD7', 8], ['https://www.youtube.com/watch?v=iK2A0mca5dc'], ['[C] The cattle are prowling the [F] coyotes are howling', 12, 30], ['Way [G7] out where the doggies [C] bawl']]),
+  page([T('Desperado [G]'), ['A7Am', 8], ['Cover - https://www.youtube.com/watch?v=Rfq2u37SaFQ'], ['Despe-[G]rado [G7] why don’t you [C] come to your [Cm] senses', 12, 30], ['You’ve been [G] out ridin’ [Em] fences']]),
+  page([T('Don’t Fence Me In [G]'), ['Am7C', 8], ['Cole Porter, Roy Rodgers - https://www.youtube.com/watch?v=WLoYFvbR0XY'], ['[G] Wildcat [G7] Willy looking [G] mighty pale', 12, 30], ['Was standing by the sheriff’s [Am7] side']]),
+  page([T('Ghost Riders in the Sky [Am]'), ['AmC', 8], ['Marty Robbins'], ['[Am] An old cowpoke went riding out', 12, 30], ['Upon a [C] ridge he rested']]),
+];
+const cowboySongs = splitSongbook(cowboy);
+check('a title with its key in brackets starts a song', cowboySongs.map(s => s.title),
+  ['Cattle Call', 'Desperado [G]', 'Don’t Fence Me In [G]', 'Ghost Riders in the Sky [Am]']);
+const cowboyReport = bookReport(cowboy);
+check('…and the report takes the key out of it', cowboyReport.songs.map(s => [s.title, s.key]),
+  [['Cattle Call', ''], ['Desperado', 'G'], ['Don’t Fence Me In', 'G'], ['Ghost Riders in the Sky', 'Am']]);
+check('diagram names run together are not the artist; the line under them is', cowboySongs.map(s => s.artist), ['', '', 'Cole Porter, Roy Rodgers', 'Marty Robbins']);
+check('"Cover - " before a video is not an artist', cowboySongs[1].artist, '');
+const desperado = chartFromPages([cowboy[1]], 'Desperado');
+check('a chart from a page whose title has a key in it leaves the title out', [desperado.text.includes('Desperado [G]'), desperado.text.includes('Despe-[G]rado')], [false, true]);
+check('…nor part of the chart', cowboySongs.some(s => /^(?:CD7|A7Am|Am7C|AmC)$/m.test(s.text)), false);
+check('…with a slash chord or a second shape among them', splitSongbook([
+  page([T('All My Loving [C]'), ['AmAm/C', 8], ['The Beatles: https://www.youtube.com/watch?v=uXdGOYo_fsE'], ['[NC] Close your [Dm] eyes', 12, 30], ['To-[C]morrow I\u2019ll [Am] miss you']]),
+  page([T('God Only Knows'), ['Am-altAm/C', 8], ['The Beach Boys'], ['[D] I may not always [A] love you', 12, 30], ['But [Bm] long as']]),
+]).map(s => s.artist), ['The Beatles', 'The Beach Boys']);
+check('the picker starts a song on every page', pickerStart(cowboyReport, cowboy).marks, ['start', 'start', 'start', 'start']);
+check('…titled without the key, the key beside it', [2, 4].map(p => { const x = pickerStart(cowboyReport, cowboy).titles[p]; return [x.title, x.key]; }),
+  [['Desperado', 'G'], ['Ghost Riders in the Sky', 'Am']]);
+check('a band in small type under a title is still the artist', splitSongbook([
+  page([T('Dancing Queen'), ['ABBA', 8], ['[A] You can dance', 12, 30], ['[D] You can jive']]),
+  page([T('Highway to Hell'), ['AC/DC', 8], ['[A] Living easy', 12, 30], ['[D] Living free']]),
+]).map(s => s.artist), ['ABBA', 'AC/DC']);
 check('a cover page is no song', tidySong({ title: 'HOLIDAY SONGS, Cover Page' }).noChords, true);
 check('ukulele sizes stuck to a title go', t('Bye Bye LoveSopranoBaritone'), ['Bye Bye Love', '', '']);
 check('a contents page is no song', tidySong({ title: 'Ukulele Songbook Table of Contents' }).noChords, true);

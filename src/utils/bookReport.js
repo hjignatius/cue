@@ -18,7 +18,7 @@
 // of separate PDFs imported together.
 
 import { isChordLine } from './visualImport.js';
-import { readSongbook, roundBracketChords, chordNamesOnly, titleWorthy, bookContent, chartFromPages, printedByBrowser } from './songbook.js';
+import { readSongbook, roundBracketChords, chordNamesOnly, titleWorthy, bookContent, chartFromPages, printedByBrowser, KEY_MARK, withoutKeyMark } from './songbook.js';
 
 // A page with less text than this is a picture of a page (or blank).
 const TEXT_PAGE_MIN = 40;
@@ -144,7 +144,7 @@ export function tidySong(song, { secondLineIsArtist = false, printedPage = null,
     tidied.add('difficulty');
   }
 
-  const k = KEY_OF.exec(title) || KEY_OF_END.exec(title);
+  const k = KEY_OF.exec(title) || KEY_OF_END.exec(title) || (withoutKeyMark(title).trim() ? KEY_MARK.exec(title) : null);
   if (k) {
     title = title.replace(k[0], ' ').trim();
     if (!key) key = k[1];
@@ -331,7 +331,7 @@ function sheetTitle(lines = []) {
   let body = 0, most = -1;
   for (const [h, c] of counts) if (c > most) { body = h; most = c; }
   const top = lines.slice(0, SHEET_TOP_LINES);
-  const i = top.findIndex(l => body > 0 && l.height >= body * SHEET_TITLE_RATIO && /\p{L}{3}/u.test(l.text) && !l.text.includes('['));
+  const i = top.findIndex(l => body > 0 && l.height >= body * SHEET_TITLE_RATIO && /\p{L}{3}/u.test(l.text) && !withoutKeyMark(l.text).includes('['));
   if (i < 0) return null;
   const by = lines[i + 1] && BY_LINE.test(lines[i + 1].text) ? lines[i + 1].text.replace(BY_LINE, '').trim() : '';
   return { title: lines[i].text.trim(), artist: by };
@@ -576,7 +576,7 @@ function fontHead(lines = []) {
 // Could this line of a page be a song's title, going by its words alone?
 function worthyTitle(t) {
   const letters = (t.match(/\p{L}/gu) || []).length;
-  if (!titleWorthy(t) || !/\p{L}{3}/u.test(t) || t.includes('[') || ROUND_CHORD.test(t) || STARTS_BY.test(t) || t.length > 70) return false;
+  if (!titleWorthy(withoutKeyMark(t)) || !/\p{L}{3}/u.test(t) || withoutKeyMark(t).includes('[') || ROUND_CHORD.test(t) || STARTS_BY.test(t) || t.length > 70) return false;
   return (t.match(GARBLED) || []).length <= letters * 0.25 && !RUN_TOGETHER.test(t);
 }
 
@@ -588,7 +588,7 @@ function worthyTitle(t) {
 export function pageTitle(lines = [], { titleOverArtist = false } = {}) {
   if (titleOverArtist) {
     const [title, artist = ''] = fontHead(lines);
-    if (title && titleWorthy(title) && /\p{L}{3}/u.test(title) && !title.includes('[')) {
+    if (title && titleWorthy(withoutKeyMark(title)) && /\p{L}{3}/u.test(title) && !withoutKeyMark(title).includes('[')) {
       const t = tidySong({ title, artist: artist.replace(BY_LINE, '') });
       return { title: t.title, artist: t.artist, key: t.key };
     }

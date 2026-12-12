@@ -111,7 +111,7 @@ function uninvert(title) {
 
 // The line under a title is the writer unless it is plainly part of the chart:
 // a strum pattern, a time signature, a section label, a playing note.
-const NOT_A_WRITER = /\/\/|^\(|[¼½¾]|\b\d+\/\d+\b|^(?:intro|verse|chorus|bridge|outro|tag|strum|capo|key|tempo)\b/i;
+const NOT_A_WRITER = /\/\/|^\(|[¼½¾]|\b\d+\/\d+\b|^(?:intro|verse|chorus|bridge|outro|tag|strum|capo|key|tempo|cover)\b/i;
 // Nor is a line of nothing but chord names: Moselele lists "CHORDS USED IN
 // THIS SONG" under each title, then "Am G C".
 // "C7+5" is Brighton's: an augmented fifth after the seventh.
@@ -132,6 +132,13 @@ function chordsPlayed(text) {
   if (bare === line) return false;
   return chordNamesOnly(bare) || (PLAYED_LABEL.test(line) && /[|()]/.test(line) && !bare.trim());
 }
+// A song's key in square brackets at the end of its title: "Desperado [G]",
+// "Ghost Riders in the Sky [Am]" (the Cowboy Songs book, 2026-12-12). It is
+// not a chord in the title, so the title is still a title; tidySong takes the
+// key out of it.
+export const KEY_MARK = /\s*\[\s*([A-G][#b♯♭]?m?)\s*\]\s*$/;
+export const withoutKeyMark = (text) => String(text ?? '').replace(KEY_MARK, '');
+
 // A title has a word in it. Not a line of chord names — Brighton's chord
 // diagrams print theirs larger than the lyrics — and not a single letter:
 // TUSC runs a song's name down the margin in 48pt capitals, one to a line.
@@ -342,11 +349,18 @@ function takeHeader(cur, line, page, body) {
 // its own in another size from the lyrics (Brighton's are larger); a line of
 // chord names in the lyric size is the chart's own, an intro or a chord line.
 const DIAGRAM_SIZE = 0.15;
+// Several diagrams' names in a row can come out of the PDF run together, with
+// no space: "CD7", "AmC", "A7Am", "AmAm/C", "Am-altAm/C" (the Cowboy Songs
+// and 30 Lovesongs books, 2026-12-12, where they sat under each title and
+// were read as its artist). Capitals alone count only up to three letters,
+// "CD", "CF", so ABBA and AC/DC are still bands.
+const GLUED_CHORDS = /^(?:[A-G][#b♯♭]?(?:maj|min|m|dim|aug|sus|add)?\d{0,2}(?:-(?:alt|\d))?(?:\/[A-G][#b♯♭]?)?){2,}$/;
+const gluedChordNames = (t) => GLUED_CHORDS.test(t) && (/[a-z\d#♯♭]/.test(t) || t.length <= 3);
 function contentLines(page, junk) {
   const body = bodyHeight(page.lines);
   return page.lines.filter(l => !PAGE_NUMBER.test(l.text) && !printedByBrowser(l.text)
     && (l.text.includes('[') || !junk.has(furnitureKey(l.text)))
-    && !(body && !l.text.includes('[') && chordNamesOnly(l.text) && !/\s/.test(l.text.trim())
+    && !(body && !l.text.includes('[') && (chordNamesOnly(l.text) || gluedChordNames(l.text.trim())) && !/\s/.test(l.text.trim())
       && Math.abs(l.height - body) > body * DIAGRAM_SIZE));
 }
 
@@ -473,7 +487,7 @@ function byTitleType(pages) {
     // Measured on this page, not across the book: a book gathered from many
     // sources sets each song in its own size.
     const body = bodyHeight(page.lines);
-    const isTitle = (l) => body > 0 && !l.text.includes('[') && titleWorthy(l.text)
+    const isTitle = (l) => body > 0 && !withoutKeyMark(l.text).includes('[') && titleWorthy(withoutKeyMark(l.text))
       && (l.height >= body * TITLE_RATIO || (l.height >= body * TITLE_ARTIST_RATIO && TITLE_ARTIST_LINE.test(l.text)));
     for (const line of contentLines(page, junk)) {
       // A "by" line straight under a title is its writer, however large it is
@@ -623,7 +637,7 @@ export function bookContent(pages = []) {
 // Returns { artist, youtubeUrl, text }, or null when there is no chart in it.
 export function chartFromPages(pages = [], title = '') {
   const all = pages.flatMap((p, i) => p.lines.map(line => ({ line, page: i })));
-  if (!all.some(x => CHORD.test(x.line.text))) return null;
+  if (!all.some(x => CHORD.test(withoutKeyMark(x.line.text)))) return null;
   let found = byTitleType(pages);
   const byLines = byByLines(pages);
   if (wellFound(byLines) >= wellFound(found) && byLines.length) found = byLines;
@@ -631,12 +645,14 @@ export function chartFromPages(pages = [], title = '') {
   const head = at >= 0 ? found[at] : null;
   const first = head?.lines[0];
   let from = first ? all.findIndex(x => x.page >= head.firstPage - 1 && x.line.text === first.text && x.line.y === first.y) : -1;
-  if (from < 0 || all.slice(0, from).some(x => CHORD.test(x.line.text))) from = 0;
+  // A key after the title, "Desperado [G]", is no chord before the chart.
+  const chordAbove = (x) => CHORD.test(withoutKeyMark(x.line.text));
+  if (from < 0 || all.slice(0, from).some(chordAbove)) from = 0;
   let artist = from > 0 ? found.slice(0, at + 1).map(s => s.artist).find(Boolean) || '' : '';
   let youtubeUrl = from > 0 ? head.youtubeUrl || '' : '';
   if (!from && title) {
-    const n = all.slice(0, TITLE_MAX_LINES + 1).findIndex(x => titleKey(x.line.text) === titleKey(title));
-    if (n >= 0 && !all.slice(0, n).some(x => CHORD.test(x.line.text))) {
+    const n = all.slice(0, TITLE_MAX_LINES + 1).findIndex(x => titleKey(withoutKeyMark(x.line.text)) === titleKey(withoutKeyMark(title)));
+    if (n >= 0 && !all.slice(0, n).some(chordAbove)) {
       // …and the header under it, as under any title: the writer, a video.
       const cur = newSong(title, 1);
       cur.titleSeen = true;
