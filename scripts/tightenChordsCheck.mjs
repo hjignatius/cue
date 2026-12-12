@@ -115,5 +115,12 @@ check('no chord lost or changed', JSON.stringify(chordSequence(tidy)), JSON.stri
 check('a chart with nothing to do comes back the same', tightenInlineChords('[C]Home [G]on'), '[C]Home [G]on');
 check('run twice, nothing more changes', tightenInlineChords(tidy), tidy);
 
+// Everyday words split after a prefix (Howard's pasted Hey Jude, 2026-12-12).
+check('re-[Gm]frain, a-[C]fraid, per-[F]form are joined',
+  tightenInlineChords("hey Jude re-[Gm]frain\ndon't be a-[C]fraid\nto per-[F]form with", []),
+  "hey Jude re[Gm]frain\ndon't be a[C]fraid\nto per[F]form with");
+check('…and their -ed, -ing and -s forms', ['re-[C]membered', 'be-[G]lieving', 'a-[D]rrives'].map(w => tightenInlineChords(w, [])).join(' '), 're[C]membered be[G]lieving a[D]rrives');
+check('a hyphen that changes the meaning is still left to the AI', ['re-[C]cover', 're-[C]sign', 're-[C]form'].map(w => tightenInlineChords(w, [])).join(' '), 're-[C]cover re-[C]sign re-[C]form');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
