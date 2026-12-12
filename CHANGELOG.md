@@ -3,6 +3,17 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.12 — 2026-12-12
+
+### PDF import
+
+- **Choose where PDFs go.** Every PDF import now asks where the songs go with
+  one menu, **Put it in** or **Put them in**: My songs, a book you already
+  have, or New book… with its name and shelf. This replaces the tick boxes,
+  which were easy to miss and could only make a new book. The same menu
+  appears for one PDF, several PDFs picked together, a songbook, and the page
+  picker. A songbook still starts on a new book named after its file.
+
 ## v2.1.11 — 2026-12-12
 
 ### Book import
