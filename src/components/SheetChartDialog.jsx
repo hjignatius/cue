@@ -50,7 +50,7 @@ export default function SheetChartDialog({ dark, fileName, chart, title, records
         </div>
 
         <div className="flex flex-col gap-1">
-          <BookChoice dark={dark} records={records} value={book} onChange={setBook} one />
+          <BookChoice dark={dark} records={records} value={book} onChange={setBook} into label="Put it in" />
           <p className={`text-xs ${muted}`}>
             {book.on ? 'It stays out of My songs until you put it in a set of your own, ink it, or add it to My songs.' : 'It goes straight into My songs.'}
           </p>

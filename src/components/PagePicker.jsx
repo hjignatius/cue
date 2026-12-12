@@ -258,7 +258,7 @@ export default function PagePicker({ dark, fileName, file, start, records = [], 
             Make all PDFs
           </label>
         )}
-        <BookChoice dark={dark} records={records} value={book} onChange={setBook} one={one} label={one && n !== 1 ? 'Put them in a book' : null} />
+        <BookChoice dark={dark} records={records} value={book} onChange={setBook} into label={n === 1 ? 'Put it in' : 'Put them in'} />
         <div className="flex items-center gap-2">
           <label className={`flex items-center gap-2 text-sm shrink-0 ${head}`}>
             <input type="checkbox" checked={makeSet} onChange={e => setMakeSet(e.target.checked)} className="h-4 w-4 accent-indigo-600" />
