@@ -4,7 +4,7 @@
 // (a user tap on "Update Cue"), so a live performance is never reloaded — and the
 // old cache is evicted only then, so a running session never loses a lazy chunk.
 
-const CACHE = 'cue-v236';
+const CACHE = 'cue-v237';
 
 // App shell + icons + the startup check (it must load offline, or a failed
 // start is a white screen again). NOT cue-icon-square.svg or

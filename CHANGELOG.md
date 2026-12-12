@@ -3,6 +3,36 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.10 — 2026-12-12
+
+### Book import
+
+- **Keys in titles.** A book that puts the key in brackets after the title,
+  such as Desperado [G] or Hard Days Night [C], A, no longer reads the page as
+  more of the song before. Each one starts its own song, and the key moves out
+  of the title into the song's key.
+- **Cue learns how a book starts its songs.** When nearly every song in a book
+  starts the same way, for example with a YouTube link or a row of chord
+  names under the title, a page that starts that way becomes a new song even if
+  its title is set too small to stand out. Those pages show a small sparkle in
+  the page picker, and the report counts them.
+- **"Begins like page N."** In the page picker, when you make a page a New
+  song that Cue had as Same song, Cue looks for other pages that start the
+  same way and offers to make them new songs too. Nothing changes unless you
+  tap New song too.
+- **Chord diagrams stay out of the charts.** In books that print a chord
+  diagram for each chord, the diagrams' names and finger numbers no longer end
+  up in the chart, as lines like "Am C" and "21 1 1" or stuck to the end of a
+  lyric ("pleasure3"). Many of those songs now get their artist too.
+- **Better suggested titles in the page picker.** A Same song page's first line
+  is only suggested as its title when it reads like one, so a note such as
+  "Key change" or "Spoken:" is not.
+
+### Recommend a set
+
+- **Clear all for Keys and Genres.** A Clear all link beside each heading
+  unticks them all at once.
+
 ## v2.1.9 — 2026-12-11
 
 ### Editor
