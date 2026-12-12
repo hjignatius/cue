@@ -221,7 +221,18 @@ check('…titled without the key, the key beside it', [2, 4].map(p => { const x 
 check('a band in small type under a title is still the artist', splitSongbook([
   page([T('Dancing Queen'), ['ABBA', 8], ['[A] You can dance', 12, 30], ['[D] You can jive']]),
   page([T('Highway to Hell'), ['AC/DC', 8], ['[A] Living easy', 12, 30], ['[D] Living free']]),
-]).map(s => s.artist), ['ABBA', 'AC/DC']);
+  page([T('The Look of Love'), ['ABC', 8], ['[A] When your world', 12, 30], ['[D] is full of strange']]),
+]).map(s => s.artist), ['ABBA', 'AC/DC', 'ABC']);
+check('a short title in capitals is still a title', splitSongbook([
+  page([T('BAD'), ['by Michael Jackson'], ['[Am] Your butt is mine', 12, 30], ['Gonna [C] tell you right']]),
+  page([T('ACE'), ['by Somebody'], ['[G] Ace of spades', 12, 30], ['[D] the ace']]),
+]).map(s => s.title), ['BAD', 'ACE']);
+check('diagram names larger than the lyrics, run together, stay (a title is never dropped)', splitSongbook([
+  page([['CD', 16], ['[C] A line', 12, 30], ['[G] Another']]),
+]).some(s => s.title === 'CD' || s.text.includes('CD')), true);
+// A lyric line ending on a chord is a chord before the title, however it ends.
+const late = chartFromPages([page([['Way out where the doggies [C]'], ['Big Title', 16, 30], ['by Someone'], ['[G] the song goes on', 12, 30], ['and [C] on']])]);
+check('…so a title found under it is a guess, and every line is kept', late.text.split('\n')[0], 'Way out where the doggies [C]');
 check('a cover page is no song', tidySong({ title: 'HOLIDAY SONGS, Cover Page' }).noChords, true);
 check('ukulele sizes stuck to a title go', t('Bye Bye LoveSopranoBaritone'), ['Bye Bye Love', '', '']);
 check('a contents page is no song', tidySong({ title: 'Ukulele Songbook Table of Contents' }).noChords, true);

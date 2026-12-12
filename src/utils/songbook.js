@@ -350,18 +350,20 @@ function takeHeader(cur, line, page, body) {
 // chord names in the lyric size is the chart's own, an intro or a chord line.
 const DIAGRAM_SIZE = 0.15;
 // Several diagrams' names in a row can come out of the PDF run together, with
-// no space: "CD7", "AmC", "A7Am", "AmAm/C", "Am-altAm/C" (the Cowboy Songs
+// no space: "CD7", "AmC", "A7Am", "AmAm/C", "Am-altAm/C", "AA7+5" (the Cowboy Songs
 // and 30 Lovesongs books, 2026-12-12, where they sat under each title and
-// were read as its artist). Capitals alone count only up to three letters,
-// "CD", "CF", so ABBA and AC/DC are still bands.
-const GLUED_CHORDS = /^(?:[A-G][#b♯♭]?(?:maj|min|m|dim|aug|sus|add)?\d{0,2}(?:-(?:alt|\d))?(?:\/[A-G][#b♯♭]?)?){2,}$/;
-const gluedChordNames = (t) => GLUED_CHORDS.test(t) && (/[a-z\d#♯♭]/.test(t) || t.length <= 3);
+// were read as its artist). Only in type SMALLER than the lyrics, as diagram
+// names are, so a title is never one. Capitals alone count only at two
+// letters, "CD", "CF": ABBA, ABC and AC/DC are bands, BAD a song.
+const GLUED_CHORDS = /^(?:[A-G][#b♯♭]?(?:maj|min|m|dim|aug|sus|add)?\d{0,2}(?:\+\d?)?(?:-(?:alt|\d))?(?:\/[A-G][#b♯♭]?)?){2,}$/;
+const gluedChordNames = (t) => GLUED_CHORDS.test(t) && (/[a-z\d#♯♭]/.test(t) || t.length === 2);
 function contentLines(page, junk) {
   const body = bodyHeight(page.lines);
   return page.lines.filter(l => !PAGE_NUMBER.test(l.text) && !printedByBrowser(l.text)
     && (l.text.includes('[') || !junk.has(furnitureKey(l.text)))
-    && !(body && !l.text.includes('[') && (chordNamesOnly(l.text) || gluedChordNames(l.text.trim())) && !/\s/.test(l.text.trim())
-      && Math.abs(l.height - body) > body * DIAGRAM_SIZE));
+    && !(body && !l.text.includes('[') && !/\s/.test(l.text.trim())
+      && ((chordNamesOnly(l.text) && Math.abs(l.height - body) > body * DIAGRAM_SIZE)
+        || (gluedChordNames(l.text.trim()) && l.height < body * (1 - DIAGRAM_SIZE)))));
 }
 
 /**
@@ -637,7 +639,7 @@ export function bookContent(pages = []) {
 // Returns { artist, youtubeUrl, text }, or null when there is no chart in it.
 export function chartFromPages(pages = [], title = '') {
   const all = pages.flatMap((p, i) => p.lines.map(line => ({ line, page: i })));
-  if (!all.some(x => CHORD.test(withoutKeyMark(x.line.text)))) return null;
+  if (!all.some(x => CHORD.test(x.line.text))) return null;
   let found = byTitleType(pages);
   const byLines = byByLines(pages);
   if (wellFound(byLines) >= wellFound(found) && byLines.length) found = byLines;
@@ -645,8 +647,10 @@ export function chartFromPages(pages = [], title = '') {
   const head = at >= 0 ? found[at] : null;
   const first = head?.lines[0];
   let from = first ? all.findIndex(x => x.page >= head.firstPage - 1 && x.line.text === first.text && x.line.y === first.y) : -1;
-  // A key after the title, "Desperado [G]", is no chord before the chart.
-  const chordAbove = (x) => CHORD.test(withoutKeyMark(x.line.text));
+  // A key after a title, "Desperado [G]", is no chord before the chart: only
+  // on a line in title type, so a lyric ending on a chord is still one.
+  const body0 = bodyHeight(pages[0]?.lines || []);
+  const chordAbove = (x) => CHORD.test(body0 && x.line.height >= body0 * TITLE_ARTIST_RATIO ? withoutKeyMark(x.line.text) : x.line.text);
   if (from < 0 || all.slice(0, from).some(chordAbove)) from = 0;
   let artist = from > 0 ? found.slice(0, at + 1).map(s => s.artist).find(Boolean) || '' : '';
   let youtubeUrl = from > 0 ? head.youtubeUrl || '' : '';
