@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCheck, ChevronDown, ChevronRight, Eye, FileText, ListChecks, Music, SkipForward } from 'lucide-react';
+import { CheckCheck, ChevronDown, ChevronRight, CopyPlus, Eye, FileText, ListChecks, Music, SkipForward } from 'lucide-react';
 import LongList from './LongList.jsx';
 import { VERDICT_WORDS, reportLines, songsMatching, stepWords } from '../utils/bookReport.js';
 import BookChoice, { startBook, bookChoice } from './BookChoice.jsx';
@@ -45,7 +45,7 @@ import FindSong, { SEARCH_FROM } from './FindSong.jsx';
 // No dimmed backdrop, as with every dialog in Cue.
 const SET_DEFAULT_MAX = 100;
 
-export default function SongbookDialog({ dark, batch, fileName, records = [], step = null, reading, report, songs, outcome, kept = null, onImport, onKeepAsPage, onPick, onStop, onCancel, onShow, onDone }) {
+export default function SongbookDialog({ dark, batch, fileName, records = [], step = null, reading, report, songs, outcome, already = null, kept = null, onImport, onKeepAsPage, onPick, onStop, onCancel, onShow, onDone }) {
   // A batch of separate PDFs picked together, named by its count ("3 PDFs").
   const sheets = batch || report?.kind === 'sheets';
   const [picked, setPicked] = useState(() => (kept?.picked ? new Set(kept.picked) : null));           // Set of indices, once songs arrive
@@ -111,8 +111,9 @@ export default function SongbookDialog({ dark, batch, fileName, records = [], st
   const cant = report?.verdict === 'cant';
   const unit = saving ? 'Song' : sheets ? 'PDF' : 'Page';
   const more = step ? step.total - step.to : 0;
-  // Nothing to leave once it is saving, or finished: Done says that.
-  const canLeave = onCancel && !outcome;
+  // Nothing to leave once it is saving, or finished: Done says that. Nor while
+  // it asks about songs already in the book: one of its two answers is needed.
+  const canLeave = onCancel && !outcome && !already;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -124,13 +125,33 @@ export default function SongbookDialog({ dark, batch, fileName, records = [], st
           <p className={`text-sm ${muted} break-words`}>
             {/* A batch is named by its count, "3 PDFs" — not a file name to quote. */}
             {sheets ? (report || outcome ? 'Picked together' : 'Reading them…')
-              : outcome || report ? <>“{fileName}”</>
+              : outcome || report || already ? <>“{fileName}”</>
               : saving ? <>Saving songs from “{fileName}”…</>
               : <>Reading “{fileName}”…</>}
           </p>
         </div>
 
-        {!report && !outcome && (
+        {/* Some of the songs are in the book already, from the same pages under
+            the same titles — taken from it before. Skip them, as Cue always
+            has, or bring them in again as second copies. */}
+        {already && !outcome && (
+          <>
+            <p className={`text-sm ${head}`}>
+              {already.count === already.total
+                ? <>{already.total === 1 ? 'This song is' : `All ${already.total.toLocaleString()} songs are`} already in the book “{already.bookName}”, from the same {already.total === 1 ? 'page' : 'pages'} with the same {already.total === 1 ? 'title' : 'titles'}.</>
+                : <>{already.count.toLocaleString()} of these {already.total.toLocaleString()} songs {already.count === 1 ? 'is' : 'are'} already in the book “{already.bookName}”, from the same {already.count === 1 ? 'page' : 'pages'} with the same {already.count === 1 ? 'title' : 'titles'}.</>}
+            </p>
+            <p className={`text-sm ${muted}`}>
+              Skip them and Cue adds only the rest. Add them again and the book gets a second copy of each.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button onClick={() => already.resolve('skip')} className={primary}><SkipForward size={18} /> Skip them</button>
+              <button onClick={() => already.resolve('again')} className={secondary}><CopyPlus size={18} /> Add them again</button>
+            </div>
+          </>
+        )}
+
+        {!report && !outcome && !already && (
           <div className="flex flex-col gap-1">
             <div className={`h-1.5 rounded-full overflow-hidden ${dark ? 'bg-gray-800' : 'bg-gray-100'}`}>
               <div className="h-full bg-indigo-600 transition-[width]" style={{ width: `${reading?.total ? (reading.done / reading.total) * 100 : 0}%` }} />

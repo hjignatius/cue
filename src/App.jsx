@@ -207,6 +207,19 @@ export default function App() {
         if (inBook(s, bookId) && s.source) inThisBook.set(sameSong(s.source.book, s.source.page, s.metadata?.title), s.id);
       }
     }
+    // Songs already in the book are asked about first: you may be taking the
+    // book in again on purpose, as a second copy (Howard, 2026-12-12).
+    const keyOf = (i) => sameSong(fromFile(listed[i]), listed[i].firstPage ?? 1, choice.titles?.[i] || listed[i].title);
+    const inBookAlready = inThisBook.size ? choice.picked.filter(i => inThisBook.has(keyOf(i))).length : 0;
+    let again = false;
+    if (inBookAlready) {
+      const answer = await new Promise(resolve => setSongbook({
+        fileName, batch,
+        reading: { done: 0, total: choice.picked.length, saving: true },
+        already: { count: inBookAlready, total: choice.picked.length, bookName: choice.book.name || books.find(b => b.id === bookId)?.name || '', resolve },
+      }));
+      again = answer === 'again';
+    }
     let already = 0;
     for (const i of choice.picked) {
       if (choice.picked.length > 50 && performance.now() - shown > 150) {
@@ -214,7 +227,7 @@ export default function App() {
         setSongbook({ fileName, batch, reading: { done: ids.length, total: choice.picked.length, saving: true } });
       }
       const title = choice.titles?.[i] || listed[i].title;
-      const had = inThisBook.get(sameSong(fromFile(listed[i]), listed[i].firstPage ?? 1, title));
+      const had = !again && inThisBook.get(sameSong(fromFile(listed[i]), listed[i].firstPage ?? 1, title));
       if (had) { already++; ids.push(had); continue; }
       ids.push(await saveOne(listed[i], title, bookId));
     }
@@ -1098,6 +1111,7 @@ export default function App() {
           report={songbook.report}
           songs={songbook.songs}
           outcome={songbook.outcome}
+          already={songbook.already}
           kept={songbook.kept}
           records={books}
           step={importStep}
