@@ -89,5 +89,11 @@ const after = applyLineRemoval(PASTED, plan.remove.map(r => r.index));
 check('the chart survives intact', after.split('\n').filter(l => l.trim()).length, 4);
 check('and running it again changes nothing', planLineRemoval(after, ["Octopus's Garden"]).remove, []);
 
+// A ChordPro details line is never music, bracket or not: "{t: Hey Jude [F]}".
+plan = planLineRemoval('{t: Hey Jude  [F] }  \n{key: F}\nHey [F] Jude', ['{t: Hey Jude  [F] }', '{key: F}', 'Hey [F] Jude']);
+check('a {t:} line with the key in brackets can go', plan.remove.map(r => r.index), [0, 1]);
+check('…while a lyric with a chord still cannot', plan.refused.map(r => r.why), [REFUSED.chords]);
+check('a {c:} with a chord in it is still the song’s', planLineRemoval('{c: Intro [C] [G]}\nwords', ['{c: Intro [C] [G]}']).refused.map(r => r.why), [REFUSED.chords]);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

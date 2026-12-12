@@ -146,5 +146,15 @@ check('only the last extension goes', titleFromFileName('Mr. Bojangles.txt'), 'M
 check('no extension, nothing taken', titleFromFileName('Shenandoah'), 'Shenandoah');
 check('a file that names its song keeps that name', parseCho('{title: Clementine}\nwords').metadata.title, 'Clementine');
 
+// A key in brackets after the title (Howard's pasted Hey Jude, 2026-12-12).
+const JUDE = '{t: Hey Jude  [F] }  \n{key: F}  \n{artist:The Beatles}\n{c: }\nHey [F] Jude';
+check('the key after a {t:} title is not part of it', readChartMetadata(JUDE).fields.title, 'Hey Jude');
+check('…and the title line is offered for removal', readChartMetadata(JUDE).remove[0], '{t: Hey Jude  [F] }');
+check('…its key is the song’s when nothing else says', readChartMetadata('{t: Hey Jude [F]}\nHey [F] Jude').fields.key, 'F');
+check('…but a {key:} line wins, before or after', [readChartMetadata('{t: Hey Jude [F]}\n{key: G}').fields.key, readChartMetadata('{key: G}\n{t: Hey Jude [F]}').fields.key], ['G', 'G']);
+check('a title that is only a bracket stays as it is', readChartMetadata('{t: [Am]}').fields.title, '[Am]');
+check('a .cho file reads it the same way', (({ title, key }) => [title, key])(parseCho('{t: Hey Jude [F]}\nHey [F] Jude').metadata), ['Hey Jude', 'F']);
+check('…with its own {key:} winning', parseCho('{t: Hey Jude [F]}\n{key: G}\nx').metadata.key, 'G');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

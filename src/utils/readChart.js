@@ -20,6 +20,7 @@
 import { timeSigOrEmpty } from './timeSig.js';
 import { YOUTUBE_RE, DURATION_RE, TEMPO_RE } from './songMetadata.js';
 import { MAX_CAPO } from './transpose.js';
+import { KEY_MARK, withoutKeyMark } from './keyMark.js';
 
 // ChordPro names its directives twice: a long form and a short one. Cue read
 // only the long forms, so {t:…} — the form most ChordPro files in the wild use —
@@ -80,6 +81,7 @@ function capoOrEmpty(value) {
 export function readChartMetadata(text) {
   const fields = {};
   const remove = [];
+  let markKey = '';
 
   for (const line of String(text ?? '').split('\n')) {
     const trimmed = line.trim();
@@ -88,9 +90,15 @@ export function readChartMetadata(text) {
     const d = trimmed.match(DIRECTIVE_RE);
     if (d) {
       const field = DIRECTIVES[d[1].toLowerCase()];
-      const value = d[2].trim();
+      let value = d[2].trim();
       // An unknown directive, or an empty one like "{c: }", stays where it is.
       if (!field || !value) continue;
+      // "{t: Hey Jude [F]}": the key, in brackets after the title, is not part
+      // of it. It is the song's key, unless a {key:} says otherwise.
+      if (field === 'title') {
+        const mark = KEY_MARK.exec(value);
+        if (mark && withoutKeyMark(value).trim()) { markKey = markKey || mark[1]; value = withoutKeyMark(value).trim(); }
+      }
       const kept = validate(field, value);
       if (!kept) continue;                 // present but not what the field holds
       if (!fields[field]) fields[field] = kept;
@@ -114,6 +122,7 @@ export function readChartMetadata(text) {
     }
   }
 
+  if (markKey && !fields.key) fields.key = markKey;
   return { fields, remove };
 }
 

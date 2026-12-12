@@ -76,6 +76,14 @@ check('long and Windows forms', stripEmptyDirectives('{comment:}\r\n[G]a\r\n  {s
 check('a directive with a value stays', stripEmptyDirectives('{c: Chorus}\n[G]a'), '{c: Chorus}\n[G]a');
 check('colour styling is not a directive', stripEmptyDirectives('{c=#e11d48}Chorus{/c}'), '{c=#e11d48}Chorus{/c}');
 check('nothing to strip: the very same text', stripEmptyDirectives('[G]a\n\n[C]b'), '[G]a\n\n[C]b');
+// Between sections with no blank line, an empty directive is the break
+// (Howard's pasted Hey Jude, 2026-12-12) — and copied from a web page its
+// spaces may be non-breaking or zero-width.
+check('between sections it becomes a blank line', stripEmptyDirectives('[F]a\n{c: }\n[C]b'), '[F]a\n\n[C]b');
+check('non-breaking and zero-width spaces', stripEmptyDirectives('[F]a\n{c:\u00a0}\u00a0\n[C]b\n{c: }\u200b\n[G]c'), '[F]a\n\n[C]b\n\n[G]c');
+check('two in a row make one break', stripEmptyDirectives('[F]a\n{c: }\n{c: }\n[C]b'), '[F]a\n\n[C]b');
+check('beside a blank line it just goes', stripEmptyDirectives('[F]a\n{c: }\n\n[C]b\n\n{c: }\n[G]c'), '[F]a\n\n[C]b\n\n[G]c');
+check('Windows line ends keep theirs', stripEmptyDirectives('[F]a\r\n{c: }\r\n[C]b'), '[F]a\r\n\r\n[C]b');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

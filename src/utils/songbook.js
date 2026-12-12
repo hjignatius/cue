@@ -132,14 +132,9 @@ function chordsPlayed(text) {
   if (bare === line) return false;
   return chordNamesOnly(bare) || (PLAYED_LABEL.test(line) && /[|()]/.test(line) && !bare.trim());
 }
-// A song's key in square brackets at the end of its title: "Desperado [G]",
-// "Ghost Riders in the Sky [Am]" (the Cowboy Songs book, 2026-12-12). It is
-// not a chord in the title, so the title is still a title; tidySong takes the
-// key out of it.
-// Also before an article moved to the end, as in the Beatles book's "Hard
-// Days Night [C], A".
-export const KEY_MARK = /\s*\[\s*([A-G][#b♯♭]?m?)\s*\](?=\s*(?:,\s*(?:The|the|An|an|A|a))?\s*$)/;
-export const withoutKeyMark = (text) => String(text ?? '').replace(KEY_MARK, '').replace(/\s+,/g, ',');
+// A song's key in square brackets at the end of its title (keyMark.js).
+export { KEY_MARK, withoutKeyMark } from './keyMark.js';
+import { withoutKeyMark } from './keyMark.js';
 
 // A title has a word in it. Not a line of chord names — Brighton's chord
 // diagrams print theirs larger than the lyrics — and not a single letter:

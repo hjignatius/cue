@@ -13,6 +13,7 @@
 // to say "delete line 7".
 
 import { isChordLine } from './visualImport.js';
+import { DIRECTIVE_RE, DIRECTIVES } from './readChart.js';
 
 const BRACKET_CHORD = /\[[^\]]+\]/;
 
@@ -44,8 +45,12 @@ export function planLineRemoval(text, proposed = []) {
     if (idx === -1) { refused.push({ line: want, why: REFUSED.notFound }); continue; }
 
     // The guard that matters: never take out something musical, whatever the
-    // model thought. A header is prose; a chart line has chords in it.
-    if (isChordLine(lines[idx]) || BRACKET_CHORD.test(lines[idx])) {
+    // model thought. A header is prose; a chart line has chords in it. A
+    // ChordPro line of the song's details is never music, though, even with a
+    // bracket in it: "{t: Hey Jude [F]}" names the key after the title.
+    const d = lines[idx].trim().match(DIRECTIVE_RE);
+    const details = d && DIRECTIVES[d[1].toLowerCase()];
+    if (!details && (isChordLine(lines[idx]) || BRACKET_CHORD.test(lines[idx]))) {
       refused.push({ line: want, why: REFUSED.chords });
       continue;
     }

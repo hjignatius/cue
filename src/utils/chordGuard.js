@@ -50,13 +50,30 @@ export function chordChange(before, after) {
 }
 
 // A ChordPro directive with nothing in it — "{c: }", "{comment:}" — shows
-// nothing and means nothing. Taken out before the chart goes to the model, so
-// the model is never asked to decide what is leftover next to a [C].
+// nothing, but it is where the chart's author put a break: a pasted Hey Jude
+// has one between every verse and chorus and no blank lines at all (Howard,
+// 2026-12-12). So each becomes a blank line, a section break, before the chart
+// goes to the model — and simply goes where a blank line is already beside it,
+// or at the top or the bottom. The model is never asked to decide what is
+// leftover next to a [C].
+// Any kind of space inside or round it: text copied from a web page brings
+// non-breaking and zero-width ones.
 // "{c=#e11d48}" is Cue's colour styling, not a directive: it has no colon.
-const EMPTY_DIRECTIVE = /^[ \t]*\{[a-zA-Z][\w-]*:[ \t]*\}[ \t]*$/;
+const SPACE = '[\\s\\u200b-\\u200d\\ufeff]';
+const EMPTY_DIRECTIVE = new RegExp(`^${SPACE}*\\{[a-zA-Z][\\w-]*:${SPACE}*\\}${SPACE}*$`);
+const BLANK = new RegExp(`^${SPACE}*$`);
 
 export function stripEmptyDirectives(text) {
   const lines = String(text ?? '').split('\n');
-  const kept = lines.filter(l => !EMPTY_DIRECTIVE.test(l.replace(/\r$/, '')));
-  return kept.length === lines.length ? String(text ?? '') : kept.join('\n');
+  const empty = lines.map(l => EMPTY_DIRECTIVE.test(l));
+  if (!empty.some(Boolean)) return String(text ?? '');
+  const out = [];
+  lines.forEach((l, i) => {
+    if (!empty[i]) { out.push(l); return; }
+    const before = out.length ? out[out.length - 1] : null;
+    const after = lines.slice(i + 1).find((_, j) => !empty[i + 1 + j]);
+    if (before === null || after === undefined || BLANK.test(before) || BLANK.test(after)) return;
+    out.push(l.endsWith('\r') ? '\r' : '');
+  });
+  return out.join('\n');
 }

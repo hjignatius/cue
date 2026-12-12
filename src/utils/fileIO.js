@@ -1,3 +1,4 @@
+import { KEY_MARK, withoutKeyMark } from './keyMark.js';
 import { zipSync } from 'fflate';
 import { saveFilePicker } from './filePicker.js';
 import { loadSongs, loadSets, loadBooks, collectPdfBackups, SCHEMA_VERSION } from './storage.js';
@@ -234,6 +235,7 @@ export function parseCho(content) {
   const lines = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
   const metadata = { title: '', artist: '', key: '', tempo: '', duration: '', youtubeUrl: '' };
   const bodyLines = [];
+  let markKey = '';
 
   for (const line of lines) {
     const m = line.trim().match(DIRECTIVE_RE);
@@ -253,6 +255,11 @@ export function parseCho(content) {
         // must arrive unset, never wearing 4/4 as though it had been chosen.
         const sig = timeSigOrEmpty(value);
         if (sig) metadata.timeSig = sig; else bodyLines.push(line);
+      } else if (field === 'title' && KEY_MARK.test(value) && withoutKeyMark(value).trim()) {
+        // "{t: Hey Jude [F]}": the key after the title is the song's key, not
+        // part of its name (keyMark.js). A {key:} line, before or after, wins.
+        if (!metadata.title) metadata.title = withoutKeyMark(value).trim();
+        if (!metadata.key) markKey = markKey || KEY_MARK.exec(value)[1];
       } else if (!metadata[field]) {
         metadata[field] = value;
       }
@@ -271,6 +278,7 @@ export function parseCho(content) {
     bodyLines.push(line); // unknown directives, and everything else, stay in body
   }
 
+  if (markKey && !metadata.key) metadata.key = markKey;
   return { metadata, text: bodyLines.join('\n').trim() };
 }
 
