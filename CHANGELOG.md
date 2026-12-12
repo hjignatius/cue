@@ -3,6 +3,31 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.11 — 2026-12-12
+
+### Book import
+
+- **Importing a book again asks first.** When songs you picked are already in
+  the book, from the same pages with the same titles, Cue asks whether to skip
+  them or add them again, instead of always skipping them.
+
+### Pasted ChordPro
+
+- **Key after the title.** A title such as `{t: Hey Jude [F]}` is read as
+  "Hey Jude", with F as the song's key unless a `{key:}` line says otherwise.
+  Fill in song details now offers that line for removal, and `.cho` files are
+  read the same way.
+- **Empty `{c: }` lines are section breaks.** Clean up recognises them even
+  when they were copied from a web page with non-breaking spaces. One that sits
+  between two verses becomes a blank line, so the verses stay apart.
+
+### Clean up
+
+- **More split words joined.** Everyday words split after a prefix, such as
+  re-[Gm]frain, a-[C]fraid and per-[F]form, are joined by Cue itself
+  (re[Gm]frain), along with their -s, -ed and -ing forms. A hyphen that can
+  change the meaning, as in re-cover or re-sign, is still left to the AI.
+
 ## v2.1.10 — 2026-12-12
 
 ### Book import
