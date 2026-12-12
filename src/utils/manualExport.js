@@ -400,7 +400,7 @@ function manualHTML() {
 <p>A song printed more than once in a file, one copy after another, opens here too, with its copies split.</p>
 
 <h3>Several PDFs at once</h3>
-<p>Pick several PDFs together and each sheet is listed as one song, marked <strong>Chart</strong> or <strong>PDF</strong>. Tick <strong>Make all PDFs</strong> to bring every one in as a PDF. A batch can also be kept as a book or put in a new set. A songbook among them gets its own report in turn.</p>
+<p>Pick several PDFs together and each sheet is listed as one song, marked <strong>Chart</strong> or <strong>PDF</strong>. Tick <strong>Make all PDFs</strong> to bring every one in as a PDF. <strong>Put them in</strong> says where they go: <strong>My songs</strong>, a book you already have, or <strong>New book…</strong>, named here and put on a shelf if you like. They can also go in a new set. A songbook among them gets its own report in turn.</p>
 
 <h2>Selecting Songs</h2>
 <p>Every song row has a <strong>checkbox</strong> at its left — always visible, with no "Select" mode to turn on. Tick any box and the action bar (just below the search row) lights up. Tapping a row's <em>body</em> (not the checkbox) still just highlights it, and its <strong>⋮</strong> menu carries the per-song actions (Edit, Present, Duplicate).</p>

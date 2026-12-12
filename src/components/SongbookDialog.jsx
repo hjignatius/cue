@@ -231,13 +231,19 @@ export default function SongbookDialog({ dark, batch, fileName, records = [], st
                   />
                 </div>
 
+                {/* Separate PDFs picked together say first where they go: My
+                    songs, a book you already have, or a new one. A tick box
+                    for "a book" was missed, and could only make a new one
+                    (Howard, 2026-12-12). A songbook keeps its tick box: it
+                    comes in as a book of its own. */}
+                {sheets && <BookChoice dark={dark} records={records} value={book} onChange={setBook} into label="Put them in" />}
                 {charts && (
                   <label className={`flex items-center gap-2 text-sm ${head}`}>
                     <input type="checkbox" checked={!asCharts} onChange={e => setAsCharts(!e.target.checked)} className="h-4 w-4 accent-indigo-600" />
                     Make all PDFs
                   </label>
                 )}
-                <BookChoice dark={dark} records={records} value={book} onChange={setBook} />
+                {!sheets && <BookChoice dark={dark} records={records} value={book} onChange={setBook} />}
                 <label className={`flex items-center gap-2 text-sm ${head}`}>
                   <input type="checkbox" checked={makeSet} onChange={e => setMakeSet(e.target.checked)} className="h-4 w-4 accent-indigo-600" />
                   Put them in a new set
