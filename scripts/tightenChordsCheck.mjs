@@ -1,7 +1,7 @@
 // Clean up formatting: inline chords pushed off their words go back on them.
 // Run: node scripts/tightenChordsCheck.mjs
 globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
-const { tightenLine, tightenInlineChords, restoreHyphens } = await import('../src/utils/tightenChords.js');
+const { tightenLine, tightenInlineChords, restoreHyphens, tightenSlashes } = await import('../src/utils/tightenChords.js');
 const { chordSequence } = await import('../src/utils/chordGuard.js');
 
 let pass = 0, fail = 0;
@@ -121,6 +121,14 @@ check('re-[Gm]frain, a-[C]fraid, per-[F]form are joined',
   "hey Jude re[Gm]frain\ndon't be a[C]fraid\nto per[F]form with");
 check('…and their -ed, -ing and -s forms', ['re-[C]membered', 'be-[G]lieving', 'a-[D]rrives'].map(w => tightenInlineChords(w, [])).join(' '), 're[C]membered be[G]lieving a[D]rrives');
 check('a hyphen that changes the meaning is still left to the AI', ['re-[C]cover', 're-[C]sign', 're-[C]form'].map(w => tightenInlineChords(w, [])).join(' '), 're-[C]cover re-[C]sign re-[C]form');
+
+// Strum and beat slashes after a chord (Howard, 2026-12-13): no space between.
+check('[A] \\\\ tightened onto the backslashes', tightenInlineChords('[A] \\\\\\\\ [G] \\\\ [D] \\\\', []), '[A]\\\\\\\\ [G]\\\\ [D]\\\\');
+check('…and onto forward slashes', tightenInlineChords('[C]  //// [G] / / / /', []), '[C]//// [G]/ / / /');
+check('…after a label too', tightenInlineChords('Intro: [C] / [G] /', []), 'Intro: [C]/ [G]/');
+check('a section label before a slash stays', tightenInlineChords('[Chorus] /', []), '[Chorus] /');
+check('a chord before another chord stays spaced', tightenInlineChords('[C] [G] /', []), '[C] [G]/');
+check('after the model, a slash spaced again is tightened', tightenSlashes('[A] \\\\\\\\ [G] \\\\\n{c: [C] /}\nback [C]home'), '[A]\\\\\\\\ [G]\\\\\n{c: [C] /}\nback [C]home');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -24,7 +24,7 @@ import { mmss } from '../utils/duration.js';
 import { MAX_CAPO } from '../utils/transpose.js';
 import { DURATION_RE, YOUTUBE_RE } from '../utils/songMetadata.js';
 import { stripEmptyDirectives } from '../utils/chordGuard.js';
-import { tightenInlineChords, restoreHyphens } from '../utils/tightenChords.js';
+import { tightenInlineChords, restoreHyphens, tightenSlashes } from '../utils/tightenChords.js';
 
 const KEY_STORAGE = 'cue:anthropic_key';
 // ── Quality tiers ───────────────────────────────────────────────────────────
@@ -598,7 +598,8 @@ export async function cleanUpChart(text, { symbols, model, onProgress, signal } 
 
   // Empty "{c: }" lines go before the model sees the chart: see chordGuard.js.
   // So do spaces and hyphens that push an inline chord off its syllable
-  // ("back[C] home", "Cali-[C]fornia"): see tightenChords.js. Both are Cue's
+  // ("back[C] home", "Cali-[C]fornia") or off its strum slashes ("[A] \\\\"):
+  // see tightenChords.js. Both are Cue's
   // own exact edits, not left to the model.
   // Hyphens Cue is sure are part of the word ("well-[C]known") are collected
   // in `keep`, and put back if the model joins the word.
@@ -614,7 +615,8 @@ export async function cleanUpChart(text, { symbols, model, onProgress, signal } 
     messages: [{ role: 'user', content: input }],
   }, echoProgress(input, onProgress));
   const m = out.match(/^```[a-zA-Z]*\n([\s\S]*?)\n```$/);
-  return restoreHyphens((m ? m[1] : out).trim(), keep);
+  // And a chord the model spaced off its strum slashes again is put back on them.
+  return tightenSlashes(restoreHyphens((m ? m[1] : out).trim(), keep));
 }
 
 // ── Detect structure ────────────────────────────────────────────────────────

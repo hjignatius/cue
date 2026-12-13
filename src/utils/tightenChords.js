@@ -17,7 +17,8 @@
 //
 // Only real chords move: "[Chorus]", "[N.C.]" and other bracketed words are
 // left alone, as are a chord followed by another chord ("[C] [G]"), a repeat
-// mark ("[C] x2"), and ChordPro directives and # labels.
+// mark ("[C] x2"), and ChordPro directives and # labels. A chord before strum
+// or beat slashes is tightened onto them: "[A] \\\\" is "[A]\\\\".
 import { parseChord } from './chordFormula.js';
 import { normalizeChordName } from './chordDetect.js';
 import { realHyphen, songWords } from './realHyphens.js';
@@ -39,6 +40,10 @@ const SPLIT_AFTER = new RegExp(String.raw`(\p{L})${CH}[ \t]*-(?=\p{L})`, 'gu');
 // "back[C] home": a chord with space between it and the word it is on. Not
 // before a repeat mark, "x2".
 const SPACED = new RegExp(String.raw`([ \t]*)${CH}[ \t]+(?=[\p{L}\p{N}'"‘“])(?![xX]\d)`, 'gu');
+
+// "[A] \\\\ [G] \\": a chord pushed off the strum or beat slashes that follow
+// it, "\" or "/" (Howard, 2026-12-13). Tight, it sits over the first slash.
+const SLASHED = new RegExp(String.raw`${CH}[ \t]+(?=[\\/])`, 'g');
 
 // A hyphen hard before a chord inside a word, as every split ends up.
 const JOINT = new RegExp(String.raw`(\p{L})-${CH}(?=\p{L})`, 'gu');
@@ -104,7 +109,16 @@ export function tightenLine(line, ctx = {}) {
     if (!lead && ('“‘([{'.includes(before) || (`"'`.includes(before) && (at === 1 || /\s/.test(prev))))) return `[${c}]`;
     return ` [${c}]`;
   });
-  return out;
+  return slashesTight(out);
+}
+
+const slashesTight = (line) => line.replace(SLASHED, (all, c) => (isChord(c) ? `[${c}]` : all));
+
+// After the model as well: it tends to space a chord off its slashes again.
+export function tightenSlashes(text) {
+  const src = String(text ?? '');
+  const out = src.split('\n').map((l) => (!l.includes('[') || /^[ \t]*[{#]/.test(l) ? l : slashesTight(l))).join('\n');
+  return out === src ? src : out;
 }
 
 export function tightenInlineChords(text, keep) {
