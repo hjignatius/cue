@@ -184,16 +184,32 @@ ${FORMAT}`;
   return { system, user };
 }
 
-// The reply → { title, key, timeSig, tempo, strum, text }, or null if it is not
-// in the shape asked for.
+// The reply → { title, key, timeSig, tempo, strum, text }, or null when there
+// is no chart in it.
+//
+// Forgiving about the shape, because the model is not always exact about it:
+// the dividing line may be missing or drawn with *** or ___, and the header
+// names may come bolded ("**TITLE:**"). Without the dividing line the chart
+// starts at the first line that is plainly chart — a "# " section, the
+// "(To the tune of …)" line, or a line with a chord in it. What it will not do
+// is call words with no chords a song.
+const DIVIDER = /^\s*(-{3,}|\*{3,}|_{3,}|—{2,})\s*$/;
+const HEADER = /^\s*[*_]*\s*(TITLE|KEY|TIME|TEMPO|STRUM)\s*[*_]*\s*:/i;
+
 export function parseReply(raw) {
   const s = String(raw || '').replace(/^```[a-zA-Z]*\n?|\n?```\s*$/g, '').trim();
-  const cut = s.search(/^---\s*$/m);
-  if (cut === -1) return null;
-  const head = s.slice(0, cut);
-  const text = s.slice(cut).replace(/^---\s*\n?/, '').trim();
+  const lines = s.split('\n');
+  let cut = lines.findIndex(l => DIVIDER.test(l));
+  let bodyFrom = cut + 1;
+  if (cut === -1) {
+    cut = lines.findIndex(l => !HEADER.test(l) && (/^\s*#\s/.test(l) || /^\s*\(to the tune of/i.test(l) || /\[[^\]]+\]/.test(l)));
+    if (cut === -1) return null;
+    bodyFrom = cut;
+  }
+  const head = lines.slice(0, cut).map(l => l.replace(/[*_]/g, '')).join('\n');
+  const text = lines.slice(bodyFrom).join('\n').replace(/^```[a-zA-Z]*\n?|\n?```\s*$/g, '').trim();
   if (!text || !/\[[^\]]+\]/.test(text)) return null;
-  const field = (name) => (head.match(new RegExp(`^${name}:\\s*(.*)$`, 'mi'))?.[1] || '').trim();
+  const field = (name) => (head.match(new RegExp(`^\\s*${name}\\s*:\\s*(.*)$`, 'mi'))?.[1] || '').trim();
   const timeSig = field('TIME');
   const tempo = field('TEMPO').match(/\d{2,3}/)?.[0] || '';
   return {

@@ -34,6 +34,9 @@ export default function WriteSongDialog({ open, onClose, dark, border, instrumen
   }));
   const [phase, setPhase]   = useState('ask');   // ask | busy | done
   const [error, setError]   = useState('');
+  // What came back when it was not a song, so it can be looked at (and sent
+  // to whoever is fixing it) rather than guessed at.
+  const [errorRaw, setErrorRaw] = useState('');
   const [stage, setStage]   = useState(null);
   const [result, setResult] = useState(null);    // { song, moved, words, hard, model }
   const [saving, setSaving] = useState(false);
@@ -49,7 +52,7 @@ export default function WriteSongDialog({ open, onClose, dark, border, instrumen
   async function run(model) {
     if (!aiReady) { onSetUpAi?.(); return; }
     if (why) return;
-    setPhase('busy'); setError(''); setStage(null);
+    setPhase('busy'); setError(''); setErrorRaw(''); setStage(null);
     try {
       const reply = await writeSong(form, {
         instrument: instrumentWord(instrument), model, signal: startAi('write'),
@@ -70,6 +73,7 @@ export default function WriteSongDialog({ open, onClose, dark, border, instrumen
     } catch (e) {
       if (e?.code === 'aborted') return;
       setError(e?.message || 'Couldn’t write the song. Try again.');
+      setErrorRaw(e?.raw || '');
       setPhase('ask');
     }
   }
@@ -209,7 +213,17 @@ export default function WriteSongDialog({ open, onClose, dark, border, instrumen
                 placeholder="Cue will suggest one" className={field} />
             </label>
 
-            {error && <p className="text-sm text-red-500">{error}</p>}
+            {error && (
+              <div className="flex flex-col gap-1.5">
+                <p className="text-sm text-red-500">{error}</p>
+                {errorRaw && (
+                  <details className={`text-xs ${muted}`}>
+                    <summary className="cursor-pointer select-none font-medium text-indigo-600 dark:text-indigo-400">Show what came back</summary>
+                    <pre className={`mt-2 max-h-48 overflow-auto whitespace-pre-wrap rounded-lg border p-2 font-mono text-[0.6875rem] ${dark ? 'border-gray-700' : 'border-gray-200'}`}>{errorRaw}</pre>
+                  </details>
+                )}
+              </div>
+            )}
           </>)}
 
           {phase === 'done' && result && (<>

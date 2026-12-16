@@ -217,7 +217,11 @@ const REQUEST_HEADERS = (apiKey) => ({
 // works it out. It arrives only when the request asks for it
 // (`thinking: { display: 'summarized' }`); every other call gets thinking blocks
 // with empty text and this stays silent, so passing it is always harmless.
-async function streamClaude({ signal, atomic, ...body }, onText, onSearch, onThink) {
+// `onEnd` hears how the answer finished: { stopReason, thought } — the API's
+// stop reason ('end_turn', or 'max_tokens' for an answer cut off at the
+// limit) and how many characters of thinking came before it. Without it a
+// reply cut short is indistinguishable from one the model chose to end there.
+async function streamClaude({ signal, atomic, onEnd, ...body }, onText, onSearch, onThink) {
   const apiKey = getApiKey();
   if (!apiKey) {
     const err = new Error('Add your Anthropic API key in Settings to use AI features.');
@@ -282,7 +286,7 @@ async function streamClaude({ signal, atomic, ...body }, onText, onSearch, onThi
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
-      let buf = '', acc = '', think = '';
+      let buf = '', acc = '', think = '', stopReason = '';
       // A web search announces itself in two parts: a `server_tool_use` block
       // whose input (the query) arrives as partial JSON and is only complete at
       // its stop event, then a `web_search_tool_result` block when the results
@@ -334,6 +338,8 @@ async function streamClaude({ signal, atomic, ...body }, onText, onSearch, onThi
             } else if (evt.type === 'content_block_start' && evt.content_block?.type === 'web_search_tool_result') {
               searchesDone++;
               onSearch?.({ started: searchesStarted, done: searchesDone, query });
+            } else if (evt.type === 'message_delta' && evt.delta?.stop_reason && evt.delta.stop_reason !== 'refusal') {
+              stopReason = evt.delta.stop_reason;
             } else if (evt.type === 'message_delta' && evt.delta?.stop_reason === 'refusal') {
               // Mid-stream refusal. Whatever text arrived before it is not an
               // answer, so this throws rather than returning a truncated one.
@@ -360,6 +366,7 @@ async function streamClaude({ signal, atomic, ...body }, onText, onSearch, onThi
         }
         throw streamDropError(e);
       }
+      onEnd?.({ stopReason, thought: think.length });
       return acc.trim();
     } finally {
       clearTimeout(idle);
@@ -716,22 +723,49 @@ export async function condenseChart(text, { model, signal } = {}) {
 export async function writeSong(form, { instrument, model, onStage, signal } = {}) {
   const { system, user } = buildRequest(form, { instrument });
   const of = expectedSections(form);
+  let end = { stopReason: '', thought: 0 };
   const raw = await streamClaude({
     ...(model ? { model } : {}),
-    max_tokens: 6000,
+    // Room to spare, and LOW effort, like Cue's other writing tools. It began at
+    // medium with 6,000 (2026-12-16) and Howard saw "came back incomplete"
+    // several times: fitting new words to a tune's syllables is the kind of
+    // puzzle a model thinks about at length, and thinking spends the same
+    // budget as the answer, so the song could run out of room before it began.
+    max_tokens: 12000,
     atomic: true,
     signal,
-    output_config: { effort: 'medium' },
+    output_config: { effort: 'low' },
     system,
     messages: [{ role: 'user', content: user }],
+    onEnd: (e) => { end = e; },
   }, (acc) => {
     // Progress is the sections that have really arrived: their "# " lines.
-    const wrote = (acc.split(/^---\s*$/m)[1]?.match(/^#\s/gm) || []).length;
+    const wrote = (acc.match(/^#\s/gm) || []).length;
     onStage?.({ phase: 'write', wrote: Math.min(wrote, of), of, searches: false });
   });
   const song = parseReply(raw);
-  if (!song) throw unreadableError();
-  return song;
+  if (song) {
+    // A song that parses but stopped at the limit is missing its end: say so
+    // rather than hand over two verses of three as if they were the whole.
+    if (end.stopReason === 'max_tokens') throw songError('cut_off', raw, end);
+    return song;
+  }
+  throw songError(end.stopReason === 'max_tokens' ? 'cut_off' : 'unreadable', raw, end);
+}
+
+// What went wrong, with what came back: kept on the error (and in the console)
+// so a failure can be looked at instead of guessed at.
+function songError(code, raw, end) {
+  const err = new Error(code === 'cut_off'
+    ? 'The song was cut off before it was finished. Try again.'
+    : raw
+      ? 'The answer didn’t come back as a song. Try again.'
+      : 'Nothing came back. Try again.');
+  err.code = code;
+  err.raw = raw || '';
+  err.stopReason = end?.stopReason || '';
+  console.warn(`[ai] Write a song: ${code} (stop reason: ${err.stopReason || 'none'}, ${err.raw.length} characters back)`, err.raw);
+  return err;
 }
 
 // ── Find music online ───────────────────────────────────────────────────────

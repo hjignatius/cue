@@ -93,7 +93,17 @@ check('a code fence is tolerated', parseReply('```\n' + reply + '\n```')?.title,
 check('E minor is Em', parseReply(reply.replace('G major', 'E minor'))?.key, 'Em');
 check('a time Cue does not know is dropped', parseReply(reply.replace('3/4', '11/4'))?.timeSig, '');
 check('a silly tempo is dropped', parseReply(reply.replace('104 bpm', '900'))?.tempo, '');
-check('no --- line is no song', parseReply(reply.replace('---', '')), null);
+// Forgiving about the shape (Howard, 2026-12-16: "came back incomplete").
+const noLine = parseReply(reply.replace('---\n', ''));
+check('no --- line: the chart starts at the tune line', noLine?.text.split('\n')[0], '(To the tune of Oh My Darling, Clementine)');
+check('no --- line: the header is still read', [noLine?.title, noLine?.key, noLine?.timeSig], ['Marge at Eighty', 'G', '3/4']);
+const bold = parseReply(reply.replace('TITLE:', '**TITLE:**').replace('KEY:', '**Key:**').replace('---', '***'));
+check('bolded header names and a *** line', [bold?.title, bold?.key, bold?.text.startsWith('(To the tune')], ['Marge at Eighty', 'G', true]);
+const bare = parseReply('TITLE: Bare\nKEY: C\n\n[C]Just a [G7]line');
+check('no line and no sections: starts at the first chord line', [bare?.title, bare?.text], ['Bare', '[C]Just a [G7]line']);
+check('starts at a section when there is no line', parseReply('TITLE: S\n# Verse 1\n[C]la')?.text, '# Verse 1\n[C]la');
+check('a header with nothing after it is no song', parseReply('TITLE: X\nKEY: C\nTIME: 4/4'), null);
+check('nothing is no song', parseReply(''), null);
 check('no chords is no song', parseReply('TITLE: X\n---\njust words'), null);
 
 // ── The key ──
