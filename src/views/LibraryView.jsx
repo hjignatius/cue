@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Search, XCircle, Plus, Upload, Trash2, Merge, ChevronRight, Music, Download, GripVertical, Pencil, DownloadCloud, Link2, Settings, Archive, SquarePen, Tv, Copy, UploadCloud, CloudOff, Share, ListPlus, Sparkles, Loader2, Library, FileStack, FileText, Scissors, ArrowDownAZ, Columns2, QrCode as QrCodeIcon, ScanQrCode, UserPlus, UserMinus, BookPlus, PlayCircle, ListMusic } from 'lucide-react';
+import { Search, XCircle, Plus, Upload, Trash2, Merge, ChevronRight, Music, Download, GripVertical, Pencil, DownloadCloud, Link2, Settings, Archive, SquarePen, Tv, Copy, UploadCloud, CloudOff, Share, ListPlus, Sparkles, Loader2, Library, FileStack, FileText, Scissors, ArrowDownAZ, Columns2, QrCode as QrCodeIcon, ScanQrCode, UserPlus, UserMinus, BookPlus, PlayCircle, ListMusic, PenLine } from 'lucide-react';
 import { CloseCircle } from '../components/CornerClose.jsx';
 import { hasApiKey, suggestSetOrder, estimateSetTime, suggestSongsToLearn, findDuplicateSongs, suggestSongsForSet, escalatedTierLabel } from '../lib/ai.js';
 import { AiCaution, AiProgress } from '../components/AiCaution.jsx';
@@ -50,6 +50,7 @@ import SegmentedControl, { PILL_BOTTOM, PILL_CLEARANCE } from '../components/Seg
 import AiRetryLink from '../components/AiRetryLink.jsx';
 import SongSuggestionsDialog from '../components/SongSuggestionsDialog.jsx';
 import RecommendSetDialog from '../components/RecommendSetDialog.jsx';
+import WriteSongDialog from '../components/WriteSongDialog.jsx';
 import RowMenu from '../components/RowMenu.jsx';
 import { dismissOnOutside } from '../utils/overlayDismiss.js';
 import { mergedSongIds, mergeCounts } from '../utils/mergeSets.js';
@@ -2169,6 +2170,8 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
   }
   // "Recommend a set" — its answer is the Library's own ticks (see the dialog).
   const [recommendOpen, setRecommendOpen] = useState(false);
+  // "Write a song" — its answer is a new song in My songs, opened in the editor.
+  const [writeOpen, setWriteOpen] = useState(false);
   // "Find duplicates" dialog.
   const [dupOpen, setDupOpen]     = useState(false);
   const [dupBusy, setDupBusy]     = useState(false);
@@ -3157,6 +3160,12 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
                       <Sparkles size={15} className="opacity-70 shrink-0" /> Suggest songs to learn
                     </button>
                     <button
+                      onClick={() => { setAiMenuOpen(false); setWriteOpen(true); }}
+                      className="w-full flex items-center gap-2 px-4 py-2 text-sm text-left text-gray-800 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700"
+                    >
+                      <PenLine size={15} className="opacity-70 shrink-0" /> Write a song
+                    </button>
+                    <button
                       onClick={() => { setAiMenuOpen(false); runFindDuplicates(); }}
                       className="w-full flex items-center gap-2 px-4 py-2 text-sm text-left text-gray-800 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700"
                     >
@@ -3444,6 +3453,21 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
         }}
         onAddToSet={handleAddSelectedToSet}
         onAddToBook={() => setAddToBookOpen(true)}
+      />
+
+      {/* Write a song — new words to a known tune, a new song, or chords for
+          the player's own words. Saved to My songs only when they say so, and
+          opened in the editor. */}
+      <WriteSongDialog
+        open={writeOpen} onClose={() => setWriteOpen(false)} dark={dark} border={border}
+        instrument={instrument} level={aiLevel}
+        aiReady={aiReady} onSetUpAi={() => { setWriteOpen(false); openAiSettings(); }}
+        onSave={async (song) => {
+          const id = await saveSong({ metadata: song.metadata, text: song.text });
+          await onRefresh?.();
+          setWriteOpen(false);
+          onOpenSong?.({ id, metadata: song.metadata, text: song.text, type: 'text' });
+        }}
       />
 
       {/* Find duplicates — groups of the same song saved more than once, with a

@@ -25,6 +25,7 @@ import { MAX_CAPO } from '../utils/transpose.js';
 import { DURATION_RE, YOUTUBE_RE } from '../utils/songMetadata.js';
 import { stripEmptyDirectives } from '../utils/chordGuard.js';
 import { tightenInlineChords, restoreHyphens, tightenSlashes } from '../utils/tightenChords.js';
+import { buildRequest, parseReply, expectedSections } from '../utils/writeSong.js';
 
 const KEY_STORAGE = 'cue:anthropic_key';
 // ── Quality tiers ───────────────────────────────────────────────────────────
@@ -705,6 +706,32 @@ export async function condenseChart(text, { model, signal } = {}) {
   const out = textOf(data);
   const m = out.match(/^```[a-zA-Z]*\n([\s\S]*?)\n```$/);
   return (m ? m[1] : out).trim();
+}
+
+// ── Write a song ────────────────────────────────────────────────────────────
+// New words to a known tune, a new song, or chords for the player's own words
+// (utils/writeSong.js, where the request is built and the reply is checked).
+// Returns the parsed reply; the caller moves it into the key asked for and
+// checks the player's words.
+export async function writeSong(form, { instrument, model, onStage, signal } = {}) {
+  const { system, user } = buildRequest(form, { instrument });
+  const of = expectedSections(form);
+  const raw = await streamClaude({
+    ...(model ? { model } : {}),
+    max_tokens: 6000,
+    atomic: true,
+    signal,
+    output_config: { effort: 'medium' },
+    system,
+    messages: [{ role: 'user', content: user }],
+  }, (acc) => {
+    // Progress is the sections that have really arrived: their "# " lines.
+    const wrote = (acc.split(/^---\s*$/m)[1]?.match(/^#\s/gm) || []).length;
+    onStage?.({ phase: 'write', wrote: Math.min(wrote, of), of, searches: false });
+  });
+  const song = parseReply(raw);
+  if (!song) throw unreadableError();
+  return song;
 }
 
 // ── Find music online ───────────────────────────────────────────────────────
