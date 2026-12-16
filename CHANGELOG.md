@@ -3,6 +3,24 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.13 — 2026-12-16
+
+### Write a song
+
+- **Write a song** is new in the Library's AI menu, and is entirely optional.
+  **Known tune** puts new words to a well-known public-domain tune, **New
+  song** writes words and chords from what you describe, and **My words**
+  adds chords to lyrics you wrote yourself. You choose the key (or let Cue
+  choose) and easy or any chords. Cue shows the song first, with its chords
+  and any that are harder on your instrument, before you save it to My songs.
+- If an answer is cut short or doesn't come back as a song, Cue says which,
+  and **Show what came back** shows the reply as it arrived.
+
+### Clean up
+
+- **Strums stay with their chord.** `[A] \\\\ [G] \\` becomes
+  `[A]\\\\ [G]\\`, and `[C] ////` becomes `[C]////`.
+
 ## v2.1.12 — 2026-12-12
 
 ### PDF import
