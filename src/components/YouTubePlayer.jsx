@@ -123,6 +123,12 @@ export default function YouTubePlayer() {
     setPlaying(p => !p);
   }
 
+  // Leaving for YouTube: stop this copy, or both play at once.
+  function pauseHere() {
+    sendCmd('pauseVideo');
+    setPlaying(false);
+  }
+
   function toggleSize() {
     const newSize = size === 'compact' ? 'large' : 'compact';
     const { w, h } = SIZES[newSize];
@@ -137,7 +143,9 @@ export default function YouTubePlayer() {
 
   function onPointerDown(e) {
     if (isMobile) return;
-    if (e.target.closest('button') || e.target.tagName === 'IFRAME') return;
+    // Links as well as buttons: capturing the pointer sends the click that
+    // follows to this box instead, so Watch on YouTube did nothing at all.
+    if (e.target.closest('button, a') || e.target.tagName === 'IFRAME') return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     dragRef.current = { sx: e.clientX, sy: e.clientY, ox: pos.x, oy: pos.y };
@@ -270,6 +278,7 @@ export default function YouTubePlayer() {
             href={url}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={pauseHere}
             className={`ml-auto shrink-0 inline-flex items-center gap-1 font-medium ${
               dark ? 'text-indigo-400 hover:text-indigo-300' : 'text-indigo-600 hover:text-indigo-500'
             }`}
