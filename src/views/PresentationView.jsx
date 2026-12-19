@@ -720,7 +720,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     if (body == null) return LYRIC_TARGET_CHARS;
     const header = songHeaderWidthChars({
       title: meta.title, artist: meta.artist,
-      keyBpmReserveChars: (viewKey || meta.tempo) ? KEY_BPM_RESERVE_EM / 0.602 : 0,
+      keyBpmReserveChars: (viewKey || meta.tempo || capoFrets(meta)) ? KEY_BPM_RESERVE_EM / 0.602 : 0,
     });
     // NO upper cap. Capping at LYRIC_TARGET_CHARS was caution when this landed —
     // "never give a song a wider column than the old fixed one" — and it broke
@@ -731,7 +731,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     // brings the type down so that column fits the screen.
     return Math.max(LYRIC_MIN_CHARS, body, header);
   }, [songIsPdf, song?.text, song?.previewMode, song?.chordStyle, song?.condensed, song?.embed,
-      semitones, useFlats, instrument, chordLabelScale, meta.title, meta.artist, viewKey, meta.tempo]);
+      semitones, useFlats, instrument, chordLabelScale, meta.title, meta.artist, viewKey, meta.tempo, meta.capo]);
 
   // Stage width, measured rather than assumed — Present is full-bleed, but an
   // iPad in Stage Manager is not the window.
@@ -1518,6 +1518,11 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   // stays constant when the chord panel is dragged and the annotation
   // ResizeObserver never fires.
   const lyricColWidth = useMemo(() => lyricColumnWidth(fontPx, targetChars), [fontPx, targetChars]);
+  // How much of that column is past the edge of what you can see. The Key and
+  // Capo sit at its right end, so on an iPad on its side, with the chords open
+  // and a long line in the song, the capo was off the screen (2026-12-19). They
+  // come in by this much. They take no room in the flow, so nothing else moves.
+  const lyricOverhang = isNarrow || !stageW ? 0 : Math.max(0, Math.round(lyricColWidth - (stageW - chordInset)));
 
 
   // Idle fade for the gutter action buttons — mirrors PresentControls: fade after
@@ -1865,8 +1870,8 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
                   </div>
                   {hasKeyOrTempo && (
                     <div
-                      className={`absolute top-0 right-0 text-right font-mono ${muted}`}
-                      style={{ fontSize: fontPx * KEY_BPM_SCALE, lineHeight: ARTIST_LINE_HEIGHT }}
+                      className={`absolute top-0 right-0 text-right font-mono ${muted} ${lyricOverhang ? `pl-2 ${bg}` : ''}`}
+                      style={{ right: Math.max(0, lyricOverhang - 32), fontSize: fontPx * KEY_BPM_SCALE, lineHeight: ARTIST_LINE_HEIGHT }}
                     >
                       {viewKey && <div>Key: <span className={textCol}>{viewKey}</span></div>}
                       {capo > 0 && <div>Capo: <span className={textCol}>{capo}</span></div>}

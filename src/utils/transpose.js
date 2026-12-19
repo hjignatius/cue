@@ -162,6 +162,13 @@ const MINOR_KEYS = ['Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'A
 // D♯ and A♯ (Howard's Feliz Navidad, 2026-12-01).
 export function spellingKey(metadata, displayKey) {
   const capo = capoFrets(metadata);
+  // A chart imported with its capo is spelled as its book spells it, B♭ or A♯
+  // (asSounding, printedCapo.js): for that capo, and in its own key. F stands
+  // for flats here, G for sharps.
+  const printed = String(metadata?.capoSpelling || '');
+  if (capo && (printed === `${capo}b` || printed === `${capo}#`) && !semitonesBetween(metadata?.key, displayKey)) {
+    return printed.endsWith('b') ? 'F' : 'G';
+  }
   const key = (displayKey || metadata?.key || '').trim();
   if (!capo || !key) return displayKey;
   const minor = /m$/.test(key);

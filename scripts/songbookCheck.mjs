@@ -9,6 +9,7 @@
 import { splitSongbook, roundBracketChords, titleWorthy, headerFields, chartFromPages, readSongbook, bookHeads, bookLook, pagesLike, withoutDiagramText } from '../src/utils/songbook.js';
 import { tidySong, bookReport, sheetInfo, sheetChart, sheetsReport, reportLines, pageTitle, pickerStart, songsFromMarks, isBook, pageChances, pickedCharts, sheetPickerStart, stepWords, overPages, chartSongs, switchChart, songsMatching, pagesMatching, songAround, songsFound, onlyThese, tapMark, setMark, songsToKeep, chartScore, pageDoubts } from '../src/utils/bookReport.js';
 import { contentsEntries, songMarks } from '../src/utils/contentsLinks.js';
+import { printedCapo, nameWithoutCapo } from '../src/utils/printedCapo.js';
 import { openBook } from '../src/utils/pdfCut.js';
 import { linesFromItems } from '../src/utils/pdfText.js';
 import { PDFDocument } from 'pdf-lib';
@@ -877,6 +878,18 @@ const foot = '[G] Hi\nCAPO II to play with https://www.youtube.com/watch?v=OyYCC
 check('a video under the chart is read, and its line stays', [headerFields(foot).youtubeUrl, headerFields(foot).text], ['https://www.youtube.com/watch?v=OyYCClHDrmU', foot]);
 check('…a lesson is not the song', headerFields('[G] Hi\nSee https://www.youtube.com/watch?v=4ruyHtZd1wk for lesson').youtubeUrl, '');
 check('a video later in the address is found', headerFields('http://www.youtube.com/watch?feature=player_detailpage&v=ogRfoZol7dM\n[G] Hi').youtubeUrl, 'https://www.youtube.com/watch?v=ogRfoZol7dM');
+
+// The capo a page prints, however it says it. One that is optional, or one of
+// two, or for another key than the page's, is a note.
+for (const [line, fret] of [['Capo 3', '3'], ['Capo: 2nd fret', '2'], ['Capo on 2fret', '2'], ['Capo in 2nd fret', '2'], ['Capo on fret 1', '1'],
+  ['CAPO II to play with the video', '2'], ['Capo IV', '4'], ['CAPO XII', '12'], ['capo 99', ''], ['capo I use', ''], ["Capo I'd use", ''],
+  ['Optional Capo on III or IV', ''], ['OPTIONAL: Capo on 1st fret', ''], ['Open or Capo I', ''], ['Capo on II or III', ''], ['could use Capo on 4fret', ''],
+  ['transpose to D and add capo 3 to play along', ''], ['no mention', '']]) check(`capo in “${line}”`, printedCapo(line), fret);
+for (const [line, name] of [['Paul Simon - Capo on 2nd fret', 'Paul Simon'], ['Sam Cooke: (but in A – capo on 2)', 'Sam Cooke'], ['Beatles: (Capo on 4 to play along!)', 'Beatles'],
+  ['Louis Armstrong: Capo on 1 ?', 'Louis Armstrong'], ['Dusty Springfield - (in B – Capo on 4th fret))', 'Dusty Springfield'], ['Beatles: Capo on 4th fret (in E)', 'Beatles: (in E)'],
+  ['Simon & Garfunkel', 'Simon & Garfunkel']]) check(`name in “${line}”`, nameWithoutCapo(line), name);
+check('a capo under the chart is read, and its line stays', headerFields('[G] Hi\nCAPO II to play with the video'), { youtubeUrl: '', capo: '2', text: '[G] Hi\nCAPO II to play with the video' });
+check('a "CAPO II" line over the chart goes', headerFields('CAPO II\n[G] Hi'), { youtubeUrl: '', capo: '2', text: '[G] Hi' });
 
 // Cutting: the pages asked for, in that order, and nothing else.
 const src = await PDFDocument.create();

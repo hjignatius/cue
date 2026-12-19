@@ -44,7 +44,7 @@
 // character.
 
 import { textFromLines } from './pdfText.js';
-import { capoInLine } from './readChart.js';
+import { nameWithoutCapo, printedCapo, withoutCapo } from './printedCapo.js';
 
 // Title type has to stand clearly above the lyric type. 16pt over 12pt is 1.33;
 // 1.2 leaves room for a book that is less emphatic without catching the odd
@@ -148,7 +148,7 @@ export function titleWorthy(text) {
   return /\p{L}[\p{L}\p{N}.'’-]/u.test(text) && !chordNamesOnly(text) && !chordsPlayed(text);
 }
 function looksLikeWriter(text) {
-  return /[a-z]{2,}/i.test(text) && !NOT_A_WRITER.test(text) && !chordNamesOnly(text);
+  return /[a-z]{2,}/i.test(text) && !NOT_A_WRITER.test(text) && !/\bcapo\b/i.test(text) && !chordNamesOnly(text);
 }
 
 // A page number: "12", "- 12 -", "Page 12", "12 of 340". Digits, and only the
@@ -307,7 +307,8 @@ function placeMarks(pages, marks) {
 // Below the first chord it's the song's own words, and no line goes. But with
 // nothing above the chart, a video printed under it is still the song's: the
 // JBTS and MCCR Folk Jam books end a page "CAPO II to play with https://…"
-// (2026-12-19). Not a lesson's video.
+// (2026-12-19). So is a capo, on a line that begins with it and a
+// capital: "capo 3 in the lyric" is the lyric. Not a lesson's video.
 //
 // Returns { youtubeUrl, capo, text }.
 export function headerFields(text) {
@@ -317,13 +318,14 @@ export function headerFields(text) {
   const kept = lines.filter((line, i) => {
     if (first >= 0 && i >= first) return true;
     const video = (line.match(URL_RE) || []).map(youtubeOf).find(Boolean);
-    const capo = capoInLine(line);
+    const capo = printedCapo(line);
     if (video && !fields.youtubeUrl) fields.youtubeUrl = video;
     if (capo && !fields.capo) fields.capo = capo;
-    const rest = line.replace(URL_RE, '').replace(/\bcapo\b\W*(?:on|at|the|fret)?\W*\d+(?:st|nd|rd|th)?(?:\s+fret)?/i, '');
+    const rest = withoutCapo(line.replace(URL_RE, ''));
     return !(video || capo) || /\w/.test(rest);
   });
   for (const line of first < 0 ? [] : lines.slice(first)) {
+    if (!fields.capo && /^\W*(?:Capo|CAPO)\b/.test(line)) fields.capo = printedCapo(line);
     if (!fields.youtubeUrl && !/\b(?:lesson|tutorial)\b/i.test(line)) fields.youtubeUrl = (line.match(URL_RE) || []).map(youtubeOf).find(Boolean) || '';
   }
   return { ...fields, text: kept.join('\n').replace(/^\s*\n/, '') };
@@ -334,7 +336,15 @@ export function headerFields(text) {
 // the line was header and is used up, false when it is the chart.
 function takeHeader(cur, line, page, body) {
   const urls = line.text.match(URL_RE) || [];
-  const rest = line.text.replace(URL_RE, '').trim();
+  let rest = line.text.replace(URL_RE, '').trim();
+  // "John Fogerty - https://… Capo on 2fret": the capo is not part of his name.
+  // A line of its own for the capo is the chart's, for headerFields to read.
+  const capo = printedCapo(rest);
+  if (capo && (urls.length || !/^\W*capo\b/i.test(rest))) {
+    if (!cur.capo) cur.capo = capo;
+    rest = nameWithoutCapo(rest);
+    if (!/\w/.test(rest)) rest = '';
+  }
   const link = linkOver(line, page.links);
   const video = youtubeOf(urls[0]) || youtubeOf(link?.url);
   if (video && !cur.youtubeUrl) cur.youtubeUrl = video;
@@ -439,7 +449,7 @@ export function readSongbook(pages = [], marks = []) {
     titleParts: s.titleParts?.length > 1 ? s.titleParts : undefined,
     artist: s.artist,
     youtubeUrl: s.youtubeUrl || header.youtubeUrl,
-    capo: header.capo,
+    capo: s.capo || header.capo,
     text: header.text,
     firstPage: s.firstPage,
     lastPage: s.lastPage,
@@ -901,6 +911,7 @@ export function chartFromPages(pages = [], title = '') {
   if (from < 0 || all.slice(0, from).some(chordAbove)) from = 0;
   let artist = from > 0 ? found.slice(0, at + 1).map(s => s.artist).find(Boolean) || '' : '';
   let youtubeUrl = from > 0 ? head.youtubeUrl || '' : '';
+  let capo = from > 0 ? head.capo || '' : '';
   if (!from && title) {
     const n = all.slice(0, TITLE_MAX_LINES + 1).findIndex(x => bareTitle(x.line.text) === bareTitle(title));
     if (n >= 0 && !all.slice(0, n).some(chordAbove)) {
@@ -914,12 +925,13 @@ export function chartFromPages(pages = [], title = '') {
       }
       artist = cur.artist;
       youtubeUrl = cur.youtubeUrl;
+      capo = cur.capo || '';
     }
   }
   const lines = all.slice(from).map((x, i, kept) => (
     !i ? { ...x.line, gapBefore: 0 } : x.page !== kept[i - 1].page ? { ...x.line, gapBefore: Infinity } : x.line));
   const header = headerFields(textFromLines(lines));
-  return { artist, youtubeUrl: youtubeUrl || header.youtubeUrl, capo: header.capo, text: header.text };
+  return { artist, youtubeUrl: youtubeUrl || header.youtubeUrl, capo: capo || header.capo, text: header.text };
 }
 
 // ROUND BRACKETS. A common way to write a chart without ChordPro: "(Am) She

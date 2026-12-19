@@ -12,6 +12,7 @@ import { loadSongs, loadSets, saveSong, saveSet, deleteSong, removeSongFromAllSe
 import { APP_VERSION, isNewerVersion } from './utils/appVersion.js';
 import { normalizeTitle } from './utils/contentHash.js';
 import { bookName, inBook } from './utils/books.js';
+import { asSounding } from './utils/printedCapo.js';
 import { parseCho, titleFromFileName, mergeCustomChords, replaceCustomChords, restoreChordLibraries } from './utils/fileIO.js';
 import { restoreAnnotations } from './utils/annotations.js';
 import { restoreSavedShares } from './utils/sharedBookmarks.js';
@@ -160,7 +161,7 @@ export default function App() {
       if (s.youtubeUrl) metadata.youtubeUrl = s.youtubeUrl;
       if (asPdf(s)) return saveCutPdf(cutter, file, s, title, metadata, bookId);
       if (s.capo) metadata.capo = s.capo;
-      return saveSong({ id: null, metadata, text: s.text, chordStyle: 'brackets', previewMode: 'brackets', source: { book: file.name, page: s.firstPage }, ...(bookId ? { bookId, mine: false } : {}) });
+      return saveSong({ id: null, ...asSounding({ metadata, text: s.text }), chordStyle: 'brackets', previewMode: 'brackets', source: { book: file.name, page: s.firstPage }, ...(bookId ? { bookId, mine: false } : {}) });
     });
   }
 
@@ -183,7 +184,7 @@ export default function App() {
         if (!metadata.artist && chart.artist) metadata.artist = chart.artist;
         if (chart.youtubeUrl) metadata.youtubeUrl = chart.youtubeUrl;
         if (chart.capo) metadata.capo = chart.capo;
-        return saveSong({ id: null, metadata, text: chart.text, chordStyle: 'brackets', previewMode: 'brackets', source: { book: file.name, page: s.firstPage }, ...(bookId ? { bookId, mine: false } : {}) });
+        return saveSong({ id: null, ...asSounding({ metadata, text: chart.text }), chordStyle: 'brackets', previewMode: 'brackets', source: { book: file.name, page: s.firstPage }, ...(bookId ? { bookId, mine: false } : {}) });
       }
       return saveCutPdf(book, file, s, title, metadata, bookId);
     });
@@ -302,7 +303,7 @@ export default function App() {
             if (s.chart && choice.asCharts !== false) {
               if (s.chart.youtubeUrl) metadata.youtubeUrl = s.chart.youtubeUrl;
               if (s.chart.capo) metadata.capo = s.chart.capo;
-              return saveSong({ id: null, metadata, text: s.chart.text, chordStyle: 'brackets', previewMode: 'brackets', ...into });
+              return saveSong({ id: null, ...asSounding({ metadata, text: s.chart.text }), chordStyle: 'brackets', previewMode: 'brackets', ...into });
             }
             return savePdfSong(s.file, metadata, into.source, bookId);
           }, true);
@@ -353,7 +354,7 @@ export default function App() {
     // Kept as the PDF, it still has the title read off the page.
     if (how !== 'text') return { metadata, pdf: true, book };
     // The capo only as text: a PDF's chords are printed, and can't move with it.
-    return { metadata: chart.capo ? { ...metadata, capo: chart.capo } : metadata, text: chart.text, book };
+    return { ...asSounding({ metadata: chart.capo ? { ...metadata, capo: chart.capo } : metadata, text: chart.text }), book };
   }
 
   // The book a single sheet last went into, offered first next time; given an

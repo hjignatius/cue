@@ -10,7 +10,8 @@
 //
 // Run: node scripts/capoCheck.mjs
 
-import { capoFrets, displaySemitones, MAX_CAPO, transposeChord, semitonesBetween, spellingKey, flatsForKey } from '../src/utils/transpose.js';
+import { capoFrets, displaySemitones, MAX_CAPO, transposeChord, semitonesBetween, spellingKey, flatsForKey, transposeText } from '../src/utils/transpose.js';
+import { asSounding } from '../src/utils/printedCapo.js';
 import { sanitizeMetadata } from '../src/utils/songMetadata.js';
 import { contentHash } from '../src/utils/contentHash.js';
 
@@ -53,6 +54,28 @@ check('the two shifts add', displaySemitones(dToE, 'E'), semitonesBetween('D', '
 check('View Key alone is unaffected by a capo of none', displaySemitones({ key: 'D' }, 'E'), 2);
 // A capo big enough to cross an octave still lands on a real chord.
 check('capo 12 is an octave down, same letter', transposeChord('G', displaySemitones({ key: 'G', capo: '12' }, ''), false), 'G');
+
+// ---- 3b. a chart imported with its capo --------------------------------------
+// The page says "CAPO II" over G shapes: they are what you play, and it sounds
+// in A. Saved as it sounds, it is drawn as printed (Howard, 2026-12-19).
+const drawn = ({ metadata, text }, displayKey = '') => transposeText(text, displaySemitones(metadata, displayKey), flatsForKey('auto', spellingKey(metadata, displayKey)));
+const printedG = '[G]If you could read my [F]mind [Chorus] [G/B]love [Bb]so';
+const mind = asSounding({ metadata: { title: 'Mind', key: 'G', capo: '2' }, text: printedG });
+check('imported with a capo: the key is the one it sounds in', [mind.metadata.key, mind.metadata.capo], ['A', '2']);
+check('...the text is what it sounds like', mind.text.startsWith('[A]If you could read my [G]mind [Chorus] [A/C#]love'), true);
+check('...and the chords drawn are the ones on the page, spelled as printed', drawn(mind), printedG);
+check('...with the capo off, the chords it sounds in', drawn({ ...mind, metadata: { ...mind.metadata, capo: '' } }), mind.text);
+for (let fret = 1; fret <= MAX_CAPO; fret++) for (const [key, text] of [['', '[C] [Bb7] [Eb/G] [Am7]'], ['', '[D] [F#m] [C#7] [B]'], ['F', '[F] [Bb] [C7sus4]'], ['Em', '[Em] [D#dim] [B7]']]) {
+  check(`capo ${fret}, key ${key || 'unknown'}: drawn as printed`, drawn(asSounding({ metadata: { key, capo: String(fret) }, text })), text);
+}
+check('no capo: nothing changes', asSounding({ metadata: { key: 'G' }, text: printedG }), { metadata: { key: 'G' }, text: printedG });
+check('a key nobody gave stays blank', 'key' in asSounding({ metadata: { capo: '2' }, text: printedG }).metadata, false);
+check('the spelling is kept only when Cue would spell it another way', asSounding({ metadata: { key: 'G', capo: '2' }, text: '[G] [C]' }).metadata.capoSpelling, undefined);
+const flatMind = { key: '', capo: '2', capoSpelling: '2b' };
+check('...it counts for that capo', spellingKey(flatMind, ''), 'F');
+check('...not for another', spellingKey({ ...flatMind, capo: '3' }, ''), '');
+check('...nor for another key', spellingKey({ ...mind.metadata, capoSpelling: '2b' }, 'E'), 'D');
+check('...and survives a save', sanitizeMetadata(flatMind).capoSpelling, '2b');
 
 // ---- 4. the metadata gate --------------------------------------------------
 check('a real fret survives', sanitizeMetadata({ capo: '3' }).capo, '3');
