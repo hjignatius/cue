@@ -8,4 +8,7 @@
 // On its own here, not in songbook.js, so the editor can read it without
 // loading the book reader.
 export const KEY_MARK = /\s*\[\s*([A-G][#b♯♭]?m?)\s*\](?=\s*(?:,\s*(?:The|the|An|an|A|a))?\s*$)/;
+// The same without the square brackets: "Annie's Song (C)", "Get Together - A",
+// "I Left My Heart In San Francisco - in D".
+export const KEY_LAST = /\s+(?:[-–—]\s+(?:in\s+)?([A-G][#b♯♭]?m?)|\(\s*([A-G][#b♯♭]?m?)\s*\))\s*$/;
 export const withoutKeyMark = (text) => String(text ?? '').replace(KEY_MARK, '').replace(/\s+,/g, ',');

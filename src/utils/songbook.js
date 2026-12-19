@@ -12,7 +12,11 @@
 //     Jim's Ukulele Songbook (4,705). A bookmark is the book's own statement of
 //     "a song called this starts here", so when a book has them they win.
 //
-//  2. TITLE TYPE, for a book without them. Surveyed on "DUS modified.pdf" (36
+//     A contents page whose lines are LINKS says the same, and is read the
+//     same way (contentsLinks.js): for a book without bookmarks, and for the
+//     songs the bookmarks left out.
+//
+//  2. TITLE TYPE, for a book without either. Surveyed on "DUS modified.pdf" (36
 //     pages, 2026-10-28): every title is set in larger type than anything else
 //     on its page — 16pt against 12pt lyrics — and nothing else is.
 //
@@ -72,7 +76,7 @@ const FURNITURE_MIN_PAGES = 4;
 // bookmarked only by chapter ("A", "B", "Christmas") would otherwise come out
 // as a handful of enormous songs; every real book measured has one for at least
 // 88% of its pages.
-const MARKS_PER_PAGE = 0.25;
+export const MARKS_PER_PAGE = 0.25;
 
 // The writer's line: "by X", "By: X", "Written by: X", "Words and music by X".
 const BY_PREFIX = /^(?:(?:written|words|music|lyrics)(?:\s+(?:and|&)\s+\w+)*\s+)?by\s*:?\s*/i;
@@ -134,7 +138,7 @@ function chordsPlayed(text) {
 }
 // A song's key in square brackets at the end of its title (keyMark.js).
 export { KEY_MARK, withoutKeyMark } from './keyMark.js';
-import { withoutKeyMark } from './keyMark.js';
+import { KEY_LAST, withoutKeyMark } from './keyMark.js';
 
 // A title has a word in it. Not a line of chord names — Brighton's chord
 // diagrams print theirs larger than the lyrics — and not a single letter:
@@ -180,7 +184,12 @@ const CREDIT_LINE = /^(?:[\p{L}&]+\s+){1,3}by\s+\p{L}/iu;
 const BY_TOP_LINES = 3;
 const BY_GAP = 2.5;
 
+// "youtube.com/watch?feature=player_detailpage&v=…": the video is not always the
+// first thing after the question mark.
+const YOUTUBE_LATER = /^https?:\/\/(?:[a-z]+\.)?youtube\.com\/watch\?\S*?&v=([\w-]{6,})/i;
 function youtubeOf(url) {
+  const later = YOUTUBE_LATER.exec(url || '');
+  if (later) return `https://www.youtube.com/watch?v=${later[1]}`;
   if (!url || !YOUTUBE_URL.test(url)) return '';
   return url.replace(/^https?:\/\/(?:[a-z]+\.)?youtube\.com/i, 'https://www.youtube.com');
 }
@@ -277,6 +286,8 @@ function placeMarks(pages, marks) {
       page: m.page,
       at: line ? line.y : (m.top ?? null),
       line,
+      ...(m.from ? { from: m.from } : {}),
+      ...(m.front ? { front: true } : {}),
     });
   }
   const top = (x) => (x.at == null ? Infinity : x.at);
@@ -290,9 +301,13 @@ function placeMarks(pages, marks) {
 // takeHeader only reads the first lines under a title, and stops at anything it
 // doesn't know, like the "(Thanks to San Jose Ukulele Club)" over the link in
 // (Up a) Lazy River. Often the two share a line, "https://youtu.be/… capo 3".
-// Below the first chord it's the song's own words, and left alone. A line that
-// held nothing else goes, as it has become the song's details; one with words
-// besides stays.
+// A line that held nothing else goes, as it has become the song's details; one
+// with words besides stays.
+//
+// Below the first chord it's the song's own words, and no line goes. But with
+// nothing above the chart, a video printed under it is still the song's: the
+// JBTS and MCCR Folk Jam books end a page "CAPO II to play with https://…"
+// (2026-12-19). Not a lesson's video.
 //
 // Returns { youtubeUrl, capo, text }.
 export function headerFields(text) {
@@ -308,6 +323,9 @@ export function headerFields(text) {
     const rest = line.replace(URL_RE, '').replace(/\bcapo\b\W*(?:on|at|the|fret)?\W*\d+(?:st|nd|rd|th)?(?:\s+fret)?/i, '');
     return !(video || capo) || /\w/.test(rest);
   });
+  for (const line of first < 0 ? [] : lines.slice(first)) {
+    if (!fields.youtubeUrl && !/\b(?:lesson|tutorial)\b/i.test(line)) fields.youtubeUrl = (line.match(URL_RE) || []).map(youtubeOf).find(Boolean) || '';
+  }
   return { ...fields, text: kept.join('\n').replace(/^\s*\n/, '') };
 }
 
@@ -339,6 +357,9 @@ function takeHeader(cur, line, page, body) {
       && (line.gapBefore < body * 3 || (diagramsAbove && /^\p{Lu}/u.test(rest)));
     if ((byLine && !NOT_A_WRITER.test(rest)) || underTitle) {
       cur.artist = fieldValue(rest.replace(BY_PREFIX, ''));
+      // Nothing but its place says it's a name. Over a chart it nearly always
+      // is; over a page Cue can't read it may be the first line of the song.
+      if (!byLine && !urls.length) cur.artistGuessed = true;
       return true;
     }
   }
@@ -388,15 +409,18 @@ export function splitSongbook(pages = [], marks = []) {
   return readSongbook(pages, marks).songs;
 }
 
-// The same, saying how the songs were found — 'bookmarks', 'titles', 'bylines',
+// The same, saying how the songs were found — 'bookmarks', 'contents', 'titles', 'bylines',
 // or 'pages' when there was no title type to go on and each page is a song —
 // which the book report (bookReport.js) needs to say how far to trust it.
 export function readSongbook(pages = [], marks = []) {
   const placed = placeMarks(pages, marks);
   const withText = pages.filter(p => p.lines.length).length;
-  let how = placed.length >= 2 && placed.length >= withText * MARKS_PER_PAGE ? 'bookmarks' : 'titles';
+  // Marks read off the contents page (contentsLinks.js) count as bookmarks do,
+  // and the report says which it was.
+  let how = placed.length >= 2 && placed.length >= withText * MARKS_PER_PAGE
+    ? (placed.every(m => m.from === 'contents') ? 'contents' : 'bookmarks') : 'titles';
   let found;
-  if (how === 'bookmarks') found = byBookmarks(pages, placed);
+  if (how !== 'titles') found = byBookmarks(pages, placed);
   else {
     found = byTitleType(pages);
     const byLines = byByLines(pages);
@@ -421,6 +445,8 @@ export function readSongbook(pages = [], marks = []) {
     lastPage: s.lastPage,
     noChords: !s.lines.some(l => CHORD.test(l.text)),
     pictureOnly: Boolean(s.marked) && !s.lines.length,
+    ...(s.front ? { front: true } : {}),
+    ...(s.artistGuessed ? { artistGuessed: true } : {}),
     ...(s.byLook ? { byLook: true } : {}),
   })).filter(s => s.text.trim() || s.pictureOnly);
   return { songs, how: how === 'titles' && found.onePerPage ? 'pages' : how };
@@ -446,12 +472,22 @@ function byBookmarks(pages, placed) {
   const junk = furniture(pages);
   const songs = [];
   let next = 0, cur = null;
+  const start = (pageNo) => {
+    const mark = placed[next++];
+    cur = newSong(mark.title, pageNo);
+    cur.titleLine = mark.line;
+    cur.key = titleKey(mark.title);
+    cur.marked = true;
+    if (mark.front) cur.front = true;
+    songs.push(cur);
+  };
 
   pages.forEach((page, i) => {
     const pageNo = i + 1;
     const body = bodyHeight(page.lines);
     let chartYet = false;
-    contentLines(page, junk).forEach((line, n) => {
+    const lines = contentLines(page, junk);
+    lines.forEach((line, n) => {
       const mark = placed[next];
       // A heading above a song's title, at the very top of its page and before
       // anything with a chord, belongs to the page, not to the song that ended
@@ -462,14 +498,7 @@ function byBookmarks(pages, placed) {
       if (CHORD.test(line.text)) chartYet = true;
       // The next bookmark takes over at its line, or at the top of its page.
       while (next < placed.length && (placed[next].page < pageNo
-        || (placed[next].page === pageNo && (placed[next].at == null || line.y <= placed[next].at + 1)))) {
-        cur = newSong(placed[next].title, pageNo);
-        cur.titleLine = placed[next].line;
-        cur.key = titleKey(placed[next].title);
-        cur.marked = true;
-        songs.push(cur);
-        next++;
-      }
+        || (placed[next].page === pageNo && (placed[next].at == null || line.y <= placed[next].at + 1)))) start(pageNo);
       if (!cur) return;                 // a cover page, before the first song
 
       if (!cur.lines.length && cur.afterTitle < 4) {
@@ -487,6 +516,14 @@ function byBookmarks(pages, placed) {
       }
       push(cur, line, pageNo);
     });
+    // A page that is a picture has no line for its song to start at. Left for
+    // the next line of text, the song landed on the NEXT page, which then went
+    // by its name — JBTS had "A-Roving On a Winter's Night" as "A New Name in
+    // Glory", and 52 more (2026-12-19). It starts here. On a page with text but
+    // nothing under the mark, only when another song starts right after it:
+    // otherwise the mark points at the foot of the page, and the song is over it.
+    while (next < placed.length && placed[next].page <= pageNo
+      && (!lines.length || placed[next + 1]?.page === pageNo + 1)) start(pageNo);
   });
   return songs;
 }
@@ -846,6 +883,7 @@ export function bookContent(pages = []) {
 // printed there.
 //
 // Returns { artist, youtubeUrl, text }, or null when there is no chart in it.
+const bareTitle = (t) => titleKey(withoutKeyMark(t).replace(KEY_LAST, ''));
 export function chartFromPages(pages = [], title = '') {
   const all = pages.flatMap((p, i) => p.lines.map(line => ({ line, page: i })));
   if (!all.some(x => CHORD.test(x.line.text))) return null;
@@ -864,7 +902,7 @@ export function chartFromPages(pages = [], title = '') {
   let artist = from > 0 ? found.slice(0, at + 1).map(s => s.artist).find(Boolean) || '' : '';
   let youtubeUrl = from > 0 ? head.youtubeUrl || '' : '';
   if (!from && title) {
-    const n = all.slice(0, TITLE_MAX_LINES + 1).findIndex(x => titleKey(withoutKeyMark(x.line.text)) === titleKey(withoutKeyMark(title)));
+    const n = all.slice(0, TITLE_MAX_LINES + 1).findIndex(x => bareTitle(x.line.text) === bareTitle(title));
     if (n >= 0 && !all.slice(0, n).some(chordAbove)) {
       // …and the header under it, as under any title: the writer, a video.
       const cur = newSong(title, 1);

@@ -19,6 +19,7 @@
 
 import { isChordLine } from './visualImport.js';
 import { readSongbook, roundBracketChords, chordNamesOnly, titleWorthy, bookContent, chartFromPages, printedByBrowser, KEY_MARK, withoutKeyMark, bookHeads } from './songbook.js';
+import { KEY_LAST } from './keyMark.js';
 
 // A page with less text than this is a picture of a page (or blank).
 const TEXT_PAGE_MIN = 40;
@@ -152,13 +153,24 @@ export function tidySong(song, { secondLineIsArtist = false, printedPage = null,
   }
 
   for (let v = title.replace(VERSION_TAG, ''); v !== title && v.trim(); v = title.replace(VERSION_TAG, '')) {
-    title = v;
+    // "(G-v2)": the bracket closes after what's left in it.
+    title = /\([^)]*$/.test(v) && /\)\s*$/.test(title) ? `${v})` : v;
     tidied.add('version');
+  }
+
+  // "Get Together - A" and "Annie's Song (C)", as MCCR Folk Jam tells one key of
+  // a song from another.
+  const last = KEY_LAST.exec(title);
+  if (last && /\p{L}{2}/u.test(title.slice(0, last.index))) {
+    title = title.slice(0, last.index);
+    if (!key) key = last[1] || last[2];
+    tidied.add('key');
   }
 
   if (!artist) {
     const m = TITLE_ARTIST.exec(title);
-    if (m && m[1].trim().length > 1 && !NOT_AN_ARTIST.test(m[2].trim()) && m[2].trim().split(/\s+/).length <= 6) {
+    // Not a dash inside a bracket: "If You Could Read My Mind (G - capo 1)".
+    if (m && m[1].trim().length > 1 && !/\([^)]*$/.test(m[1]) && !NOT_AN_ARTIST.test(m[2].trim()) && m[2].trim().split(/\s+/).length <= 6) {
       title = m[1];
       artist = m[2];
       tidied.add('artist');
@@ -216,13 +228,66 @@ function pageOffset(pages) {
  * pages, marks: as extractSongbookPages returns them.
  * Returns { kind, how, verdict, reasons, tidied, songs, pages: n, chartPages, score }.
  *   kind     'square' | 'round' | 'mixed' | 'over' | 'pictures' | 'none'
- *   how      'bookmarks' | 'titles' | 'bylines' | 'pages'
+ *   how      'bookmarks' | 'contents' | 'titles' | 'bylines' | 'pages'
  *   verdict  'ok' | 'check' | 'cant'
  *   reasons  plain sentences: why it is 'check' or 'cant'
  *   tidied   { version, difficulty, key, artist } — how many titles each
  *   songs    split and tidied, each with `tidied` removed
+ *   byPages  true when each song comes in its own way, chart or PDF: they then
+ *            carry `pages`, `chart` and `doubt` (byPages, below)
+ *   fromContents  true when the contents page filled in songs the bookmarks left out
  */
 export function bookReport(pages = [], marks = []) {
+  const report = reportOf(pages, pages, marks);
+  // BOOKMARKS AND CONTENTS LINKS SAY WHERE THE SONGS START whatever the book's
+  // chords look like. So a book with them is never one Cue "can't split": with
+  // its chords above the lyrics, or pages that are sheet music or pictures,
+  // each song comes in the best way it can — a chart where Cue can read every
+  // page of it, its own pages of the PDF where it can't (JBTS and MCCR Folk
+  // Jam, 2026-12-19). A book of bracket charts stays as it was.
+  const listed = report.how === 'bookmarks' || report.how === 'contents';
+  if (!listed || report.songs.length < 2) return report;
+  if (report.verdict !== 'cant' && report.chartPages < pages.length * OVER_PAGES_MIN) return report;
+  return { ...byPages(reportOf(overPages(pages), pages, marks), pages), kind: report.kind };
+}
+
+// This share of a book's pages with chords above the lyrics, and it is read as
+// a book of them rather than a bracket book with the odd one.
+const OVER_PAGES_MIN = 0.1;
+
+// The report of a book whose songs come in each their own way: every song with
+// its `pages`, whether it comes in as a `chart`, and whether that chart is
+// worth a look (`doubt`). Its text is only kept for a chart.
+function byPages(report, pages) {
+  const over = overPages(pages);
+  const chances = pageChances(over), doubts = pageDoubts(over);
+  const blank = pages.map(p => !p.lines.length);
+  const starts = new Set(report.songs.map(s => s.firstPage));
+  const songs = report.songs.map((s, i) => {
+    let last = s.lastPage;
+    // A page with no text after it is more of the same song, up to where the
+    // next one starts. Not after the last song: that's the back of the book.
+    if (i < report.songs.length - 1) while (blank[last] && !starts.has(last + 1)) last++;
+    const nums = Array.from({ length: last - s.firstPage + 1 }, (_, k) => s.firstPage + k);
+    const chart = !s.noChords && !s.pictureOnly && nums.every(p => chances[p - 1]);
+    const notASong = Boolean(s.front) || NOT_A_SONG.test(s.title);
+    // Over a page Cue can't read, a name that only its place gives away is as
+    // often the first line of the song ("Amen, amen / Amen, amen, amen").
+    const artist = !chart && (s.artistGuessed || /\b(?:chorus|verse|intro|bridge|outro)\b/i.test(s.artist || '')) ? '' : s.artist;
+    const { artistGuessed, front, ...rest } = s;
+    return { ...rest, artist, lastPage: last, pages: nums, chart, doubt: chart && nums.some(p => doubts[p - 1]), noChords: notASong, pictureOnly: false, ...(chart ? {} : { text: '', capo: '' }) };
+  });
+  const reasons = [];
+  const long = songs.filter(s => s.pages.length > SONG_PAGES_MAX && !s.noChords);
+  if (long.length) reasons.push(longSongs(long));
+  return { ...report, songs, reasons, verdict: reasons.length ? 'check' : 'ok', byPages: true };
+}
+
+const longSongs = (long) => `${plural(long.length, 'song')} ${long.length === 1 ? 'runs' : 'run'} longer than ${SONG_PAGES_MAX} pages — “${long[0].title}” is ${long[0].lastPage - long[0].firstPage + 1} — so songs after ${long.length === 1 ? 'it' : 'them'} may have run together.`;
+
+// The report of `pages` split as they are. `printed` is the pages as the book
+// prints them, where `pages` has had chords put into the lyrics (overPages).
+function reportOf(pages, printed, marks) {
   const n = pages.length;
   const textPages = pages.filter(p => p.lines.map(l => l.text).join('').trim().length >= TEXT_PAGE_MIN).length;
   const round = roundBracketChords(pages);
@@ -261,7 +326,7 @@ export function bookReport(pages = [], marks = []) {
   let verdict = 'ok';
   const cant = (why) => { verdict = 'cant'; reasons.push(why); };
   // Pages whose chords above the lyrics Cue can put into them (overPages).
-  const chartPages = pages.filter(p => p.over).length;
+  const chartPages = printed.filter(p => p.over).length;
 
   if (kind === 'pictures') cant('Its pages are pictures, not text, so there is nothing for Cue to read.');
   else if ((kind === 'over' || kind === 'none') && chartPages) cant('Its chords sit above the lyrics, so Cue can’t tell where each song starts.');
@@ -278,7 +343,7 @@ export function bookReport(pages = [], marks = []) {
     if (how === 'titles' && n / real.length > PAGES_PER_SONG_MAX) reasons.push(`The songs average ${Math.round(n / real.length)} pages each. Its titles are no bigger than the lyrics, so some songs have probably run together.`);
     else if (how === 'titles' || how === 'bylines') {
       const long = real.filter(s => s.lastPage - s.firstPage + 1 > SONG_PAGES_MAX);
-      if (long.length) reasons.push(`${plural(long.length, 'song')} ${long.length === 1 ? 'runs' : 'run'} longer than ${SONG_PAGES_MAX} pages — “${long[0].title}” is ${long[0].lastPage - long[0].firstPage + 1} — so songs after ${long.length === 1 ? 'it' : 'them'} may have run together.`);
+      if (long.length) reasons.push(longSongs(long));
     }
     const bare = songs.length - real.length;
     if (real.length < songs.length * CHORDED_GOOD) reasons.push(`${bare} ${bare === 1 ? 'has' : 'have'} no chords and ${bare === 1 ? 'is' : 'are'} left unticked.`);
@@ -286,7 +351,7 @@ export function bookReport(pages = [], marks = []) {
   }
 
   const byLook = songs.filter(s => s.byLook).length;
-  return { kind, how, verdict, reasons, tidied, songs, pages: n, chartPages, score: chartScore(overPages(pages)), byLook };
+  return { kind, how, verdict, reasons, tidied, songs, pages: n, chartPages, score: chartScore(overPages(printed)), byLook, ...(how === 'bookmarks' && marks.some(m => m.from === 'contents') ? { fromContents: true } : {}) };
 }
 
 // ---- One PDF sheet, from a batch of separate PDFs ---------------------------
@@ -478,6 +543,7 @@ export function reportLines(report, inLibrary = 0) {
     pictures: 'Pictures of pages, not text.',
     sheets: `${plural(n, 'PDF')}, one song each.`,
   }[report.kind] || '');
+  if (report.byPages) return byPagesLines(report, inLibrary);
   // How well it reads, where that's news: not for a book of charts that all read.
   const { score } = report;
   const scored = score?.read > 0 && (score.level !== 'high' || report.chartPages > 0);
@@ -492,7 +558,8 @@ export function reportLines(report, inLibrary = 0) {
   if (report.verdict === 'cant') return ['square', 'round', 'mixed'].includes(report.kind) ? lines : [];
 
   lines.push({
-    bookmarks: `Cue found ${plural(n, 'song')} from the book’s bookmarks.`,
+    bookmarks: report.fromContents ? `Cue found ${plural(n, 'song')} from the book’s bookmarks and its contents page.` : `Cue found ${plural(n, 'song')} from the book’s bookmarks.`,
+    contents: `Cue found ${plural(n, 'song')} from the links on its contents page.`,
     titles: report.byLook
       ? `Cue found ${plural(n, 'song')} by the large title at the top of each, ${report.byLook === 1 ? 'one of them' : `${report.byLook} of them`} by ${report.byLook === 1 ? 'its page beginning' : 'their pages beginning'} the way the book’s songs do.`
       : `Cue found ${plural(n, 'song')} by the large title at the top of each.`,
@@ -507,6 +574,35 @@ export function reportLines(report, inLibrary = 0) {
     : 'They come in as PDF pages, exactly as printed.');
   if (scoreLine) lines.push(scoreLine);
 
+  lines.push(...tidyLines(report, inLibrary));
+  return lines;
+}
+
+// The same for a book whose songs come in each their own way (byPages).
+function byPagesLines(report, inLibrary) {
+  const songs = report.songs.filter(s => !s.noChords);
+  const charts = songs.filter(s => s.chart).length, doubts = songs.filter(s => s.doubt).length;
+  const { level } = report.score || {};
+  return [
+    report.kind === 'pictures' ? 'Pictures of pages, not text.'
+      : report.kind === 'over' || report.kind === 'none' ? 'Charts with the chords written above the lyrics. Cue puts them into the lyrics in [square brackets].'
+      : report.chartPages ? 'Charts of different kinds: some with chords in brackets, some with the chords above the lyrics. Cue puts them all in [square brackets].' : '',
+    {
+      bookmarks: report.fromContents ? `Cue found ${plural(songs.length, 'song')} from the book’s bookmarks and its contents page.` : `Cue found ${plural(songs.length, 'song')} from the book’s bookmarks.`,
+      contents: `Cue found ${plural(songs.length, 'song')} from the links on its contents page.`,
+    }[report.how],
+    !charts ? 'They come in as PDF pages, exactly as printed.'
+      : level === 'low' ? `Cue can read only ${charts} of them as charts, so they start as PDFs.`
+      : charts === songs.length ? 'They come in as charts you can edit and transpose.'
+      : `Cue can read ${charts} of them as charts you can edit and transpose. The rest come in as PDF pages, exactly as printed.`,
+    level !== 'low' && doubts ? `${plural(doubts, 'chart')} ${doubts === 1 ? 'is' : 'are'} marked Check, because some chords may be out of place.` : '',
+    ...tidyLines(report, inLibrary),
+  ].filter(Boolean);
+}
+
+// What was tidied, and what you already have.
+function tidyLines(report, inLibrary) {
+  const lines = [];
   const t = report.tidied || {};
   const did = [
     t.version && `removed version numbers from ${plural(t.version, 'title')}`,
@@ -625,7 +721,25 @@ export function pageTitle(lines = [], { titleOverArtist = false } = {}) {
 // the answer, and a song whose every page says yes can come in as a chart.
 const INLINE_CHORD = /\[[^\]\s][^\]]*\]/;
 const CHORDS_ALONE = /^\s*(?:[A-G][#b♯♭]?(?:maj|min|m|dim|aug|sus|add)?\d{0,2}(?:\/[A-G][#b♯♭]?)?\s+){1,}[A-G][#b♯♭]?(?:maj|min|m|dim|aug|sus|add)?\d{0,2}(?:\/[A-G][#b♯♭]?)?\s*$/;
+// SHEET MUSIC, SCANNED. The text layer over a page of staves holds the staves
+// too, read as letters — "r Ir r r", "J IJ J IJ", "•••••" for the dots of its
+// chord diagrams — or as the music font's own, "œ ˙". The chords and the words
+// are there as well, so it passed for a chart (MCCR Folk Jam's hymns,
+// 2026-12-19). Only a page Cue placed the chords on is asked: of 56 books'
+// pages, the staves have 4 to 24 such lines and no other page has more than one.
+const STAVES = /^[^\p{L}\p{N}\s]*(?:[rjJlœ˙ˇ]|[•~§]+|[IJrlFE]{2,4})[^\p{L}\p{N}\s]*$/u;
+const STAVE_LINES = 4;
+function sheetMusic(page) {
+  let n = 0;
+  for (const l of page.lines) {
+    const t = l.text.replace(/\[[^\]]*\]/g, ' ').trim();
+    // Tab is dashes; a line with a word on it is the song's.
+    if (t && !/\p{L}{3}/u.test(t) && !t.includes('--') && t.split(/\s+/).some(w => STAVES.test(w)) && ++n >= STAVE_LINES) return true;
+  }
+  return false;
+}
 function readsAsChart(page) {
+  if (page.placed && sheetMusic(page)) return false;
   let inline = 0, over = 0, letters = 0, garbled = 0;
   for (const l of page.lines) {
     const words = l.text.replace(/\[[^\]]*\]/g, '');

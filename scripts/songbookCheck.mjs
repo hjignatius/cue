@@ -8,6 +8,7 @@
 // Run: node scripts/songbookCheck.mjs
 import { splitSongbook, roundBracketChords, titleWorthy, headerFields, chartFromPages, readSongbook, bookHeads, bookLook, pagesLike, withoutDiagramText } from '../src/utils/songbook.js';
 import { tidySong, bookReport, sheetInfo, sheetChart, sheetsReport, reportLines, pageTitle, pickerStart, songsFromMarks, isBook, pageChances, pickedCharts, sheetPickerStart, stepWords, overPages, chartSongs, switchChart, songsMatching, pagesMatching, songAround, songsFound, onlyThese, tapMark, setMark, songsToKeep, chartScore, pageDoubts } from '../src/utils/bookReport.js';
+import { contentsEntries, songMarks } from '../src/utils/contentsLinks.js';
 import { openBook } from '../src/utils/pdfCut.js';
 import { linesFromItems } from '../src/utils/pdfText.js';
 import { PDFDocument } from 'pdf-lib';
@@ -810,6 +811,72 @@ const lazyPages = [{ links: [], lines: [
 const lazyChart = sheetChart(lazyPages, 'lazy.pdf');
 check('a one-song PDF carries its video and capo', [lazyChart?.youtubeUrl, lazyChart?.capo], ['https://www.youtube.com/watch?v=B2F2xDtgNdA', '3']);
 check('a song in a book does too', (() => { const s = splitSongbook(lazyPages)[0]; return [s?.youtubeUrl, s?.capo]; })(), ['https://www.youtube.com/watch?v=B2F2xDtgNdA', '3']);
+
+// ---- Bookmarks and contents links say where the songs start (2026-12-19) -------
+// A page that is a picture keeps its own name, and the next song keeps its own.
+const art = page([]);
+const picBook = [withOver('One'), art, withOver('Two'), withOver('Three')];
+const picMarks = [{ title: 'One', page: 1, top: 700 }, { title: 'Sheet Music', page: 2, top: 796 }, { title: 'Two', page: 3, top: 796 }, { title: 'Three', page: 4, top: 796 }];
+check('a bookmarked picture page is a song on its own page', splitSongbook(overPages(picBook), picMarks).map(s => [s.title, s.firstPage, s.pictureOnly]),
+  [['One', 1, false], ['Sheet Music', 2, true], ['Two', 3, false], ['Three', 4, false]]);
+const picReport = bookReport(picBook, picMarks);
+check('a bookmarked book of chords above the lyrics can be split', [picReport.verdict, picReport.kind, picReport.byPages], ['ok', 'over', true]);
+check('…each song as a chart where Cue can read it, its pages where it can’t', picReport.songs.map(s => [s.title, s.chart, s.pages, s.noChords]),
+  [['One', true, [1], false], ['Sheet Music', false, [2], false], ['Two', true, [3], false], ['Three', true, [4], false]]);
+check('…with the chords in its lyrics', picReport.songs[0].text.split('\n')[0], '[C]Some [G]lyric [Am]words here');
+// (Enough lyrics on a page for the score to count it as a song.)
+const fullPage = (title) => { const l = page([T(title), ...Array(5).fill(['[C]Some [G]lyric [Am]words are here'])]).lines; return { links: [], lines: overPage(title).lines, over: l }; };
+const bigBook = [...Array.from({ length: 19 }, (_, i) => fullPage(`Song ${i + 1}`)), art];
+const bigReport = bookReport(bigBook, bigBook.map((_, i) => ({ title: i < 19 ? `Song ${i + 1}` : 'Sheet Music', page: i + 1, top: 796 })));
+check('…and says so', reportLines(bigReport).slice(1, 3),
+  ['Cue found 20 songs from the book’s bookmarks.', 'Cue can read 19 of them as charts you can edit and transpose. The rest come in as PDF pages, exactly as printed.']);
+check('…one Cue can read little of starts as PDFs', reportLines(picReport)[2], 'Cue can read only 3 of them as charts, so they start as PDFs.');
+check('…and the picker starts from the same songs', pickerStart(picReport, overPages(picBook)).marks, ['start', 'start', 'start', 'start']);
+check('a bookmarked book of pictures comes in a PDF a song', (() => { const r = bookReport([art, art, art], picMarks.slice(0, 3)); return [r.verdict, r.songs.map(s => s.chart)]; })(), ['ok', [false, false, false]]);
+check('a bookmarked book of bracket charts is as it was', bookReport(book, book.map((_, i) => ({ title: songs[i].title, page: i + 1, top: null }))).byPages, undefined);
+const runOn = bookReport([withOver('One'), ...Array(5).fill(withOver('More')), withOver('Two'), withOver('Three')],
+  [{ title: 'One', page: 1, top: null }, { title: 'Two', page: 7, top: null }, { title: 'Three', page: 8, top: null }]);
+check('songs missing from the bookmarks: check the list', [runOn.verdict, /“One” is 6/.test(runOn.reasons[0])], ['check', true]);
+
+// A contents page: each link is named by the line it sits on.
+const word = (str, x, y, width = str.length * 6) => ({ str, transform: [12, 0, 0, 12, x, y], width, height: 12 });
+const tocItems = [
+  word('House', 70, 700), word('Rules', 106, 700), word('.............i', 140, 700), word('500 Miles.............002', 70, 686),
+  word("Annie's Song (C) ....... 003", 70, 672), word('Back to Black', 70, 658), word('Right Column', 320, 658), word('Return to Index', 500, 10),
+];
+const link = (x, y, to, tall = 0) => ({ rect: [x, y - 3 - tall, x + 240, y + 10 + tall], to });
+const entries = contentsEntries([link(70, 700, 2), link(70, 686, 3, 7), link(70, 672, 4), link(70, 658, 5), link(320, 658, 6), link(500, 10, 1)], tocItems);
+check('a contents page’s links are named, without dots or page numbers', entries.map(e => [e.title, e.page]),
+  [['House Rules', 2], ['500 Miles', 3], ["Annie's Song (C)", 4], ['Back to Black', 5], ['Right Column', 6]]);
+check('…and one numbered "i" comes before the songs', entries.map(e => !!e.front), [true, false, false, false, false]);
+const toc = entries.map(e => ({ ...e, on: 1 }));
+check('with no bookmarks to speak of, the contents page is the list', songMarks([{ title: 'Untitled', page: 4, top: 1 }], toc, 6).map(m => m.title), toc.map(e => e.title));
+check('…bookmarks come first, and it fills in the rest', songMarks([{ title: 'Miles', page: 3, top: 1 }, { title: 'Annie', page: 4, top: 1 }], toc, 6).map(m => m.title),
+  ['Miles', 'Annie', 'House Rules', 'Back to Black', 'Right Column']);
+check('…a handful of links is no list', songMarks([], toc.slice(0, 1), 6), []);
+const tocBook = [page([['Contents']]), page([['Be kind']]), withOver('500 Miles'), withOver("Annie's Song (C)"), withOver('Back to Black'), art];
+const tocReport = bookReport(tocBook, songMarks([], toc, 6));
+check('a book read from its contents page', [tocReport.how, tocReport.verdict, tocReport.songs.map(s => [s.title, s.key, s.chart, s.noChords])],
+  ['contents', 'ok', [['House Rules', '', false, true], ['500 Miles', '', true, false], ["Annie's Song", 'C', true, false], ['Back to Black', '', true, false], ['Right Column', '', false, false]]]);
+
+// Sheet music scanned with a text layer passes for a chart, staves and all.
+const staves = { placed: true, links: [], lines: page([T('Solid Rock'), ['[G]My hope is [D]built on'], ['r Ir r r'], ['J IJ J IJ'], ['•••••'], ["'#2 r r"], ['[C]nothing [G]less']]).lines };
+check('scanned staves are not a chart', pageChances([staves, { ...staves, placed: false }]), [false, true]);
+const tabbed = { placed: true, links: [], lines: page([T('Stand By Me'), ['e|-----0--|'], ['B|-----1--|'], ['G|--2-----|'], ['D|--2-----|'], ['A|--0-----|'], ['[A]When the night']]).lines };
+check('…tab is', pageChances([tabbed]), [true]);
+
+// The key of one version among several, however the book sets it off.
+const keyOfTitle = (title) => { const t = tidySong({ title }); return [t.title, t.key, t.artist]; };
+check('"Get Together - A" is a key, not an artist', keyOfTitle('Get Together - A'), ['Get Together', 'A', '']);
+check('"(G v2)" is a version and a key', keyOfTitle('If You Could Read My Mind (G v2)'), ['If You Could Read My Mind', 'G', '']);
+check('"(Day-O!) (C)" keeps the words', keyOfTitle('Banana Boat (Day-O!) (C)'), ['Banana Boat (Day-O!)', 'C', '']);
+check('…and an artist is still one', keyOfTitle('Africa - Toto'), ['Africa', '', 'Toto']);
+
+// A video printed under a chart with none above it is the song's.
+const foot = '[G] Hi\nCAPO II to play with https://www.youtube.com/watch?v=OyYCClHDrmU';
+check('a video under the chart is read, and its line stays', [headerFields(foot).youtubeUrl, headerFields(foot).text], ['https://www.youtube.com/watch?v=OyYCClHDrmU', foot]);
+check('…a lesson is not the song', headerFields('[G] Hi\nSee https://www.youtube.com/watch?v=4ruyHtZd1wk for lesson').youtubeUrl, '');
+check('a video later in the address is found', headerFields('http://www.youtube.com/watch?feature=player_detailpage&v=ogRfoZol7dM\n[G] Hi').youtubeUrl, 'https://www.youtube.com/watch?v=ogRfoZol7dM');
 
 // Cutting: the pages asked for, in that order, and nothing else.
 const src = await PDFDocument.create();

@@ -85,22 +85,36 @@ export async function extractPdfText(data) {
 //
 // `onPage(done, total)` reports real progress — a page read is a page read.
 //
-// Returns { pages, marks }: `marks` are the book's bookmarks, which say where
-// each song starts far better than anything on the page can (songbook.js).
+// Returns { pages, marks }: `marks` are the book's bookmarks, and the links on
+// its contents page (contentsLinks.js), which say where each song starts far
+// better than anything on the page can (songbook.js).
 export async function extractSongbookPages(data, { onPage, signal } = {}) {
-  const [{ linesFromItems }, { chordsAbovePage }, { withoutDiagramText }] = await Promise.all([import('./pdfText.js'), import('./chordsAbove.js'), import('./songbook.js')]);
+  const [{ linesFromItems }, { chordsAbovePage }, { withoutDiagramText, MARKS_PER_PAGE }, { contentsEntries, songMarks, CONTENTS_LINKS_MIN }] = await Promise.all([
+    import('./pdfText.js'), import('./chordsAbove.js'), import('./songbook.js'), import('./contentsLinks.js'),
+  ]);
   const pdfjs = await loadPdfjs();
   const buf = data instanceof ArrayBuffer ? data : await data.arrayBuffer();
   const doc = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise;
-  const marks = await readBookmarks(doc);
+  const bookmarks = await readBookmarks(doc);
+  const contents = [];
   const pages = [];
   for (let p = 1; p <= doc.numPages; p++) {
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'aborted' });
     const page = await doc.getPage(p);
     const content = await page.getTextContent();
-    const links = (await page.getAnnotations())
-      .filter(a => a.url && Array.isArray(a.rect))
+    const notes = (await page.getAnnotations()).filter(a => Array.isArray(a.rect));
+    const links = notes
+      .filter(a => a.url)
       .map(a => ({ url: a.url, bottom: Math.min(a.rect[1], a.rect[3]), top: Math.max(a.rect[1], a.rect[3]) }));
+    // A contents page: its links to other pages name the songs there.
+    const inside = notes.filter(a => !a.url && a.dest);
+    if (inside.length >= CONTENTS_LINKS_MIN) {
+      const to = [];
+      for (const a of inside) {
+        try { to.push({ rect: a.rect, to: (await destination(doc, a.dest))?.page }); } catch { /* a link to nothing */ }
+      }
+      for (const e of contentsEntries(to, content.items)) contents.push({ ...e, on: p });
+    }
     // The book report goes by the lines as printed. `over` is the same page with
     // any chords above its lyrics put into them, kept only where there were
     // some, for the page picker to make a chart of (overPages, bookReport.js).
@@ -116,7 +130,19 @@ export async function extractSongbookPages(data, { onPage, signal } = {}) {
     page.cleanup();
     onPage?.(p, doc.numPages);
   }
-  return { pages, marks };
+  return { pages, marks: songMarks(bookmarks, contents, doc.numPages, MARKS_PER_PAGE) };
+}
+
+// Where a bookmark or a link inside the PDF goes: { page, top }, page numbered
+// from 1, or null when it goes nowhere in this book.
+async function destination(doc, dest) {
+  if (typeof dest === 'string') dest = await doc.getDestination(dest);
+  if (!Array.isArray(dest) || dest[0] == null) return null;
+  const index = typeof dest[0] === 'number' ? dest[0] : await doc.getPageIndex(dest[0]);
+  if (!(index >= 0 && index < doc.numPages)) return null;
+  const kind = dest[1]?.name;
+  const top = kind === 'XYZ' ? dest[3] : (kind === 'FitH' || kind === 'FitBH') ? dest[2] : null;
+  return { page: index + 1, top: typeof top === 'number' ? top : null };
 }
 
 // A PDF's bookmarks, flattened, as [{ title, page, top }]: page numbered from 1,
@@ -134,16 +160,8 @@ export async function readBookmarks(doc) {
   const walk = async (items) => {
     for (const item of items || []) {
       try {
-        let dest = item.dest;
-        if (typeof dest === 'string') dest = await doc.getDestination(dest);
-        if (Array.isArray(dest) && dest[0] != null) {
-          const index = typeof dest[0] === 'number' ? dest[0] : await doc.getPageIndex(dest[0]);
-          const kind = dest[1]?.name;
-          const top = kind === 'XYZ' ? dest[3] : (kind === 'FitH' || kind === 'FitBH') ? dest[2] : null;
-          if (index >= 0 && index < doc.numPages) {
-            out.push({ title: String(item.title || '').trim(), page: index + 1, top: typeof top === 'number' ? top : null });
-          }
-        }
+        const to = await destination(doc, item.dest);
+        if (to) out.push({ title: String(item.title || '').trim(), ...to });
       } catch { /* a bookmark to nothing */ }
       await walk(item.items);
     }

@@ -149,11 +149,16 @@ export default function App() {
     setSongbook(null);
     if (choice === 'page' || choice === 'cancel') return choice;
 
+    // A book whose songs come in each their own way (report.byPages): the ones
+    // Cue can't read as charts are cut out of it as PDFs, as the picker's are.
+    const asPdf = (s) => !!report.byPages && !(s.chart && choice.asCharts !== false);
+    const cutter = choice.picked.some(i => asPdf(marked[i])) ? await openToCut(file) : null;
     return saveImported(file.name, marked, choice, (s, title, bookId) => {
       const metadata = { title };
       if (s.artist) metadata.artist = s.artist;
       if (s.key) metadata.key = s.key;
       if (s.youtubeUrl) metadata.youtubeUrl = s.youtubeUrl;
+      if (asPdf(s)) return saveCutPdf(cutter, file, s, title, metadata, bookId);
       if (s.capo) metadata.capo = s.capo;
       return saveSong({ id: null, metadata, text: s.text, chordStyle: 'brackets', previewMode: 'brackets', source: { book: file.name, page: s.firstPage }, ...(bookId ? { bookId, mine: false } : {}) });
     });
@@ -166,9 +171,9 @@ export default function App() {
   // way the song remembers where it came from.
   async function saveCutSongs(file, { songs: cut, setName, book: intoBook }, pages) {
     setSongbook({ fileName: file.name, reading: { done: 0, total: cut.length, saving: true } });
-    const [{ openBook }, { pickedCharts }] = await Promise.all([import('./utils/pdfCut.js'), import('./utils/bookReport.js')]);
+    const { pickedCharts } = await import('./utils/bookReport.js');
     const charts = pickedCharts(pages, cut);
-    const book = cut.some((s, i) => !charts[i]) ? await openBook(file) : null;
+    const book = cut.some((s, i) => !charts[i]) ? await openToCut(file) : null;
     return saveImported(file.name, cut, { picked: cut.map((_, i) => i), setName, titles: {}, book: intoBook }, async (s, title, bookId) => {
       const metadata = { title };
       if (s.artist) metadata.artist = s.artist;
@@ -180,10 +185,16 @@ export default function App() {
         if (chart.capo) metadata.capo = chart.capo;
         return saveSong({ id: null, metadata, text: chart.text, chordStyle: 'brackets', previewMode: 'brackets', source: { book: file.name, page: s.firstPage }, ...(bookId ? { bookId, mine: false } : {}) });
       }
-      const bytes = await book.cut(s.pages);
-      const name = `${title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || `Page ${s.firstPage}`}.pdf`;
-      return savePdfSong(new File([bytes], name, { type: 'application/pdf' }), metadata, { book: file.name, page: s.firstPage }, bookId);
+      return saveCutPdf(book, file, s, title, metadata, bookId);
     });
+  }
+
+  // One song's pages cut out of a book and saved as a PDF song of its own.
+  const openToCut = async (file) => (await import('./utils/pdfCut.js')).openBook(file);
+  async function saveCutPdf(book, file, s, title, metadata, bookId) {
+    const bytes = await book.cut(s.pages);
+    const name = `${title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || `Page ${s.firstPage}`}.pdf`;
+    return savePdfSong(new File([bytes], name, { type: 'application/pdf' }), metadata, { book: file.name, page: s.firstPage }, bookId);
   }
 
   // Save what the review list picked, saying how far it has got for a big book,

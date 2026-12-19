@@ -35,6 +35,9 @@ import FindSong, { SEARCH_FROM } from './FindSong.jsx';
 // Several PDFs picked together, one song each, mark which ones Cue can read as
 // charts ("Chart") and which come in as their pages ("PDF"), as the page
 // picker does; one tick turns the charts off and brings every one in as a PDF.
+// So does a book whose bookmarks or contents page say where its songs start,
+// when Cue can't read every page of it: a chart marked "Check" may have chords
+// out of place.
 //
 // When the songs are in, the outcome is said here, in the dialog, not in the
 // toolbar strip or an alert — with a way to go and see them.
@@ -60,8 +63,10 @@ export default function SongbookDialog({ dark, batch, fileName, records = [], st
   const [makeSetChoice, setMakeSet] = useState(() => kept?.makeSetChoice ?? null);
   const makeSet = makeSetChoice ?? (!book.on && !(songs && songs.length > SET_DEFAULT_MAX));
   const [setName, setSetName] = useState(() => kept?.setName ?? (sheets ? 'Imported PDFs' : (fileName || '').replace(/\.pdf$/i, '')));
-  const [asCharts, setAsCharts] = useState(() => kept?.asCharts ?? true);
-  const charts = sheets && (songs || []).some(s => s.chart);
+  // A book found by its bookmarks or contents page says the same of each song
+  // (report.byPages, bookReport.js). One Cue can hardly read starts as PDFs.
+  const [asCharts, setAsCharts] = useState(() => kept?.asCharts ?? !(report?.byPages && report.score?.level === 'low'));
+  const charts = (sheets || report?.byPages) && (songs || []).some(s => s.chart);
   const listRef = useRef(null);
   // For finding one song in a long list. It only narrows what's shown: ticks are
   // kept, and the box above the list is still for every song.
@@ -117,7 +122,7 @@ export default function SongbookDialog({ dark, batch, fileName, records = [], st
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className={`relative w-full max-w-lg max-h-[92vh] sm:max-h-[85vh] rounded-2xl shadow-2xl p-5 flex flex-col gap-3 ${panel}`}>
+      <div className={`relative w-full max-w-lg max-h-[92vh] sm:max-h-[85vh] [@media(max-height:850px)]:max-h-[94vh] overflow-y-auto rounded-2xl shadow-2xl p-5 flex flex-col gap-3 ${panel}`}>
         {canLeave && <CornerClose dark={dark} label={more ? `Stop here, skip ${more} more` : 'Cancel'} onClick={more ? onStop : onCancel} />}
         <div className="flex flex-col gap-1 pr-8">
           {step && <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">{stepWords(step)}</p>}
@@ -236,16 +241,18 @@ export default function SongbookDialog({ dark, batch, fileName, records = [], st
                     could only make a new one (Howard, 2026-12-12). A songbook
                     starts on New book…, named after its file. */}
                 <BookChoice dark={dark} records={records} value={book} onChange={setBook} into label="Put them in" />
-                {charts && (
+                <div className="shrink-0 flex flex-wrap gap-x-6 gap-y-3">
+                  {charts && (
+                    <label className={`flex items-center gap-2 text-sm ${head}`}>
+                      <input type="checkbox" checked={!asCharts} onChange={e => setAsCharts(!e.target.checked)} className="h-4 w-4 accent-indigo-600" />
+                      Make all PDFs
+                    </label>
+                  )}
                   <label className={`flex items-center gap-2 text-sm ${head}`}>
-                    <input type="checkbox" checked={!asCharts} onChange={e => setAsCharts(!e.target.checked)} className="h-4 w-4 accent-indigo-600" />
-                    Make all PDFs
+                    <input type="checkbox" checked={makeSet} onChange={e => setMakeSet(e.target.checked)} className="h-4 w-4 accent-indigo-600" />
+                    Put them in a new set
                   </label>
-                )}
-                <label className={`flex items-center gap-2 text-sm ${head}`}>
-                  <input type="checkbox" checked={makeSet} onChange={e => setMakeSet(e.target.checked)} className="h-4 w-4 accent-indigo-600" />
-                  Put them in a new set
-                </label>
+                </div>
                 {makeSet && (
                   <input value={setName} onChange={e => setSetName(e.target.value)} aria-label="Set name"
                     className={`w-full rounded-lg px-3 py-2 text-sm border ${dark ? 'bg-gray-800 border-gray-700 text-white' : 'bg-white border-gray-300 text-gray-900'}`} />
@@ -296,8 +303,9 @@ function Report({ report, inLibrary, dark, head, muted }) {
   const lines = reportLines(report, inLibrary);
   return (
     // Capped, so on a phone a long report never squeezes the list down to two
-    // rows; it scrolls instead.
-    <div className="flex flex-col gap-1.5 shrink-0 max-h-[30vh] overflow-y-auto">
+    // rows; it scrolls instead. Less of it on a short screen, such as an iPad
+    // on its side, or the buttons at the foot don't fit.
+    <div className="flex flex-col gap-1.5 shrink-0 max-h-[30vh] [@media(max-height:850px)]:max-h-[18vh] overflow-y-auto">
       {report.kind !== 'sheets' || report.verdict !== 'ok' ? (
         <p className={`text-sm font-semibold ${tone}`}><span aria-hidden="true">{mark}</span> {VERDICT_WORDS[report.verdict]}</p>
       ) : null}
@@ -326,7 +334,7 @@ const pagesOf = (s) => (s.lastPage !== s.firstPage ? `pp. ${s.firstPage}–${s.l
 // `asChart`: true or false where the PDFs picked together include charts — the
 // mark says which way this one comes in — null where there's nothing to mark.
 const SongRow = memo(function SongRow({ i, song: s, title, ticked, open, sheets, asChart, onTick, onOpen, onRetitle, head, muted, rule, dark }) {
-  const tag = s.pictureOnly ? 'Picture only' : s.inLibrary ? 'In library' : s.noChords && !sheets ? 'No chords' : '';
+  const tag = s.pictureOnly ? 'Picture only' : s.inLibrary ? 'In library' : s.noChords && !sheets ? (s.pages ? 'Not a song' : 'No chords') : s.doubt && asChart ? 'Check' : '';
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <div className={`border-b ${rule}`}>
