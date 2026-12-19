@@ -3,6 +3,32 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.14 — 2026-12-19
+
+### Songbook import
+
+- **More books split into songs.** A book with bookmarks, or with links on its
+  contents page, no longer says "Can't split". Each song comes in as a chart
+  where Cue can read it, and as its own PDF pages where it can't. The list
+  marks which is which, and which charts are worth a check.
+- **Right titles.** A bookmarked page that is only a picture keeps its own
+  name, instead of passing it to the next song.
+- **A capo keeps the printed chords.** A page in G that says *capo 2* now comes
+  in with the capo set and the G shapes on screen, just as printed. The key is
+  the one it sounds in, A. It used to redraw the chords two frets lower.
+- Cue reads more ways of writing a capo: *CAPO II*, *Capo on 2fret*, beside the
+  artist's name, or on its own line under the chart. One the page calls
+  optional is left for you to set.
+- A YouTube link printed under a chart is saved with the song.
+- Scanned sheet music stays a PDF, instead of coming in as a garbled chart.
+- "Get Together - A" and "Annie's Song (C)" are read as a title and a key.
+- The Songbook window fits a short screen, such as an iPad on its side.
+
+### Present
+
+- **Key and Capo stay in view.** With the chords open and a long line in the
+  song, they could be off the edge of the screen.
+
 ## v2.1.13 — 2026-12-16
 
 ### Write a song
