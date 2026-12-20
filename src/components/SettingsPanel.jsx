@@ -520,7 +520,7 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, init
             <div className="flex flex-col gap-2">
               <span className={`text-sm ${label}`}>Anthropic API key</span>
               <p className={`text-[0.6875rem] ${muted}`}>
-                Enables the editor's <span className={`font-medium ${label}`}>AI</span> menu — find music online, clean up a pasted chart, and fill in song details. Paste a key from <span className={`font-medium ${label}`}>console.anthropic.com → API Keys</span>. It's stored only on this device, never in your exports or backups, and each request bills your own Anthropic account. Treat it like a password.
+                Enables the editor's <span className={`font-medium ${label}`}>AI</span> menu — find music online, clean up a pasted chart, and fill in song details. Paste a key from <span className={`font-medium ${label}`}>platform.claude.com → API keys</span>. It's stored only on this device, never in your exports or backups, and each request bills your own Anthropic account. Treat it like a password.
               </p>
               <div className="flex gap-2">
                 <input

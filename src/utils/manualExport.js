@@ -808,7 +808,8 @@ Bb,8-10-11-10,1243</pre>
 <h2>Setting Up (Your API Key)</h2>
 <p>The AI features run on your own <strong>Anthropic API key</strong>, which you provide in <strong>Settings → AI</strong>:</p>
 <ol>
-  <li>Create a key at <strong>console.anthropic.com → API Keys</strong> (a plain API key — you don't need Workload Identity Federation). This is a pay-as-you-go account, separate from any Claude subscription.</li>
+  <li>On a computer, go to <strong>platform.claude.com</strong> and sign in, or make an account. This is a pay-as-you-go account, separate from the Claude chat app. Under <strong>Billing</strong>, buy a small amount of credit.</li>
+  <li>Open <strong>API keys</strong> and tap <strong>Create key</strong>. If it offers other ways to connect, choose <strong>Somewhere else</strong>. For <strong>Scope</strong>, choose a workspace, such as Default: a key made for the whole Organization doesn't work in Cue. For <strong>Expires</strong>, choose <strong>Never</strong>, or the AI tools stop working on that date. Copy the key right away, since it is shown only once.</li>
   <li>Paste it into <strong>Settings → AI → Anthropic API key</strong> and tap <strong>Save key</strong>.</li>
 </ol>
 <p>The key is stored <strong>only on this device</strong> — it is never sent to Cue's servers, never included in your exports or backups, and never shared with anyone you send a set to. Treat it like a password; if it ever leaks, delete it in the Console and make a new one. A <strong>Remove key</strong> button clears it from this device.</p>
