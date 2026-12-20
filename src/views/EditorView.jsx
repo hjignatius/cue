@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Save, Search, Trash2, X, ChevronLeft, RotateCcw, Tv, Undo2, Bold, Italic, Eraser, MoreHorizontal, ExternalLink, Sparkles, Globe, Wand2, ListPlus, Loader2, ArrowLeftRight, MessageCircleQuestion, Guitar, ArrowDownToLine, Music, Minimize2, Maximize2, ListTree, FileText, Type, Presentation, RotateCw } from 'lucide-react';
 import { CloseCircle } from '../components/CornerClose.jsx';
 import { useYouTube } from '../context/YouTubeContext.jsx';
@@ -30,7 +30,7 @@ import { DEFAULT_TIME_SIG } from '../utils/timeSig.js';
 import ChordDiagram from '../components/ChordDiagram.jsx';
 import { detectChords, normalizeChordName } from '../utils/chordDetect.js';
 import { getActiveChords, getActiveTuning } from '../data/chordLibraries.js';
-import { loadCustomChords, mutateCustomChords } from '../utils/chordStorage.js';
+import { loadCustomChords, mutateCustomChords, chordLibraryVersion, onChordLibraryChange } from '../utils/chordStorage.js';
 import { planLineRemoval, applyLineRemoval } from '../utils/liftLines.js';
 import { readChartMetadata } from '../utils/readChart.js';
 import { extractPdfText } from '../utils/pdfjs.js';
@@ -495,11 +495,12 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   const [chordPrefs, setChordPrefs]         = useState(song?.chordPrefs ?? {});
   // A PDF whose chords are only diagrams has them drawn again in the new key,
   // with the shapes this song is set to play (pdfChordPaint.js).
+  const chordsVersion = useSyncExternalStore(onChordLibraryChange, chordLibraryVersion);
   const pdfChordShapes = useMemo(() => ({
     shapeOf: (name) => resolveChordShape(name, chordPrefs, instrument)?.frets || null,
     strings: getActiveTuning(instrument).length,
-    key: `${instrument}|${JSON.stringify(chordPrefs)}`,
-  }), [chordPrefs, instrument]);
+    key: `${instrument}|${chordsVersion}|${JSON.stringify(chordPrefs)}`,
+  }), [chordPrefs, instrument, chordsVersion]);
   // Side-by-side preview pane. No longer switchable — its toggle was removed on
   // request — so this is now a constant.
   //
@@ -1240,7 +1241,8 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
       timeSig: metadata.timeSig,
       instrument: chordLibraryToInstrument(instrument),
       level: aiLevel,
-      chart: text,
+      // A PDF's own text is often empty: the chords Cue read off its page stand in.
+      chart: panelText,
     };
   }
 
@@ -1759,6 +1761,21 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
         )}
         {(pdfRotate !== 0 || hasPageTurns(pdfPageTurns)) && hasAnnotation && (
           <span className={`text-xs ${dark ? 'text-amber-400' : 'text-amber-600'}`}>Ink doesn’t turn with the page</span>
+        )}
+        {pdfErr && <span className="text-xs text-red-500">{pdfErr}</span>}
+        {/* Swap the sheet for a rescan or a cleaner copy, keeping the song. On a
+            phone it is in the ⋯ menu instead, where there is room for it. */}
+        {!compactChrome && (
+          <button
+            type="button"
+            onClick={pickPdf}
+            title="Swap in a different PDF. The song keeps its title, details, sets and ink."
+            className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded border text-xs transition-colors ${
+              dark ? 'border-gray-700 text-gray-300 hover:text-white hover:border-gray-600'
+                   : 'border-gray-300 text-gray-600 hover:text-gray-900 hover:border-gray-400'}`}
+          >
+            <FileText size={14} className="opacity-70" /> Replace PDF
+          </button>
         )}
         <button
           type="button"
@@ -3145,10 +3162,10 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
                     <Guitar size={15} className="opacity-70" /> Find alternate chord voicings
                   </button>
                 )}
-                {/* Its "Apply" sets a display key, and Transpose is deliberately
-                    inert on a pdf (chords must match the printed sheet), so the
-                    advice would be unusable rather than merely unhelpful. */}
-                <button type="button" role="menuitem" tabIndex={-1} disabled={songType === 'pdf'}
+                {/* Its "Apply" sets the Transpose key, so it is for any song that
+                    Transpose can move: a PDF too, once Cue has found the chords
+                    printed on it. Not a scan, whose page can't move. */}
+                <button type="button" role="menuitem" tabIndex={-1} disabled={songType === 'pdf' && !(pdfChordCount > 0)}
                   className={`${menuItem} disabled:opacity-40 disabled:cursor-not-allowed`}
                   onClick={() => runFromAiMenu(runAdvice)}>
                   <ArrowLeftRight size={15} className="opacity-70" /> Transposing advice

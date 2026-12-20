@@ -41,14 +41,14 @@
 //     so a readable scale model needs the pane min raised from 200 to ~500.
 // ────────────────────────────────────────────────────────────────────────────
 
-import { Fragment, useMemo } from 'react';
+import { Fragment, useMemo, useSyncExternalStore } from 'react';
 import { parseChordPro, expandSections, attachSectionLabels, styleSegments, lineHasLyrics } from '../utils/chordPro.js';
 import { transposeChord, displaySemitones, capoFrets, flatsForKey, spellingKey } from '../utils/transpose.js';
 import { convertToBrackets } from '../utils/chordStyle.js';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import ChordDiagram from './ChordDiagram.jsx';
 import { resolveChordShape } from '../utils/chordLookup.js';
-import { loadCustomChords, loadHiddenChords } from '../utils/chordStorage.js';
+import { loadCustomChords, loadHiddenChords, chordLibraryVersion, onChordLibraryChange } from '../utils/chordStorage.js';
 import { readableChordColor } from '../utils/chordColor.js';
 
 // Preview lyric font (px). Every vertical metric below is a multiple of PV using
@@ -171,11 +171,13 @@ export default function SongPreview({ text, metadata, displayMode = 'over', disp
 
   // Diagram-view fingering lookup — the SAME resolver the chord panel and PDF
   // use, so custom shapes and the song's chosen voicing (chordPrefs) are honored,
-  // not just built-ins. Preload custom/hidden once per instrument.
+  // not just built-ins. Read once per instrument, and again when the Chords panel
+  // beside this preview saves, changes or deletes a shape.
+  const chordsVersion = useSyncExternalStore(onChordLibraryChange, chordLibraryVersion);
   const chordSources = useMemo(() => ({
     custom: loadCustomChords(instrument),
     hidden: new Set(loadHiddenChords(instrument)),
-  }), [instrument]);
+  }), [instrument, chordsVersion]);   // eslint-disable-line react-hooks/exhaustive-deps
   const shapeFor = (name) => resolveChordShape(name, chordPrefs, instrument, chordSources.custom, chordSources.hidden)?.frets || null;
   const diagrams = diagramMode && displayMode === 'over' && instrument !== 'none';
   const chordFontSize = PV * 0.85 * (1 + chordLabelScale / 100); // matches Present's chordPx

@@ -30,6 +30,24 @@ function readJSON(key, fallback) {
   } catch { return fallback; }
 }
 
+// ---- Telling the screen -----------------------------------------------------
+
+// Every write below counts up and tells whoever is listening, for
+// useSyncExternalStore. The editor's Preview reads the shapes once and keeps
+// them; without this a shape added in the Chords panel stayed missing from an
+// Imbed chart until the song was opened again.
+let version = 0;
+const listeners = new Set();
+export const chordLibraryVersion = () => version;
+export function onChordLibraryChange(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+function changed() {
+  version++;
+  for (const fn of [...listeners]) fn();
+}
+
 // ---- Custom shapes ----------------------------------------------------------
 
 // Returns the array of custom shapes for an instrument. If the scoped key does
@@ -44,6 +62,7 @@ export function loadCustomChords(instrument = DEFAULT_INSTRUMENT) {
 
 export function saveCustomChords(instrument, chords) {
   localStorage.setItem(customKey(instrument), JSON.stringify(chords));
+  changed();
 }
 
 // THE write path for custom shapes. Read-modify-write against localStorage, and
@@ -72,6 +91,7 @@ export function loadHiddenChords(instrument = DEFAULT_INSTRUMENT) {
 
 export function saveHiddenChords(instrument, hidden) {
   localStorage.setItem(hiddenKey(instrument), JSON.stringify(hidden));
+  changed();
 }
 
 // Same contract as mutateCustomChords, for the hidden-built-ins list.

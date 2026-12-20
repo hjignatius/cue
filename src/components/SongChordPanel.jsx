@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, X, Download, Upload, SquarePen } from 'lucide-react';
 import { getActiveChords, getActiveTuning, chordPrefKey } from '../data/chordLibraries.js';
 import { shapesForName } from '../utils/chordLookup.js';
@@ -221,6 +221,12 @@ export default function SongChordPanel({ text, semitones = 0, useFlats = false, 
   }
 
   function handleSaveEdited(chord) {
+    // Saved as it was: nothing to write, and no second copy of a built-in shape.
+    if (chord.name === editingChord.originalName && shapeKey(chord) === editingChord.originalFrets.join(',')
+        && (chord.fingers || []).map(f => f || 0).join('') === editingChord.initialFingersStr) {
+      setEditingChord(null);
+      return;
+    }
     setCustomChords(mutateCustomChords(instrument, cur => {
       const updated = [...cur];
       if (editingChord?.isCustom) {
@@ -233,6 +239,13 @@ export default function SongChordPanel({ text, semitones = 0, useFlats = false, 
       return updated;
     }));
     if (editingChord?.isCustom) onCustomRemoved?.(editingChord.originalName, editingChord.originalFrets);
+    // The shape just edited is the one this song shows, so the song follows it:
+    // a song remembers its choice by the frets, and those may have just changed.
+    const prefKey = chordPrefKey(instrument, editingChord.originalName);
+    const followsAlready = editingChord.isCustom && chordPrefs?.[prefKey] == null;
+    if (chord.name === editingChord.originalName && !followsAlready && chordPrefs?.[prefKey] !== shapeKey(chord)) {
+      onChordPrefsChange?.({ ...chordPrefs, [prefKey]: shapeKey(chord) });
+    }
     setEditingChord(null);
   }
 
@@ -246,23 +259,35 @@ export default function SongChordPanel({ text, semitones = 0, useFlats = false, 
       setImportFmtOpen(false);
       return;
     }
-    const shapeIdx = prefIndex(selectedChordName, group.shapes);
-    const shape = group.shapes[shapeIdx];
-    const fretsStr = shape.frets.map(f => f === -1 ? 'X' : String(f)).join('-');
-    const fingersStr = shape.fingers ? shape.fingers.join('') : '';
-    setEditingChord({ originalName: selectedChordName, originalFrets: shape.frets, isCustom: shape.type === 'custom', initialFretsStr: fretsStr, initialFingersStr: fingersStr });
-    setExpandedChord(null);
-    setAddingCustom(null);
-    setImportFmtOpen(false);
+    openEditForm(selectedChordName, group.shapes[prefIndex(selectedChordName, group.shapes)]);
   }
 
-  function handleDoubleClickChord(name, shapeIdx) {
-    if (readonly) return;
-    const group = groups.find(g => g.name === name);
-    if (!group) return;
-    const shape = group.shapes[shapeIdx];
+  // DOUBLE-CLICK (or double-tap) A DIAGRAM TO EDIT IT.
+  //
+  // Not onDoubleClick: the first click swaps the list for that chord's shapes,
+  // or the shapes back for the list, so the second lands on whatever is there
+  // now and the diagram never hears of it. Each diagram click leaves a note
+  // instead, and the panel takes a second click at the same spot, soon after,
+  // as the edit, before anything under it can react. The first click still acts
+  // at once; nothing waits to see whether another is coming.
+  const lastTapRef = useRef(null); // { name, shape, x, y, at }
+  function noteTap(e, name, shape) {
+    lastTapRef.current = { name, shape, x: e.clientX, y: e.clientY, at: e.timeStamp };
+  }
+  function catchSecondTap(e) {
+    const tap = lastTapRef.current;
+    lastTapRef.current = null;
+    if (!tap || readonly) return;
+    if (e.timeStamp - tap.at > 450 || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 25) return;
+    e.stopPropagation();
+    e.preventDefault();
+    setSelectedChordName(tap.name);
+    openEditForm(tap.name, tap.shape);
+  }
+
+  function openEditForm(name, shape) {
     const fretsStr = shape.frets.map(f => f === -1 ? 'X' : String(f)).join('-');
-    const fingersStr = shape.fingers ? shape.fingers.join('') : '';
+    const fingersStr = shape.fingers ? shape.fingers.map(f => f || 0).join('') : '';
     setEditingChord({ originalName: name, originalFrets: shape.frets, isCustom: shape.type === 'custom', initialFretsStr: fretsStr, initialFingersStr: fingersStr });
     setExpandedChord(null);
     setAddingCustom(null);
@@ -452,7 +477,7 @@ export default function SongChordPanel({ text, semitones = 0, useFlats = false, 
               return (
                 <div key={idx} className="relative group/s">
                   <div
-                    onClick={() => selectShape(pickerName, idx)}
+                    onClick={(e) => { if (!readonly) noteTap(e, pickerName, shape); selectShape(pickerName, idx); }}
                     className={`cursor-pointer select-none rounded-lg border p-0.5 transition-colors ${
                       isSelected
                         ? dark ? 'border-indigo-500 bg-indigo-950/50' : 'border-indigo-500 bg-white'
@@ -546,8 +571,7 @@ export default function SongChordPanel({ text, semitones = 0, useFlats = false, 
               return (
                 <div key={name} className="relative group">
                   <div
-                    onClick={!readonly ? () => { setSelectedChordName(name); setExpandedChord(name); } : undefined}
-                    onDoubleClick={!readonly ? (e) => { e.stopPropagation(); handleDoubleClickChord(name, selectedIdx); } : undefined}
+                    onClick={!readonly ? (e) => { noteTap(e, name, selectedShape); setSelectedChordName(name); setExpandedChord(name); } : undefined}
                     className={!readonly ? `cursor-pointer select-none rounded-lg border p-0.5 transition-colors ${
                       name === selectedChordName
                         ? 'border-indigo-500'
@@ -659,7 +683,7 @@ export default function SongChordPanel({ text, semitones = 0, useFlats = false, 
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full" onClickCapture={catchSecondTap}>
       {innerContent}
     </div>
   );
