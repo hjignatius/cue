@@ -3,6 +3,33 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.15 — 2026-12-20
+
+### Videos
+
+- **A graduation-cap button** beside the **?** in the Library lists all of
+  Cue's video lessons.
+- Two new ones: **Editing Songs** (8 min), and **Using the AI Tools** (10 min),
+  which is also under Settings → AI.
+- **Watch on YouTube**, at the foot of the YouTube window, opens YouTube again.
+
+### Editor
+
+- **Double-click or double-tap a chord diagram** to change its shape. The song
+  then uses the shape you changed.
+- A chord shape you add, change or delete shows at once in a chart with
+  **Imbed** on.
+- **Replace PDF** is above the sheet on a computer or tablet, not only in a
+  menu.
+
+### AI
+
+- **Transposing advice** works on a PDF whose chords Cue can move.
+- **Clean up** and **Detect structure** keep the song's first chord over its
+  word. It could slide to the start of the line.
+- Settings and the manual give the current address for a key,
+  platform.claude.com, and how to fill in its form.
+
 ## v2.1.14 — 2026-12-19
 
 ### Songbook import

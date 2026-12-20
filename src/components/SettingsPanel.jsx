@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, PlayCircle } from 'lucide-react';
 import { CloseCircle } from './CornerClose.jsx';
 import SupportCard from './SupportCard.jsx';
 import { usePrefs, AI_LEVELS, MUSIC_GENRES } from '../context/PrefsContext.jsx';
@@ -12,6 +12,7 @@ import { getApiKey, setApiKey, AI_TIERS, tierById } from '../lib/ai.js';
 import { dismissOnOutside } from '../utils/overlayDismiss.js';
 import { setsWithUnsentChanges } from '../utils/storage.js';
 import { useKeepData } from '../utils/keepData.js';
+import { AI_VIDEO } from '../utils/videoLink.js';
 
 const CHORD_SCALE_STEPS = [-30, -20, -10, 0, 10, 20, 30];
 
@@ -522,6 +523,14 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, init
               <p className={`text-[0.6875rem] ${muted}`}>
                 Enables the editor's <span className={`font-medium ${label}`}>AI</span> menu — find music online, clean up a pasted chart, and fill in song details. Paste a key from <span className={`font-medium ${label}`}>platform.claude.com → API keys</span>. It's stored only on this device, never in your exports or backups, and each request bills your own Anthropic account. Treat it like a password.
               </p>
+              <a
+                href={AI_VIDEO}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 py-1 text-sm font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+              >
+                <PlayCircle size={16} className="shrink-0" /> Watch how to get a key and use the AI tools (10 min)
+              </a>
               <div className="flex gap-2">
                 <input
                   // A real type="password" makes Chrome/Safari save the key as a

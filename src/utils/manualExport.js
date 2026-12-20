@@ -1,4 +1,4 @@
-import { GETTING_STARTED_VIDEO, SHARED_SET_VIDEO, IMPORTING_VIDEO, BOOKS_VIDEO, EDITING_VIDEO } from './videoLink.js';
+import { GETTING_STARTED_VIDEO, SHARED_SET_VIDEO, IMPORTING_VIDEO, BOOKS_VIDEO, EDITING_VIDEO, AI_VIDEO } from './videoLink.js';
 
 function manualHTML() {
   return `<!DOCTYPE html>
@@ -802,6 +802,8 @@ Bb,8-10-11-10,1243</pre>
 <!-- 8 -->
 <h1>8. AI Assistant</h1>
 <p>Cue has an optional <strong>AI</strong> assistant that helps with the fiddly parts of preparing songs and sets. It's powered by Claude and is entirely opt-in: it does nothing until you add your own Anthropic API key, and it only ever acts on <em>your</em> songs — it never fetches or reproduces copyrighted charts.</p>
+
+<p><strong>Watch it:</strong> a 10-minute <a href="${AI_VIDEO}" target="_blank" rel="noopener noreferrer">video on using the AI tools</a> (${AI_VIDEO.replace(/^https:\/\//, '')}) shows how to get a key, how to turn the tools on, and what each one does. It is also under <strong>Settings → AI</strong>.</p>
 
 <h2>Setting Up (Your API Key)</h2>
 <p>The AI features run on your own <strong>Anthropic API key</strong>, which you provide in <strong>Settings → AI</strong>:</p>
