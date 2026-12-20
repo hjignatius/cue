@@ -3,7 +3,7 @@ import { BOOKS_VIDEO } from '../utils/videoLink.js';
 import { dismissOnOutside } from '../utils/overlayDismiss.js';
 import { shelfTree, viewName, normalizeView } from '../utils/books.js';
 
-// The Library's switch: My songs, All songs, and every book — on its shelf, or
+// The Library's finder: My songs, All songs, and every book — on its shelf, or
 // under Books when it is on none (books.js). Each book and shelf has a ⋮ for
 // renaming it, moving it, or removing it (BookDialog). The button shows what
 // you are looking at and how many songs that is.
