@@ -7,7 +7,7 @@
 // not the chart's chords is refused, with the chord and its words named.
 //
 // Run: node scripts/chordGuardCheck.mjs
-import { chordSequence, chordChange, stripEmptyDirectives } from '../src/utils/chordGuard.js';
+import { chordSequence, chordChange, stripEmptyDirectives, trimBlankLines } from '../src/utils/chordGuard.js';
 import { convertToOver } from '../src/utils/chordStyle.js';
 
 let pass = 0, fail = 0;
@@ -84,6 +84,11 @@ check('non-breaking and zero-width spaces', stripEmptyDirectives('[F]a\n{c:\u00a
 check('two in a row make one break', stripEmptyDirectives('[F]a\n{c: }\n{c: }\n[C]b'), '[F]a\n\n[C]b');
 check('beside a blank line it just goes', stripEmptyDirectives('[F]a\n{c: }\n\n[C]b\n\n{c: }\n[G]c'), '[F]a\n\n[C]b\n\n[G]c');
 check('Windows line ends keep theirs', stripEmptyDirectives('[F]a\r\n{c: }\r\n[C]b'), '[F]a\r\n\r\n[C]b');
+
+// The answer's own blank lines go; the first chord stays over its word.
+check('the first chord line keeps its spaces', trimBlankLines('\n  \n      C\nOh when the\n\n'), '      C\nOh when the');
+check('a chart that starts at the margin is untouched', trimBlankLines('C\nOh when'), 'C\nOh when');
+check('nothing but blanks', trimBlankLines(' \n \n'), '');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

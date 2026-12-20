@@ -77,3 +77,10 @@ export function stripEmptyDirectives(text) {
   });
   return out.join('\n');
 }
+
+// Takes the blank lines off both ends of a model's answer, and nothing else.
+// A plain trim() also took the spaces in front of the FIRST chord line, so in a
+// chart with chords above the words the first chord slid to the left margin.
+export function trimBlankLines(text) {
+  return String(text ?? '').replace(/^(?:[^\S\n]*\n)+/, '').trimEnd();
+}

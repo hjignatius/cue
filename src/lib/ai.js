@@ -23,7 +23,7 @@ import { notePitchClass } from '../utils/notes.js';
 import { mmss } from '../utils/duration.js';
 import { MAX_CAPO } from '../utils/transpose.js';
 import { DURATION_RE, YOUTUBE_RE } from '../utils/songMetadata.js';
-import { stripEmptyDirectives } from '../utils/chordGuard.js';
+import { stripEmptyDirectives, trimBlankLines } from '../utils/chordGuard.js';
 import { tightenInlineChords, restoreHyphens, tightenSlashes } from '../utils/tightenChords.js';
 import { buildRequest, parseReply, expectedSections } from '../utils/writeSong.js';
 
@@ -367,7 +367,7 @@ async function streamClaude({ signal, atomic, onEnd, ...body }, onText, onSearch
         throw streamDropError(e);
       }
       onEnd?.({ stopReason, thought: think.length });
-      return acc.trim();
+      return trimBlankLines(acc); // not trim(): a chart's first chord line starts with spaces
     } finally {
       clearTimeout(idle);
       clearTimeout(hard);
@@ -624,7 +624,7 @@ export async function cleanUpChart(text, { symbols, model, onProgress, signal } 
   }, echoProgress(input, onProgress));
   const m = out.match(/^```[a-zA-Z]*\n([\s\S]*?)\n```$/);
   // And a chord the model spaced off its strum slashes again is put back on them.
-  return tightenSlashes(restoreHyphens((m ? m[1] : out).trim(), keep));
+  return tightenSlashes(restoreHyphens(trimBlankLines(m ? m[1] : out), keep));
 }
 
 // ── Detect structure ────────────────────────────────────────────────────────
@@ -663,7 +663,7 @@ export async function detectStructure(text, { model, onProgress, signal } = {}) 
     messages: [{ role: 'user', content: text }],
   }, echoProgress(text, onProgress));
   const m = out.match(/^```[a-zA-Z]*\n([\s\S]*?)\n```$/);
-  return (m ? m[1] : out).trim();
+  return trimBlankLines(m ? m[1] : out);
 }
 
 // ── Condense (fit to page) ──────────────────────────────────────────────────
