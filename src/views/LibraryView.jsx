@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Search, XCircle, Plus, Upload, Trash2, Merge, ChevronRight, Music, Download, GripVertical, Pencil, DownloadCloud, Link2, Settings, Archive, SquarePen, Tv, Copy, UploadCloud, CloudOff, Share, ListPlus, Sparkles, Loader2, Library, FileStack, FileText, Scissors, ArrowDownAZ, Columns2, QrCode as QrCodeIcon, ScanQrCode, UserPlus, UserMinus, BookPlus, PlayCircle, ListMusic, PenLine } from 'lucide-react';
+import { Search, XCircle, Plus, Upload, Trash2, Merge, ChevronRight, Music, Download, GripVertical, Pencil, DownloadCloud, Link2, Settings, Archive, SquarePen, Tv, Copy, UploadCloud, CloudOff, Share, ListPlus, Sparkles, Loader2, Library, FileStack, FileText, Scissors, ArrowDownAZ, Columns2, QrCode as QrCodeIcon, ScanQrCode, UserPlus, UserMinus, BookPlus, PlayCircle, ListMusic, PenLine, GraduationCap } from 'lucide-react';
 import { CloseCircle } from '../components/CornerClose.jsx';
 import { hasApiKey, suggestSetOrder, estimateSetTime, suggestSongsToLearn, findDuplicateSongs, suggestSongsForSet, escalatedTierLabel } from '../lib/ai.js';
 import { AiCaution, AiProgress } from '../components/AiCaution.jsx';
@@ -37,6 +37,7 @@ import PublishSetDialog from '../components/PublishSetDialog.jsx';
 import SettingsPanel from '../components/SettingsPanel.jsx';
 import ShareSetDialog from '../components/ShareSetDialog.jsx';
 import GetCueDialog from '../components/GetCueDialog.jsx';
+import VideosDialog from '../components/VideosDialog.jsx';
 import PassOnSetDialog from '../components/PassOnSetDialog.jsx';
 import QrScanDialog from '../components/QrScanDialog.jsx';
 import { tokenFromShareInput } from '../utils/shareLink.js';
@@ -2454,6 +2455,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
   const [setPickerSearch, setSetPickerSearch] = useState(''); // filter for the picker list
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [getCueOpen, setGetCueOpen] = useState(false);
+  const [videosOpen, setVideosOpen] = useState(false);
   // Which section Settings should arrive on. 'ai' for the routes that open it
   // BECAUSE no key is saved; null for the plain gear, which opens everything shut.
   const [settingsSection, setSettingsSection] = useState(null);
@@ -2981,6 +2983,13 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
                 <RoundButton size={ROUND_SIZE_ACTION} label="Open user manual" title="Open user manual" fill={headerFill} onActivate={openManualPDF}>
                   <span className="font-bold leading-none" style={{ fontSize: 20 }}>?</span>
                 </RoundButton>
+                {/* A fifth circle runs into the title on a 320px phone, so it
+                    steps aside there; the manual links every video too. */}
+                <span className="inline-flex max-[359px]:hidden">
+                  <RoundButton size={ROUND_SIZE_ACTION} label="Videos" title="Videos: short lessons on using Cue" fill={headerFill} onActivate={() => setVideosOpen(true)}>
+                    <GraduationCap size={23} />
+                  </RoundButton>
+                </span>
                 <RoundButton size={ROUND_SIZE_ACTION} label="Settings" title="Settings" fill={headerFill} onActivate={() => { setSettingsSection(null); setSettingsOpen(true); }}>
                   <Settings size={22} />
                 </RoundButton>
@@ -3424,6 +3433,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
 
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} initialSection={settingsSection} />
       {getCueOpen && <GetCueDialog onClose={() => setGetCueOpen(false)} />}
+      {videosOpen && <VideosDialog onClose={() => setVideosOpen(false)} />}
 
       {/* Suggest songs to learn — grounded recommendations from instrument +
           level + taste + library. Discovery only: each pick links out to a real

@@ -22,3 +22,12 @@ export const GETTING_STARTED_VIDEO = 'https://youtu.be/VVmBNPqrxv8';
 export const SHARED_SET_VIDEO = 'https://youtu.be/QOZk9ldsMII';
 export const IMPORTING_VIDEO = 'https://youtu.be/ObCt_2R1aT0';
 export const BOOKS_VIDEO = 'https://youtu.be/429haHwE3q0';
+
+// All of them, in the order a new player needs them, for the graduation-cap
+// button in the Library header (VideosDialog.jsx). A new video goes here too.
+export const VIDEOS = [
+  { title: 'Getting Started', minutes: 6, about: 'From your first song to playing on stage', url: GETTING_STARTED_VIDEO },
+  { title: 'Bringing Songs into Cue', minutes: 8, about: 'Files, pasted songs, PDFs and whole songbooks', url: IMPORTING_VIDEO },
+  { title: 'Books, Shelves and My Songs', minutes: 4, about: 'Keeping a big library in order', url: BOOKS_VIDEO },
+  { title: 'Playing from a Shared Set', minutes: 4, about: 'Copy its songs, follow or lead the band', url: SHARED_SET_VIDEO },
+];
