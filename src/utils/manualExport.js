@@ -312,15 +312,15 @@ function manualHTML() {
 <p><strong>Which key the Library shows:</strong> the key beside each song title — and the key used for search, the <em>By Key</em> sort, and the key filter — is the song's <strong>View Key</strong> (the key you actually perform it in). If a song has no View Key set, its written key is used instead. So a song written in C but set to play in G shows, sorts, and is found as <strong>G</strong>. Hover the key to see the original written key when the two differ.</p>
 
 <h2>My Songs, Books &amp; Shelves</h2>
-<p>A songbook of hundreds of songs shouldn't bury the ones you actually play, so the Library keeps them apart. Tap the line under the <strong>Library</strong> heading to open its switch:</p>
+<p>A songbook of hundreds of songs shouldn't bury the ones you actually play, so the Library keeps them apart. Tap the line under the <strong>Library</strong> heading to open the <strong>finder</strong>, where you choose which songs you see:</p>
 <ul>
   <li><strong>My songs</strong> — the songs you made or imported yourself, plus any song from a book that you have used.</li>
   <li><strong>All songs</strong> — everything, books included.</li>
   <li><strong>A book</strong> — the songs of one book.</li>
   <li><strong>A shelf</strong> — the songs of every book on that shelf. Shelves are yours to name, such as Club or Christmas. Tap <strong>New shelf</strong> to make one. A book doesn't have to be on a shelf.</li>
 </ul>
-<p><strong>Watch it:</strong> a 4-minute <a href="${BOOKS_VIDEO}" target="_blank" rel="noopener noreferrer">video on books, shelves and My songs</a> (${BOOKS_VIDEO.replace(/^https:\/\//, '')}) shows the switch, how a book's song becomes one of yours, Add to Book, and shelves. It is also at the foot of the switch.</p>
-<p><strong>How a song from a book becomes one of My songs.</strong> It does so when you put it in a set of your own, ink it, or choose <strong>Add to My songs</strong> from its ⋮ menu (<strong>Take out of My songs</strong> undoes that). Editing it does not. It stays in its book as well: it is one song, seen in both places.</p>
+<p><strong>Watch it:</strong> a 4-minute <a href="${BOOKS_VIDEO}" target="_blank" rel="noopener noreferrer">video on books, shelves and My songs</a> (${BOOKS_VIDEO.replace(/^https:\/\//, '')}) shows the finder, how a book's song gets into My songs, Add to Book, and shelves. It is also at the foot of the finder.</p>
+<p><strong>How a song from a book becomes one of My songs.</strong> It does so when you put it in a set of your own, ink it, or choose <strong>Add to My songs</strong> from its ⋮ menu (<strong>Take out of My songs</strong> undoes that). Just editing it does not add it. It stays in its book as well: it is one song, seen in both places.</p>
 <p><strong>Books get there in four ways:</strong> from a songbook PDF (see <em>Importing PDFs</em>), by putting a single PDF song into a book as you import it, by choosing a book when you copy someone's shared set, or with <strong>Add to Book</strong>.</p>
 <p><strong>Add to Book</strong> is <strong>Book…</strong> in the <strong>Add to…</strong> menu under the song list. Tick the songs you want in whichever list you're in, tap <strong>Add to…</strong>, then <strong>Book…</strong>, and choose where they go in <strong>Add to</strong>: a book you have, or <strong>New book…</strong> with a shelf if you like. Ticked in a book, you can also choose <strong>My songs</strong>.</p>
 <ul>
@@ -330,7 +330,7 @@ function manualHTML() {
   <li>The window says what it did, and <strong>Open the book</strong> takes you there.</li>
 </ul>
 <p><strong>Delete in a book's list</strong> takes the ticked songs out of that book. A song that's also in My songs or another book stays there; one that's only in this book, and that you've never used, is deleted. The window says which is which before anything happens, and <strong>Delete everywhere instead</strong> is there if you want the songs gone from every list. A book left with no songs goes by itself. In My songs, All songs or a shelf, Delete deletes the songs everywhere, as before.</p>
-<p><strong>A book's or shelf's ⋮ menu</strong> in the switch opens its window. There you can rename it, and put a book on a shelf, a new one included. The buttons on one line below that are:</p>
+<p><strong>A book's or shelf's ⋮ menu</strong> in the finder opens its window. There you can rename it, and put a book on a shelf, a new one included. The buttons on one line below that are:</p>
 <ul>
   <li><strong>Merge…</strong> — moves every song of this book into another book and removes this one. No songs are removed.</li>
   <li><strong>Save</strong> — keeps your changes. The X in the corner leaves without saving.</li>
