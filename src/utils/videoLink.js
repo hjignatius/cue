@@ -15,6 +15,9 @@
 // finder, how a book's song becomes one of My songs, Add to Book, a book's
 // window, and New shelf. Linked from the foot of the finder and the manual.
 //
+// The editing video: 8 minutes on changing a song in the editor: its details,
+// chords and styling, chord shapes, and PDF songs. Linked from the manual.
+//
 // Hosted there rather than shipped with Cue: Cue keeps a copy of itself on
 // every device for offline use, and a 19 MB video in that copy would ride
 // along with every install and update.
@@ -22,12 +25,14 @@ export const GETTING_STARTED_VIDEO = 'https://youtu.be/VVmBNPqrxv8';
 export const SHARED_SET_VIDEO = 'https://youtu.be/QOZk9ldsMII';
 export const IMPORTING_VIDEO = 'https://youtu.be/ObCt_2R1aT0';
 export const BOOKS_VIDEO = 'https://youtu.be/429haHwE3q0';
+export const EDITING_VIDEO = 'https://youtu.be/744-pcqZCDY';
 
 // All of them, in the order a new player needs them, for the graduation-cap
 // button in the Library header (VideosDialog.jsx). A new video goes here too.
 export const VIDEOS = [
   { title: 'Getting Started', minutes: 6, about: 'From your first song to playing on stage', url: GETTING_STARTED_VIDEO },
   { title: 'Bringing Songs into Cue', minutes: 8, about: 'Files, pasted songs, PDFs and whole songbooks', url: IMPORTING_VIDEO },
+  { title: 'Editing Songs', minutes: 8, about: 'Words, chords, chord shapes and PDFs', url: EDITING_VIDEO },
   { title: 'Books, Shelves and My Songs', minutes: 4, about: 'Keeping a big library in order', url: BOOKS_VIDEO },
   { title: 'Playing from a Shared Set', minutes: 4, about: 'Copy its songs, follow or lead the band', url: SHARED_SET_VIDEO },
 ];

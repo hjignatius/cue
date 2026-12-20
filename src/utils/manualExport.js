@@ -1,4 +1,4 @@
-import { GETTING_STARTED_VIDEO, SHARED_SET_VIDEO, IMPORTING_VIDEO, BOOKS_VIDEO } from './videoLink.js';
+import { GETTING_STARTED_VIDEO, SHARED_SET_VIDEO, IMPORTING_VIDEO, BOOKS_VIDEO, EDITING_VIDEO } from './videoLink.js';
 
 function manualHTML() {
   return `<!DOCTYPE html>
@@ -476,6 +476,8 @@ function manualHTML() {
 <!-- 5 -->
 <h1>5. The Editor</h1>
 <p>Tap a song in the Library to open it. Tap <strong>New Song</strong> in the Library panel header to start a blank song.</p>
+
+<p><strong>Watch it:</strong> an 8-minute <a href="${EDITING_VIDEO}" target="_blank" rel="noopener noreferrer">video on editing songs</a> (${EDITING_VIDEO.replace(/^https:\/\//, '')}) shows a song's details, its words and chords, styling, the chord shape editor, and PDF songs.</p>
 
 <h2>Metadata Bar</h2>
 <p>Below the header, a row of fields describes the song:</p>
