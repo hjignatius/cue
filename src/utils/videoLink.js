@@ -21,6 +21,10 @@
 // The AI video: 10 minutes on getting a key, turning the AI tools on, and what
 // each one does. Linked from Settings → AI and the manual.
 //
+// The app video: 5 minutes on making Cue an app, a chapter for each kind of
+// device. Linked under the install steps (InstallTips.jsx: Get Cue and a shared
+// set's landing screen) and the manual.
+//
 // Hosted there rather than shipped with Cue: Cue keeps a copy of itself on
 // every device for offline use, and a 19 MB video in that copy would ride
 // along with every install and update.
@@ -30,10 +34,12 @@ export const IMPORTING_VIDEO = 'https://youtu.be/ObCt_2R1aT0';
 export const BOOKS_VIDEO = 'https://youtu.be/429haHwE3q0';
 export const EDITING_VIDEO = 'https://youtu.be/744-pcqZCDY';
 export const AI_VIDEO = 'https://youtu.be/UX-wsav1NCE';
+export const INSTALL_VIDEO = 'https://youtu.be/zomANhzXZcA';
 
 // All of them, in the order a new player needs them, for the graduation-cap
 // button in the Library header (VideosDialog.jsx). A new video goes here too.
 export const VIDEOS = [
+  { title: 'Make Cue an App', minutes: 5, about: 'On an iPhone, iPad, Mac, Android or Windows', url: INSTALL_VIDEO },
   { title: 'Getting Started', minutes: 6, about: 'From your first song to playing on stage', url: GETTING_STARTED_VIDEO },
   { title: 'Bringing Songs into Cue', minutes: 8, about: 'Files, pasted songs, PDFs and whole songbooks', url: IMPORTING_VIDEO },
   { title: 'Editing Songs', minutes: 8, about: 'Words, chords, chord shapes and PDFs', url: EDITING_VIDEO },

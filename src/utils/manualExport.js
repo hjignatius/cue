@@ -1,4 +1,4 @@
-import { GETTING_STARTED_VIDEO, SHARED_SET_VIDEO, IMPORTING_VIDEO, BOOKS_VIDEO, EDITING_VIDEO, AI_VIDEO } from './videoLink.js';
+import { GETTING_STARTED_VIDEO, SHARED_SET_VIDEO, IMPORTING_VIDEO, BOOKS_VIDEO, EDITING_VIDEO, AI_VIDEO, INSTALL_VIDEO } from './videoLink.js';
 
 function manualHTML() {
   return `<!DOCTYPE html>
@@ -257,11 +257,12 @@ function manualHTML() {
 <p>Cue runs in any browser tab, but added to the device as an app it gets its own icon, opens full screen without the browser's bars, and keeps working offline. How to add it:</p>
 <table>
   <tr><th>Device</th><th>How</th></tr>
-  <tr><td><strong>iPhone or iPad</strong></td><td>Open Cue in Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</td></tr>
-  <tr><td><strong>Mac</strong></td><td>In Safari, <strong>File → Add to Dock</strong>. In Chrome, the install icon at the right of the address bar.</td></tr>
+  <tr><td><strong>iPhone or iPad</strong></td><td>Open Cue in Safari and tap <strong>Share</strong>. On a newer iPhone, Share is under the small lines at the left of the address. Then tap <strong>Add to Home Screen</strong>; if it isn't in the list, tap <strong>View More</strong>. Leave <strong>Open as Web App</strong> on, and tap <strong>Add</strong>.</td></tr>
+  <tr><td><strong>Mac</strong></td><td>In Safari, click <strong>Share</strong>, then <strong>Add to Dock</strong> (or <strong>File → Add to Dock</strong>; it needs macOS Sonoma or newer). In Chrome, the <strong>Install</strong> button at the right of the address bar.</td></tr>
   <tr><td><strong>Android</strong></td><td>In Chrome, open the <strong>⋮</strong> menu and choose <strong>Add to Home screen</strong> or <strong>Install app</strong>.</td></tr>
-  <tr><td><strong>Windows</strong></td><td>In Chrome or Edge, the install icon at the right of the address bar.</td></tr>
+  <tr><td><strong>Windows</strong></td><td>In Chrome or Edge, the <strong>Install</strong> button at the right of the address bar. If it isn't there: in Chrome, <strong>⋮ → Cast, save, and share → Install Cue</strong>; in Edge, <strong>⋯ → More tools → Apps → Install Cue</strong>.</td></tr>
 </table>
+<p><strong>Watch it:</strong> a 5-minute <a href="${INSTALL_VIDEO}" target="_blank" rel="noopener noreferrer">video on making Cue an app</a> (${INSTALL_VIDEO.replace(/^https:\/\//, '')}) shows each device, step by step. It is also under the install steps in the Get Cue window.</p>
 <p><strong>Get Cue.</strong> When someone asks to try Cue, tap the <strong>Cue</strong> title in the top-left of the Library — the small QR mark beside it is the hint. It opens a window with the link to Cue itself (no set attached), <strong>Copy</strong> and <strong>Share</strong> buttons, and a QR code they can point a phone camera at. <strong>Share</strong> opens the device's share menu, so you can AirDrop the link to a phone beside you. Under the code, <strong>Copy image</strong> puts the code on the clipboard to paste into a message, and <strong>Save as PDF</strong> writes a printable sheet. The same install steps as above are listed in the window, so you can talk them through making it an app instead of leaving it in a browser tab. On a phone held upright the QR mark is left off for space, but tapping the title still opens the window.</p>
 <div class="tip"><strong>Note:</strong> An app added to an iPhone or iPad keeps its own storage, separate from Safari. Anything saved while using Cue in a Safari tab — songs, sets, bookmarks — does not appear in the app. Add Cue as an app first, then use it there.</div>
 

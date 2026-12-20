@@ -3,6 +3,19 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.16 — 2026-12-20
+
+### Making Cue an app
+
+- **A new video, Make Cue an App** (5 min), shows how on an iPhone, iPad,
+  Mac, Android phone or Windows PC, a chapter for each. It is in the videos
+  list, under the install steps in Get Cue and on a shared set's page, and in
+  the manual.
+- **Clearer install steps.** On a newer iPhone, Share is under the small lines
+  beside the address, and Add to Home Screen may need **View More**. On a Mac,
+  Safari's Share menu has **Add to Dock**. On Windows, the menus are named in
+  case the Install button isn't showing.
+
 ## v2.1.15 — 2026-12-20
 
 ### Videos
