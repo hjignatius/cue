@@ -1,4 +1,4 @@
-import { GETTING_STARTED_VIDEO, SHARED_SET_VIDEO, IMPORTING_VIDEO, BOOKS_VIDEO, EDITING_VIDEO, AI_VIDEO, INSTALL_VIDEO } from './videoLink.js';
+import { GETTING_STARTED_VIDEO, SHARED_SET_VIDEO, IMPORTING_VIDEO, BOOKS_VIDEO, EDITING_VIDEO, AI_VIDEO, INSTALL_VIDEO, EXPORT_VIDEO } from './videoLink.js';
 
 function manualHTML() {
   return `<!DOCTYPE html>
@@ -346,6 +346,7 @@ function manualHTML() {
   <li><strong>Replace library</strong> — clears all current songs and sets, then loads the backup exactly as it was. Use this when moving to a new device or doing a clean restore.</li>
   <li><strong>Merge into library</strong> — adds all songs and sets from the backup alongside what you already have. No existing data is removed; duplicate titles will appear as separate entries.</li>
 </ul>
+<p><strong>Watch it:</strong> a 5-minute <a href="${EXPORT_VIDEO}" target="_blank" rel="noopener noreferrer">video on exporting and backups</a> (${EXPORT_VIDEO.replace(/^https:\/\//, '')}) shows a backup being made and restored, and what Replace and Merge do.</p>
 <div class="tip"><strong>Tip:</strong> Keep a dated backup before major changes or when moving to a new device. A backup file can be stored in iCloud Drive, Dropbox, or emailed to yourself for safekeeping.</div>
 
 <h2>Importing Songs</h2>
@@ -610,15 +611,16 @@ G|----0------7----|</pre>
   <li><strong>Discard</strong> — drops changes and returns to the library</li>
   <li><strong>Keep editing</strong> — closes the dialog and stays in the editor</li>
 </ul>
-<p>To export a single song, tick the song in the Library panel and use <strong>Export ▾</strong> to download it as ChordPro (<code>.cho</code>) or JSON. PDF export is available for full sets via the Setlist column. <em>JSON is the format that keeps everything</em> — lyric styling, per-song display settings, and the file behind a PDF lead sheet; ChordPro keeps only chords and lyrics, so a PDF song exports as an empty chart.</p>
+<p>To export songs, tick them in the Library panel and use <strong>Export ▾</strong>: <strong>PDF</strong>, <strong>PDF + Chord Charts</strong>, <code>.json</code>, <strong>Share…</strong> (where the device can share files), and ChordPro — a <code>.cho</code> file for one song, or a ZIP of <code>.cho</code> files for several. <em>JSON is the format that keeps everything</em> — lyric styling, per-song display settings, and the file behind a PDF lead sheet; ChordPro keeps only chords and lyrics, so a PDF song exports as an empty chart.</p>
+<p><strong>Watch it:</strong> a 5-minute <a href="${EXPORT_VIDEO}" target="_blank" rel="noopener noreferrer">video on exporting and backups</a> (${EXPORT_VIDEO.replace(/^https:\/\//, '')}) shows each kind of export, where the file goes on each device, and the save folder.</p>
 
 <h2>PDF Export &amp; Chord Charts</h2>
-<p>PDF export is available from <strong>Export ▾</strong> in the <strong>Setlist column</strong>. Select a set, then choose from the Export menu:</p>
+<p>A set's export is in <strong>Export ▾</strong> at the top of the <strong>Sets</strong> column. Tick a set, then choose from the Export menu:</p>
 <ul>
   <li><strong>PDF</strong> — all songs in the set as consecutive A4 pages, each with title, artist, key, tempo, and chord/lyric content.</li>
   <li><strong>PDF + Chord Charts</strong> — same as above, plus a single <em>Chord Reference</em> page at the end listing every unique chord across the entire set as a fretboard diagram, drawn for the instrument chosen in <strong>Settings → Chord instrument</strong> (Ukulele, Baritone, or Guitar). Diagrams respect your preferred voicings and any custom chord shapes you have defined.</li>
   <li><strong>JSON bundle</strong> — the set and all its songs in one portable file.</li>
-  <li><strong>Setlist</strong> — a plain-text numbered list of song titles, suitable for printing or sharing.</li>
+  <li><strong>Setlist (.csv)</strong> — a spreadsheet file of the set's songs in order, with each one's title, artist and key. It works on one set at a time.</li>
 </ul>
 <div class="tip"><strong>Tip:</strong> The exported set PDF honors each song's View Key — every song prints in its saved display key, matching Present mode. Songs with no View Key set print in their written key. The stored chords are never changed either way.</div>
 <div class="tip"><strong>Tip:</strong> Each song also prints in its own <strong>Format</strong>, as Present shows it: an <strong>Inline</strong> song prints with its chords in brackets inside the words, an <strong>Over Lyrics</strong> song with its chords above them.</div>
@@ -645,9 +647,8 @@ G|----0------7----|</pre>
 <h2>Exporting &amp; Importing Custom Chords</h2>
 <p>Custom chord shapes are stored on the device rather than in the cloud. A <strong>Backup</strong> carries them — every instrument's, plus the built-ins you have deleted — so restoring a backup on another device brings your chord library with it. The buttons in the Chords panel footer move or share <em>one</em> instrument's shapes on their own, which is what you want for sending a few shapes to someone else rather than copying a whole library.</p>
 <ul>
-  <li><strong>Import ▾</strong> — opens a format picker. Choose <strong>CSV</strong> to import from a spreadsheet-friendly file, or <strong>JSON</strong> to import from a previously exported Cue chord library. Cue merges incoming shapes into your existing library — exact duplicates are silently skipped. A summary confirms how many shapes were added.</li>
-  <li><strong>Export ▾</strong> — opens a format picker. Choose <strong>JSON</strong> to save your chord library as <code>cue-chords-YYYY-MM-DD.json</code>, or <strong>CSV</strong> to save as a comma-separated file. The Export button is grayed out when no custom shapes are defined.</li>
-  <li><strong>Starter ↑</strong> — downloads the full set of built-in chord shapes as a CSV file. Use it as a starting point or template when building your own custom chord library.</li>
+  <li><strong>Export</strong> — saves every shape the Chords panel uses for this instrument, Cue's own and yours, as a spreadsheet file, <code>cue-chords-YYYY-MM-DD.csv</code>. Its first line names the instrument.</li>
+  <li><strong>Import ▾</strong> — opens a format picker. Choose <strong>CSV</strong> for a spreadsheet file like the one Export saves, or <strong>JSON</strong> for a chord library saved by an older Cue. Cue adds the incoming shapes to your library — shapes you already have are skipped. A summary says how many were added.</li>
 </ul>
 <h3>CSV Format</h3>
 <p>Each row in the CSV file represents one chord shape: <code>Name,Frets,Fingers</code>. The Fingers column is optional.</p>
@@ -655,7 +656,8 @@ G|----0------7----|</pre>
 G,0-2-3-2,0213
 Bb,8-10-11-10,1243</pre>
 <p>Frets are dash-separated numbers in string order — 4 values for ukulele/baritone (e.g. G · C · E · A), 6 for guitar (E · A · D · G · B · E). Use <code>0</code> for open, <code>X</code> for muted. Fingers are optional (no dashes): 1=index, 2=middle, 3=ring, 4=pinky. Custom shapes belong to the active <strong>Chord instrument</strong> — export/import while that instrument is selected.</p>
-<div class="tip"><strong>Tip:</strong> Download the <strong>Starter</strong> CSV to see the built-in chord shapes in spreadsheet form. Edit them in any spreadsheet app and import your changes back into Cue. Export to iCloud Drive or email to yourself before switching devices.</div>
+<div class="tip"><strong>Tip:</strong> Open an exported file in any spreadsheet app to see the shapes, change them or add your own, then import it back into Cue.</div>
+<p><strong>Watch it:</strong> a 5-minute <a href="${EXPORT_VIDEO}" target="_blank" rel="noopener noreferrer">video on exporting and backups</a> (${EXPORT_VIDEO.replace(/^https:\/\//, '')}) ends with the chord shapes being exported and imported.</p>
 
 <!-- 7 -->
 <h1>7. Present Mode</h1>
@@ -1008,9 +1010,9 @@ Pulling will discard them. Continue?</pre>
 <p>Import a backup file via <strong>Import</strong> to restore all songs and sets in one step.</p>
 
 <h2>Chord Library Export (.json / .csv)</h2>
-<p>A snapshot of all custom chord shapes, created by <strong>Export ▾</strong> in the Chords panel. The JSON format:</p>
+<p>The chord shapes of one instrument. <strong>Export</strong> in the Chords panel saves a CSV with one shape per row: <code>Name,Frets,Fingers</code> (Fingers optional), after a first line starting with <code>#</code> that names the instrument. Older Cues saved JSON instead:</p>
 <pre>{ "type": "cue-chords", "version": 1, "chords": [ ... ] }</pre>
-<p>The CSV format has one shape per row: <code>Name,Frets,Fingers</code> (Fingers optional). Import either format via <strong>Import ▾</strong> in the Chords panel footer. Song and set imports (via the main header Import button) do not accept chord library files — use the Chords panel Import button instead.</p>
+<p>Import either format via <strong>Import ▾</strong> in the Chords panel footer. Song and set imports (via the main header Import button) do not accept chord library files — use the Chords panel Import button instead.</p>
 
 <!-- 11 -->
 <h1>11. Keyboard Shortcuts</h1>
