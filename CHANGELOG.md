@@ -3,6 +3,18 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.17 — 2026-12-21
+
+### Exporting and backups
+
+- **A new video, Exporting and Backups** (5 min): a song's and a set's Export
+  menu, where the file goes on each device, the save folder, making and
+  restoring a backup, and saving chord shapes. It is in the videos list and in
+  the manual.
+- **The manual's export pages are up to date.** Songs export to PDF too, a
+  set's Setlist is a spreadsheet file, and the Chords panel's Export saves one
+  spreadsheet file of every shape it uses.
+
 ## v2.1.16 — 2026-12-20
 
 ### Making Cue an app
