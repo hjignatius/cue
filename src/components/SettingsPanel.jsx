@@ -599,8 +599,7 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, init
               <p className={`text-xs ${muted}`}>
                 Every AI action bills your own Anthropic account, so this is your call. <span className={`font-medium ${label}`}>Try again — smarter</span> re-runs a single
                 answer one step above this setting; on the top setting there is nothing
-                above it, so that link doesn't appear. A cheaper tier is planned once
-                Cue can offer a free one.
+                above it, so that link doesn't appear.
               </p>
             </div>
 
