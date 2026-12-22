@@ -18,6 +18,7 @@
 
 import { isChordLine, isTabLine, CHORD_PREFIX } from './visualImport.js';
 import { transposeChord } from './transpose.js';
+import { withChordSigns } from './musicSigns.js';
 
 // Runs this close in height are on one row.
 const ROW_TOLERANCE = 0.3;      // of the text's size
@@ -216,7 +217,7 @@ const median = (xs) => {
  * thing printed on its row, and `bold`/`italic` where only the font file says.
  */
 export function chordSpots(items = [], { styles = {}, measure } = {}) {
-  const rows = rowsOf(items, measure);
+  const rows = rowsOf(withChordSigns(items), measure);
   const usual = median(rows.map(r => r.size));
   const spots = [];
   const taken = new Set();

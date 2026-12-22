@@ -11,6 +11,7 @@ import { chordSpots, transposePrinted, withoutSection } from '../src/utils/pdfCh
 import { findGrid, findGrids, gridsInPaths, labelsOver, boxOnPage, readShape, nameShape, spellsShape, chordTables, alike, joined } from '../src/utils/pdfChordDiagrams.js';
 import { shapesForName } from '../src/utils/chordLookup.js';
 import { scrambledFonts, readItems, saysLetters } from '../src/utils/pdfGlyphText.js';
+import { withChordSigns } from '../src/utils/musicSigns.js';
 import { GLYPH_PRINTS } from '../src/data/glyphPrints.js';
 
 let pass = 0, fail = 0;
@@ -55,6 +56,19 @@ check('"Intro:" with beats in parentheses and "C/ [stop]"',
 check('"[stop]" keeps the chords after it where they were printed',
   chordSpots([run('[stop] G', 0)]).map(s => [s.text, s.x]), [['G', 42]]);
 check('a chord in brackets in a lyric is still a chord', names([run('[G]Over the [stop] river', 0)]), ['G']);
+
+// Sheet music: the letter in a text font, its flat or sharp a sign from the
+// notation program's own font, which was dropped (Bb read as B).
+check('a flat from a music font', names([run('B', 0), run('\ue0b4', 6), run('C', 40)]), ['B♭', 'C']);
+check('a sharp from a music font, then a raised ending',
+  names([run('F', 0), run('\ue0b2', 6), run('C', 60), { ...run('7', 12, 104), transform: [7, 0, 0, 7, 12, 104] }]), ['F♯7', 'C']);
+check('the standard music fonts\' signs', names([run('E', 0), run('\ue260', 6), run('G', 40), run('\ued62', 46)]), ['E♭', 'G♯']);
+const raised = (str, x) => ({ ...run(str, x, 103), width: str.length * 6 });
+check('a sharp fifth, its sign between the figures',
+  names([run('A', 0), raised('7', 6), raised('\ue0b2', 12), raised('5', 18), run('D', 60)]), ['A7♯5', 'D']);
+check('...typed as b and # for a chart', withChordSigns([run('B', 0), run('\ue0b4', 6)], { typed: true }).map(i => i.str), ['B', 'b']);
+check('the same code away from a chord is left alone', withChordSigns([run('B', 0), run('\ue0b4', 60)])[1].str, '\ue0b4');
+check('B flat up a tone is C', transposePrinted('B♭', 2), 'C');
 
 // White Sandy Beach: the bass set small and in lower case, "F/c |F . . F/g".
 check('"F/c" is a chord', names([run('Intro: F/c |F . . F/g |F', 0)]), ['F/c', 'F', 'F/g', 'F']);

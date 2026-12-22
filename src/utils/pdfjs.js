@@ -4,6 +4,8 @@
 // PWA. (Stage 1b: the hand-rolled service worker must precache pdfjs' hashed
 // chunk AND this worker file via the build manifest so PDFs render offline.)
 
+import { withChordSigns } from './musicSigns.js';
+
 let _pdfjsPromise = null;
 
 export function loadPdfjs() {
@@ -61,6 +63,7 @@ export async function extractSheetPages(data) {
   for (let p = 1; p <= doc.numPages; p++) {
     const page = await doc.getPage(p);
     const content = await page.getTextContent();
+    content.items = withChordSigns(content.items, { typed: true });
     const links = (await page.getAnnotations())
       .filter(a => a.url && Array.isArray(a.rect))
       .map(a => ({ url: a.url, bottom: Math.min(a.rect[1], a.rect[3]), top: Math.max(a.rect[1], a.rect[3]) }));
@@ -102,6 +105,7 @@ export async function extractSongbookPages(data, { onPage, signal } = {}) {
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { code: 'aborted' });
     const page = await doc.getPage(p);
     const content = await page.getTextContent();
+    content.items = withChordSigns(content.items, { typed: true });
     const notes = (await page.getAnnotations()).filter(a => Array.isArray(a.rect));
     const links = notes
       .filter(a => a.url)
