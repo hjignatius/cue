@@ -3,6 +3,18 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.18 — 2026-12-22
+
+### Chords in sheet-music PDFs
+
+- **Flats and sharps are read in more sheet music.** Some notation programs
+  print a chord's ♭ or ♯ in a music font of their own, and Cue skipped it: Bb
+  was read as B, and F♯m as Fm. Chords like A7♯5 are read too.
+
+### Settings
+
+- The AI Model note and the Support card are reworded.
+
 ## v2.1.17 — 2026-12-21
 
 ### Exporting and backups
