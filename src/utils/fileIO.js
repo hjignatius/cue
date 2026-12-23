@@ -3,6 +3,7 @@ import { zipSync } from 'fflate';
 import { saveFilePicker } from './filePicker.js';
 import { loadSongs, loadSets, loadBooks, collectPdfBackups, SCHEMA_VERSION } from './storage.js';
 import { APP_VERSION } from './appVersion.js';
+import { noteBackup } from './backupReminder.js';
 import { loadAllAnnotations, inkFor } from './annotations.js';
 import { loadSavedShares } from './sharedBookmarks.js';
 import { convertToBrackets, detectChordStyle } from './chordStyle.js';
@@ -500,13 +501,17 @@ export async function importJson() {
 // Shared with me list (`sharedWithMe`) ride along too, so a reinstalled app
 // gets them back; a backup without them restores none, as before.
 export async function exportBackup() {
+  const exportedAt = new Date().toISOString();
   const [songs, sets, books, annotations] = await Promise.all([loadSongs(), loadSets(), loadBooks(), loadAllAnnotations()]);
   const sharedWithMe = loadSavedShares();
   const date = new Date().toISOString().slice(0, 10);
   const customChords = loadCustomChords();
   const pdfs = await collectPdfBackups(songs); // { songId: base64 }
-  const payload = JSON.stringify({ type: 'cue-backup', version: 3, appVersion: APP_VERSION, schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), songs, sets, books, customChords, ...chordLibrarySnapshot(), pdfs, annotations, sharedWithMe }, null, 2);
-  return download(`cue-backup-${date}.json`, payload, 'application/json');
+  const payload = JSON.stringify({ type: 'cue-backup', version: 3, appVersion: APP_VERSION, schemaVersion: SCHEMA_VERSION, exportedAt, songs, sets, books, customChords, ...chordLibrarySnapshot(), pdfs, annotations, sharedWithMe }, null, 2);
+  const saved = await download(`cue-backup-${date}.json`, payload, 'application/json');
+  // Cancelled isn't a backup, so the reminder stays.
+  if (saved?.ok) noteBackup(exportedAt);
+  return saved;
 }
 
 // Plain-text set export — numbered song list for sharing via message/print.

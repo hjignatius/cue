@@ -4,6 +4,7 @@ import EditorView from './views/EditorView.jsx';
 import PresentationView from './views/PresentationView.jsx';
 import UpdateButton from './components/UpdateButton.jsx';
 import { isMsf, isOtherMobileSheets, readMsf } from './utils/mobileSheets.js';
+import { noteBackup } from './utils/backupReminder.js';
 import SongbookDialog from './components/SongbookDialog.jsx';
 import SheetChartDialog from './components/SheetChartDialog.jsx';
 import PagePicker from './components/PagePicker.jsx';
@@ -812,6 +813,8 @@ export default function App() {
               }
               const inked = await restoreAnnotations(data.annotations, 'replace');
               const shares = restoreSavedShares(data.sharedWithMe);
+              // The library is now what that file holds, so it is backed up.
+              if (data.exportedAt) noteBackup(data.exportedAt);
               alert(`Backup restored.\n${data.songs.length} song${data.songs.length === 1 ? '' : 's'}, ${data.sets.length} set${data.sets.length === 1 ? '' : 's'}${inked ? `, ink on ${inked} song${inked === 1 ? '' : 's'}` : ''}${shares ? `, ${shares} set${shares === 1 ? '' : 's'} shared with you` : ''}`);
             } else {
               // Merge: keep whichever version of each song/set has the newer updatedAt.

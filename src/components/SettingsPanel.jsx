@@ -12,6 +12,7 @@ import { getApiKey, setApiKey, AI_TIERS, tierById } from '../lib/ai.js';
 import { dismissOnOutside } from '../utils/overlayDismiss.js';
 import { setsWithUnsentChanges } from '../utils/storage.js';
 import { useKeepData } from '../utils/keepData.js';
+import { BACKUP_EVERY, agoWords, daysBetween, setBackupEvery, useBackupState } from '../utils/backupReminder.js';
 import { AI_VIDEO } from '../utils/videoLink.js';
 
 const CHORD_SCALE_STEPS = [-30, -20, -10, 0, 10, 20, 30];
@@ -198,6 +199,7 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, init
   // Saved export folder (Chromium only — the section is hidden elsewhere).
   const canPickFolder = supportsExportFolder();
   const keepData = useKeepData();
+  const backup = useBackupState();
   const [exportFolder, setExportFolder] = useState(null);
   const [folderBusy, setFolderBusy]     = useState(false);
   useEffect(() => {
@@ -674,12 +676,12 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, init
             </div>
           </Section>
 
-          {/* Data & Account — where exports land, and who you're signed in as.
-              One section rather than two: each was a single row, and a heading
-              per row is pure overhead once the rows collapse. Shown if EITHER
-              half applies; the folder picker is Chromium-only (Safari/Firefox/
+          {/* Data & Account — the backup reminder, where exports land, and who
+              you're signed in as. One section: each was a single row, and a
+              heading per row is pure overhead once the rows collapse. Shown if
+              ANY part applies; the folder picker is Chromium-only (Safari/Firefox/
               iOS have none, so it's hidden rather than shown as unavailable). */}
-          {(canPickFolder || (isConfigured && !hideAccount) || keepData === 'at-risk') && (
+          {(canPickFolder || !hideAccount || keepData === 'at-risk') && (
             <Section title="Data & Account" summary={dataSummary} dark={dark}
               open={openSection === 'data'} onToggle={() => toggleSection('data')}>
               {/* The browser wouldn't promise to keep the library
@@ -695,7 +697,30 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, init
                   </p>
                 </div>
               )}
-              {keepData === 'at-risk' && (canPickFolder || (isConfigured && !hideAccount)) && <div className={`border-t ${border} -mx-3`} role="separator" />}
+              {keepData === 'at-risk' && (canPickFolder || !hideAccount) && <div className={`border-t ${border} -mx-3`} role="separator" />}
+              {/* When the Library reminds you to back up (backupReminder.js).
+                  Not on a shared set's page, which has no library to back up. */}
+              {!hideAccount && (
+              <div className="flex flex-col gap-2">
+                <span id="backup-every" className={`text-sm ${label}`}>Backup reminder</span>
+                <div role="radiogroup" aria-labelledby="backup-every" className="grid grid-cols-2 gap-2">
+                  {BACKUP_EVERY.map(opt => {
+                    const active = backup.every === opt.id;
+                    return (
+                      <button key={opt.id} type="button" role="radio" aria-checked={active} onClick={() => setBackupEvery(opt.id)}
+                        className={`min-h-11 pointer-fine:min-h-9 px-1 text-sm rounded-full border transition-colors ${active ? 'bg-indigo-600 text-white border-indigo-600' : btnBorder}`}>
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className={`text-[0.6875rem] ${muted}`}>
+                  {backup.last ? `Last backup ${agoWords(daysBetween(Date.parse(backup.last), Date.now()))}.` : 'No backup made on this device yet.'}
+                  {backup.every === 'off' ? ' Cue won’t remind you.' : ' Cue reminds you at the top of the Library, and only if something has changed since your last backup.'}
+                </p>
+              </div>
+              )}
+              {!hideAccount && canPickFolder && <div className={`border-t ${border} -mx-3`} role="separator" />}
               {canPickFolder && (
               <div className="flex flex-col gap-2">
                 <span className={`text-sm ${label}`}>Save location</span>
@@ -725,7 +750,7 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, init
               )}
 
               {isConfigured && !hideAccount && (<>
-                {canPickFolder && <div className={`border-t ${border} -mx-3`} role="separator" />}
+                <div className={`border-t ${border} -mx-3`} role="separator" />
 
               {/* THE LOSING DEVICE'S SIDE OF IT. A session that ends without
                   this device asking used to be silent — you were simply signed
