@@ -8,13 +8,13 @@ import SheetChartDialog from './components/SheetChartDialog.jsx';
 import PagePicker from './components/PagePicker.jsx';
 import CornerClose from './components/CornerClose.jsx';
 import BookChoice, { startBook, bookChoice } from './components/BookChoice.jsx';
-import { loadSongs, loadSets, saveSong, saveSet, deleteSong, removeSongFromAllSets, clearDraft, clearLibrary, savePdfBlob, restorePdfBackup, loadBooks, saveBookRecord, saveBookChoice, dropEmptyBooks } from './utils/storage.js';
+import { loadSongs, loadSets, saveSong, saveSet, deleteSong, removeSongFromAllSets, clearDraft, clearLibrary, savePdfBlob, restorePdfBackup, loadBooks, saveBookRecord, saveBookChoice, dropEmptyBooks, collectPdfBackups } from './utils/storage.js';
 import { APP_VERSION, isNewerVersion } from './utils/appVersion.js';
 import { normalizeTitle } from './utils/contentHash.js';
 import { bookName, inBook } from './utils/books.js';
 import { asSounding } from './utils/printedCapo.js';
 import { parseCho, titleFromFileName, mergeCustomChords, replaceCustomChords, restoreChordLibraries } from './utils/fileIO.js';
-import { restoreAnnotations } from './utils/annotations.js';
+import { restoreAnnotations, importInk, sameSheet, inkFor } from './utils/annotations.js';
 import { restoreSavedShares } from './utils/sharedBookmarks.js';
 import { CHORD_LIBRARIES } from './data/chordLibraries.js';
 import { usePrefs } from './context/PrefsContext.jsx';
@@ -47,7 +47,8 @@ export default function App() {
   const [editorAnnotStamp, setEditorAnnotStamp] = useState(0);
   const [loading, setLoading]                 = useState(true);
   const [conflictDialog, setConflictDialog]   = useState(null);
-  // conflictDialog: { title: string, resolve: (choice: 'overwrite'|'duplicate'|'cancel') => void }
+  // conflictDialog: { title: string, inked: boolean, theirInk: boolean, resolve: (choice: 'overwrite'|'overwrite-ink'|'duplicate'|'cancel') => void }
+  // `inked`: both the song here and the one in the file have ink, so overwriting asks whose to keep.
   const [backupDialog, setBackupDialog]       = useState(null);
   // backupDialog: { resolve: (choice: 'replace'|'merge'|'cancel') => void }
   const [setsImportDialog, setSetsImportDialog] = useState(null);
@@ -79,8 +80,8 @@ export default function App() {
 
   // Returns a Promise that resolves when the user picks Overwrite / Duplicate / Cancel.
   // Only used for single-song imports — set/backup imports skip this.
-  function askConflict(title) {
-    return new Promise(resolve => setConflictDialog({ title, resolve }));
+  function askConflict(title, inked = false) {
+    return new Promise(resolve => setConflictDialog({ title, inked, theirInk: false, resolve }));
   }
 
   // A PDF imported into the Library may be a whole songbook. Read its text and
@@ -495,6 +496,20 @@ export default function App() {
         }
       };
 
+      // Ink in a song or set file ("Include my ink"). A song this import made
+      // takes it; one already here takes it only when it has none of its own and
+      // is the same sheet, so a marked-up set reaches a band that has the songs.
+      // Returns the lines for the message at the end.
+      const bringInk = async (data, made, reused = {}) => {
+        const theirs = new Map((data.songs || [data.song]).map(s => [s.id, s]));
+        const { inked, left } = await importInk(data.annotations, { made, reused, fits: async (oldId, song) => {
+          if (!sameSheet(theirs.get(oldId) || {}, song)) return false;
+          return song.type !== 'pdf' || (await collectPdfBackups([song]))[song.id] === data.pdfs?.[oldId];
+        } });
+        const n = (k) => `${k} song${k === 1 ? '' : 's'}`;
+        return `${inked ? `\nInk added to ${n(inked)}.` : ''}${left ? `\nInk for ${n(left)} was left out: you have your own ink there, or a different version of the song.` : ''}`;
+      };
+
       // Where to take you afterwards, when a songbook's "Show them" was pressed.
       let showAfter = null;
       const isPdf = (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
@@ -545,13 +560,17 @@ export default function App() {
             const incomingTitle = data.song.metadata?.title;
             const existing = songs.find(s => normalizeTitle(s.metadata?.title) === normalizeTitle(incomingTitle));
             let importId = null;
+            const replaceInk = new Set();
             if (existing) {
-              const choice = await askConflict(incomingTitle || 'Untitled');
+              const bothInked = !!data.annotations?.length && (await inkFor([existing])).length > 0;
+              const choice = await askConflict(incomingTitle || 'Untitled', bothInked);
               if (choice === 'cancel') continue;
-              if (choice === 'overwrite') importId = existing.id;
+              if (choice === 'overwrite' || choice === 'overwrite-ink') importId = existing.id;
+              if (choice === 'overwrite-ink') replaceInk.add(existing.id);
             }
             const id = await saveSong({ ...bundleSongFields(data.song), id: importId });
             await restoreBundlePdfs(data.pdfs, { [data.song.id]: id });
+            await importInk(data.annotations, { made: { [data.song.id]: id }, replace: replaceInk });
             lastImportedSong = { ...data.song, id };
 
           } else if (data.type === 'cue-set' && data.set && data.songs) {
@@ -570,12 +589,14 @@ export default function App() {
             const existingByTitle = new Map(songs.map(s => [normalizeTitle(s.metadata?.title), s]));
             const idMap  = {};
             const pdfMap = {};   // created songs only — a reused song keeps its own PDF
+            const reusedSongs = {};
             let added = 0, reused = 0;
             for (const s of data.songs) {
               const existing = existingByTitle.get(normalizeTitle(s.metadata?.title));
               if (mode === 'skip' && existing) {
                 // The SET points at your copy, so skipping leaves no holes in it.
                 idMap[s.id] = existing.id;
+                reusedSongs[s.id] = existing;
                 reused++;
               } else {
                 const newId = await saveSong({ ...bundleSongFields(s), id: null, ...inBook(bookId) });
@@ -585,6 +606,7 @@ export default function App() {
               }
             }
             await restoreBundlePdfs(data.pdfs, pdfMap);
+            const inkNote = await bringInk(data, pdfMap, reusedSongs);
             await saveSet({
               markUsed: false,
               id: null,
@@ -598,7 +620,7 @@ export default function App() {
             if (!restoreChordLibraries(data) && Array.isArray(data.customChords) && data.customChords.length > 0) {
               mergeCustomChords(data.customChords);
             }
-            alert(`Set imported: “${data.set.name}”.\n${added} song${added === 1 ? '' : 's'} added${toBook(bookId, book)}${reused ? `, ${reused} already in your library and reused` : ''}`);
+            alert(`Set imported: “${data.set.name}”.\n${added} song${added === 1 ? '' : 's'} added${toBook(bookId, book)}${reused ? `, ${reused} already in your library and reused` : ''}${inkNote}`);
 
           } else if (data.type === 'cue-songs' && Array.isArray(data.songs)) {
             // Songs-only bundle, written by the Library panel's Export button.
@@ -611,19 +633,22 @@ export default function App() {
             const existingByTitle = new Map(songs.map(s => [normalizeTitle(s.metadata?.title), s]));
             let added = 0, skipped = 0;
             const idMap = {};
+            const skippedSongs = {};
             for (const s of data.songs) {
-              if (mode === 'skip' && existingByTitle.has(normalizeTitle(s.metadata?.title))) { skipped++; continue; }
+              const existing = existingByTitle.get(normalizeTitle(s.metadata?.title));
+              if (mode === 'skip' && existing) { skippedSongs[s.id] = existing; skipped++; continue; }
               idMap[s.id] = await saveSong({ ...bundleSongFields(s), id: null, ...inBook(bookId) });
               added++;
             }
             await restoreBundlePdfs(data.pdfs, idMap);
+            const inkNote = await bringInk(data, idMap, skippedSongs);
             // Tagged block when the file has one (every instrument's shapes and
             // hidden built-ins); the flat ukulele-only array otherwise, which is
             // what every file written before this carries.
             if (!restoreChordLibraries(data) && Array.isArray(data.customChords) && data.customChords.length > 0) {
               mergeCustomChords(data.customChords);
             }
-            alert(`Songs imported.\n${added} added${toBook(bookId, book)}${skipped ? `, ${skipped} skipped (already in library)` : ''}`);
+            alert(`Songs imported.\n${added} added${toBook(bookId, book)}${skipped ? `, ${skipped} skipped (already in library)` : ''}${inkNote}`);
 
           } else if (data.type === 'cue-sets' && data.sets && data.songs) {
             const { mode, book } = await askSetsImportMode('Import sets', bookName(file.name.replace(/\.json$/i, '')));
@@ -633,11 +658,13 @@ export default function App() {
             const existingByTitle = new Map(songs.map(s => [normalizeTitle(s.metadata?.title), s]));
             const idMap = {};
             const pdfMap = {}; // only songs this import created — a skipped duplicate keeps its own PDF
+            const reusedSongs = {};
             let added = 0, reused = 0;
             for (const s of data.songs) {
               const existing = existingByTitle.get(normalizeTitle(s.metadata?.title));
               if (mode === 'skip' && existing) {
                 idMap[s.id] = existing.id;
+                reusedSongs[s.id] = existing;
                 reused++;
               } else {
                 const newId = await saveSong({ ...bundleSongFields(s), id: null, ...inBook(bookId) });
@@ -647,6 +674,7 @@ export default function App() {
               }
             }
             await restoreBundlePdfs(data.pdfs, pdfMap);
+            const inkNote = await bringInk(data, pdfMap, reusedSongs);
             for (const set of data.sets) {
               await saveSet({
                 markUsed: false,
@@ -663,7 +691,7 @@ export default function App() {
               mergeCustomChords(data.customChords);
             }
             // This path asked what to do and then never said what it did.
-            alert(`Sets imported.\n${data.sets.length} set${data.sets.length === 1 ? '' : 's'}, ${added} song${added === 1 ? '' : 's'} added${toBook(bookId, book)}${reused ? `, ${reused} already in your library and reused` : ''}`);
+            alert(`Sets imported.\n${data.sets.length} set${data.sets.length === 1 ? '' : 's'}, ${added} song${added === 1 ? '' : 's'} added${toBook(bookId, book)}${reused ? `, ${reused} already in your library and reused` : ''}${inkNote}`);
 
           } else if (data.type === 'cue-backup' && data.songs && data.sets) {
             const mode = await askBackupMode();
@@ -814,6 +842,7 @@ export default function App() {
       await refresh();
       // Ink and Shared with me live outside the song list refresh() reloads.
       window.dispatchEvent(new Event('cue:library-restored'));
+      setEditorAnnotStamp(s => s + 1);
 
       // "Show them": the Library opens the new set, or lists newest first.
       if (showAfter) window.dispatchEvent(new CustomEvent('cue:show-imported', { detail: showAfter }));
@@ -1145,9 +1174,16 @@ export default function App() {
                 <span className={`font-medium ${dark ? 'text-gray-200' : 'text-gray-700'}`}>"{conflictDialog.title}"</span> is already in your library.
               </p>
             </div>
+            {conflictDialog.inked && (
+              <label className={`flex items-start gap-2.5 text-sm select-none cursor-pointer ${dark ? 'text-gray-300' : 'text-gray-600'}`}>
+                <input type="checkbox" className="mt-0.5 w-4 h-4 accent-indigo-600" checked={conflictDialog.theirInk}
+                  onChange={e => setConflictDialog(c => ({ ...c, theirInk: e.target.checked }))} />
+                <span>If I overwrite, replace my ink with the ink in the file. Unticked, my ink stays.</span>
+              </label>
+            )}
             <div className="flex flex-col gap-2">
               <button
-                onClick={() => { conflictDialog.resolve('overwrite'); setConflictDialog(null); }}
+                onClick={() => { conflictDialog.resolve(conflictDialog.theirInk ? 'overwrite-ink' : 'overwrite'); setConflictDialog(null); }}
                 className="w-full py-2 text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl transition-colors"
               >
                 Overwrite existing

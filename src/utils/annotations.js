@@ -1,10 +1,12 @@
-// ANNOTATION STORAGE — local-only ink strokes keyed by song ID.
+// ANNOTATION STORAGE — ink strokes keyed by song ID.
 //
-// Data lives exclusively in the 'annotations' IndexedDB store.
-// It is intentionally absent from every export and publish path:
-//   - saveSong / loadSong (storage.js) — only reads/writes the 'songs' store
-//   - exportBackup / exportSetJson / exportSongsJson / exportCho (fileIO.js) — read from 'songs' only
-//   - publishSet / getSharedSet (cloud.js) — serialises song objects from 'songs' store; no annotation key
+// Data lives exclusively in the 'annotations' IndexedDB store, and leaves the
+// device only when its owner says so:
+//   - a full backup always carries it (loadAllAnnotations)
+//   - a song or set .json, and a PDF song exported as PDF, carry it when
+//     "Include my ink" is ticked for that export (inkFor)
+//   - publishing never does: publishSet / getSharedSet (cloud.js) serialise song
+//     objects from the 'songs' store, which has no annotation key
 //
 // Do not add annotation data to song objects. Keep this store separate.
 
@@ -114,8 +116,8 @@ export function deleteAnnotation(songId) {
   enqueue(songId, DELETE);
 }
 
-// FULL BACKUPS — the one export ink does travel in. Everything above keeps ink
-// out of publishing and sharing, because it is yours; a backup is yours too, and
+// FULL BACKUPS — the one export that always carries ink. It stays out of
+// publishing, because it is yours; a backup is yours too, and
 // without it deleting the home-screen app (iOS wipes its storage) took every
 // drawing with it. Records go as stored, keyed by song id: a backup restores
 // songs under their own ids, so the ink lands back on the song it was drawn on.
@@ -142,6 +144,53 @@ export async function restoreAnnotations(records, mode = 'merge') {
     n++;
   }
   return n;
+}
+
+// "Include my ink": these songs' records, for a song or set file or a PDF.
+export async function inkFor(songs) {
+  await flushAllAnnotationQueues();
+  const d = await getDB();
+  const out = [];
+  for (const id of new Set(songs.map(s => s?.id).filter(Boolean))) {
+    const rec = await d.get('annotations', id);
+    if (rec?.strokes?.length) out.push(rec);
+  }
+  return out;
+}
+
+// Whether this song's ink would sit in the right place on that one: the same
+// words, laid out the same way. (Two PDFs are compared by their bytes, by the
+// caller.)
+export function sameSheet(a, b) {
+  const kind = (s) => s.type || 'text';
+  if (kind(a) !== kind(b)) return false;
+  if (kind(a) === 'pdf') return true;
+  return (a.text || '') === (b.text || '')
+    && (a.previewMode || a.chordStyle || 'over') === (b.previewMode || b.chordStyle || 'over')
+    && !!a.embed === !!b.embed && !!a.condensed === !!b.condensed;
+}
+
+// Ink that came in a song or set file. `made` maps an id in the file to the song
+// it was saved as here; `reused` maps one to a song already here that the import
+// left alone. Ink you drew is never replaced, except on the ids in `replace`:
+// a reused song takes the file's ink only when it has none of its own and
+// `fits(fileId, song)` says it is the same sheet. Returns how many songs got ink,
+// and how many had ink in the file that was left out.
+export async function importInk(records, { made = {}, reused = {}, replace = new Set(), fits = async () => false } = {}) {
+  let inked = 0, left = 0;
+  if (!Array.isArray(records)) return { inked, left };
+  await flushAllAnnotationQueues();
+  const d = await getDB();
+  for (const r of records) {
+    if (!r?.songId || !Array.isArray(r.strokes) || !r.strokes.length) continue;
+    const id = made[r.songId] || reused[r.songId]?.id;
+    if (!id) continue;
+    const mine = !replace.has(id) && (await d.get('annotations', id))?.strokes?.length;
+    if (mine || (!made[r.songId] && !(await fits(r.songId, reused[r.songId])))) { left++; continue; }
+    await d.put('annotations', { songId: id, strokes: r.strokes, updatedAt: r.updatedAt || new Date().toISOString() });
+    inked++;
+  }
+  return { inked, left };
 }
 
 // Return a Set of song IDs that have at least one stored stroke.

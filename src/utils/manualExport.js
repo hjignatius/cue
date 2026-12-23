@@ -408,7 +408,7 @@ function manualHTML() {
 <p>Every song row has a <strong>checkbox</strong> at its left — always visible, with no "Select" mode to turn on. Tick any box and the action bar (just below the search row) lights up. Tapping a row's <em>body</em> (not the checkbox) still just highlights it, and its <strong>⋮</strong> menu carries the per-song actions (Edit, Present, Duplicate).</p>
 <ul>
   <li>Tick a checkbox to select / deselect a song. The <strong>select-all checkbox</strong> on the action bar ticks or clears every listed song — so you can search or filter first (for example sort <strong>By Artist</strong> and open one artist) and then select-all to grab that whole group. "<strong>N selected · ✕</strong>" beside it shows the count and clears the selection.</li>
-  <li><strong>Export ▾</strong> (in the header, beside <strong>New Song</strong>) — one song: ChordPro (<code>.cho</code>) or JSON; multiple: a ZIP of <code>.cho</code> files or a JSON bundle. Where your device can share a file (iPad, Android tablet, and most phones), a <strong>Share… (email .json)</strong> option also appears — it opens the share sheet so you can pick Mail and email the <code>.json</code> as an attachment.</li>
+  <li><strong>Export ▾</strong> (in the header, beside <strong>New Song</strong>) — one song: ChordPro (<code>.cho</code>) or JSON; multiple: a ZIP of <code>.cho</code> files or a JSON bundle. Where your device can share a file (iPad, Android tablet, and most phones), a <strong>Share… (email .json)</strong> option also appears — it opens the share sheet so you can pick Mail and email the <code>.json</code> as an attachment. When a ticked song has ink, the menu starts with <strong>Include my ink</strong> — see <em>Annotations</em>.</li>
   <li><strong>Add to…</strong> (on the right of the action bar) — a small menu: <strong>Set…</strong> adds the selected songs to a set (see <em>Adding Songs to a Set</em> below), and <strong>Book…</strong> puts them in a book (see <em>My Songs, Books &amp; Shelves</em>).</li>
   <li><strong>Delete</strong> — permanently removes the selected songs from the library and any sets they appear in. If you have ticked every song of a book, Cue says so first and offers to keep the ones you have used, as deleting the book would.</li>
 </ul>
@@ -448,7 +448,7 @@ function manualHTML() {
 <p>Like the Library, every set row has an always-visible <strong>checkbox</strong>. Tapping a set's <em>body</em> still <em>activates</em> it (its songs show in the Setlist); the checkbox is only for multi-select, so a set can be both active and checked. The action bar's Export, <strong>Add to…</strong> and Delete light up once at least one set is checked; in the Add to… menu, <strong>Set…</strong> (merge) needs exactly one.</p>
 <ul>
   <li><strong>Select-all checkbox</strong> — ticks / clears all listed sets (respects any active search filter); "<strong>N selected · ✕</strong>" shows the count and clears it.</li>
-  <li><strong>Export ▾</strong> (in the header, beside <strong>New Set</strong>) — one set or many as PDF, PDF + Chord Charts, a JSON bundle, or (single set) a Setlist <code>.csv</code>. Where your device can share a file, <strong>Share… (email .json)</strong> also appears to email the bundle as an attachment.</li>
+  <li><strong>Export ▾</strong> (in the header, beside <strong>New Set</strong>) — one set or many as PDF, PDF + Chord Charts, a JSON bundle, or (single set) a Setlist <code>.csv</code>. Where your device can share a file, <strong>Share… (email .json)</strong> also appears to email the bundle as an attachment. When a ticked song has ink, the menu starts with <strong>Include my ink</strong> — see <em>Annotations</em>.</li>
   <li><strong>Delete</strong> (on the right of the action bar) — permanently removes the selected sets; songs stay in your library.</li>
 </ul>
 
@@ -611,7 +611,7 @@ G|----0------7----|</pre>
   <li><strong>Discard</strong> — drops changes and returns to the library</li>
   <li><strong>Keep editing</strong> — closes the dialog and stays in the editor</li>
 </ul>
-<p>To export songs, tick them in the Library panel and use <strong>Export ▾</strong>: <strong>PDF</strong>, <strong>PDF + Chord Charts</strong>, <code>.json</code>, <strong>Share…</strong> (where the device can share files), and ChordPro — a <code>.cho</code> file for one song, or a ZIP of <code>.cho</code> files for several. <em>JSON is the format that keeps everything</em> — lyric styling, per-song display settings, and the file behind a PDF lead sheet; ChordPro keeps only chords and lyrics, so a PDF song exports as an empty chart.</p>
+<p>To export songs, tick them in the Library panel and use <strong>Export ▾</strong>: <strong>PDF</strong>, <strong>PDF + Chord Charts</strong>, <code>.json</code>, <strong>Share…</strong> (where the device can share files), and ChordPro — a <code>.cho</code> file for one song, or a ZIP of <code>.cho</code> files for several. <em>JSON is the format that keeps everything</em> — lyric styling, per-song display settings, and the file behind a PDF lead sheet; ChordPro keeps only chords and lyrics, so a PDF song exports as an empty chart. When a ticked song has ink, the menu starts with <strong>Include my ink</strong> — see <em>Annotations</em>.</p>
 <p><strong>Watch it:</strong> a 5-minute <a href="${EXPORT_VIDEO}" target="_blank" rel="noopener noreferrer">video on exporting and backups</a> (${EXPORT_VIDEO.replace(/^https:\/\//, '')}) shows each kind of export, where the file goes on each device, and the save folder.</p>
 
 <h2>PDF Export &amp; Chord Charts</h2>
@@ -720,7 +720,13 @@ Bb,8-10-11-10,1243</pre>
 </table>
 <p>An <strong>Apple Pencil</strong> (or other stylus) always draws, even when annotation mode is off — so you can jot a quick note with the pencil and still tap with a finger to navigate. The floating control panel stays put while you draw; drag it aside or collapse it if it sits over the part of the song you want to mark up.</p>
 <p>Ink is saved automatically per song and scales with the content as you resize or change the font size — this works over <strong>PDF lead sheets</strong> too, where marks are anchored to the page so they line up whether the PDF is scrolling or in Full Page. To review a text song's ink later without entering Present mode, open it in the editor and tap <strong>Ink</strong> — see <em>The Editor → Annotation Overlay</em>.</p>
-<div class="tip"><strong>Note:</strong> Annotations are stored only on this device and are tied to the song. They are never included in PDF exports, JSON bundles, backups, or shared-set links — a shared set shows no ink to its viewers.</div>
+<p><strong>Sending your ink with an export.</strong> Ink is yours alone unless you choose otherwise. When a song or set you are exporting has ink, tick <strong>Include my ink</strong> at the top of the <strong>Export ▾</strong> menu. It starts off every time.</p>
+<ul>
+  <li><strong>.json and Share…</strong> carry the ink on every song. It shows when the file is imported into Cue, and can be added to or rubbed out there.</li>
+  <li><strong>PDF</strong> draws the ink onto songs that are PDFs, so it shows in any app and on paper. A chart saved as PDF leaves its ink out, because the PDF lays the words out differently from the screen.</li>
+  <li><strong>Importing never replaces your own ink</strong> unless you ask. A song you skip because you already have it gets the ink in the file only if yours has none and is the same version. If you overwrite a single song and both have ink, Cue asks whose to keep.</li>
+</ul>
+<div class="tip"><strong>Note:</strong> A full <strong>Backup</strong> always includes your ink. ChordPro files, the Setlist file and shared sets never do — a shared set shows no ink to its viewers.</div>
 
 <h2>Count-In</h2>
 <p>Tap the <strong>metronome</strong> button on the floating panel to hear or see a two-bar count-in. It plays a fixed number of beats and stops on its own — it does not keep running. The mode is set in <strong>Present settings</strong> (the panel's wrench tab, then the gear) under <strong>Count-in</strong>:</p>
@@ -993,6 +999,7 @@ Pulling will discard them. Continue?</pre>
 <h2>JSON Bundle (.json)</h2>
 <p>Cue's portable format. A <strong>song bundle</strong> contains one song with all its metadata:</p>
 <pre>{ "type": "cue-song", "version": 2, "song": { ... }, "pdfs": { ... } }</pre>
+<p>A file made with <strong>Include my ink</strong> ticked also has an <code>annotations</code> list, as in a backup.</p>
 <p>A <strong>set bundle</strong> contains the set order plus all its songs:</p>
 <pre>{ "type": "cue-set", "version": 2, "set": { ... }, "songs": [ ... ], "pdfs": { ... } }</pre>
 <p>Import a set bundle to restore the entire set and all songs in one step — useful for moving to a new device or sharing a gig setlist.</p>

@@ -7,7 +7,7 @@
 import { createElement as h } from 'react';
 import { pdf, Document, Page, Text } from '@react-pdf/renderer';
 import { PDFDocument } from 'pdf-lib';
-import { slotSize, slotOf, openForSlot, fillSlots, SLOT_WIDTH } from '../src/utils/pdfSlots.js';
+import { slotSize, slotOf, openForSlot, fillSlots, inkPoint, SLOT_WIDTH } from '../src/utils/pdfSlots.js';
 
 let pass = 0, fail = 0;
 const check = (label, got, want) => {
@@ -54,6 +54,39 @@ check('no turns: as stored', angles(await openForSlot(await songPdf(790, 791, 79
 check('a turn for every page', angles(await openForSlot(await songPdf(790, 791, 792), 90)), [90, 90, 90]);
 check('one page turned', angles(await openForSlot(await songPdf(790, 791, 792), 0, { 2: 90 })), [0, 90, 0]);
 check('a page turn adds to the song turn', angles(await openForSlot(await songPdf(790, 791, 792), 90, { 3: 270 })), [90, 90, 0]);
+
+// ---- ink ----------------------------------------------------------------------
+// Where a mark near the shown page's top left lands on the stored page, for each
+// way up. pdf.js is the judge: it is what the ink was drawn over.
+const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+const cropped = await PDFDocument.create();
+for (const angle of [0, 90, 180, 270]) {
+  const p = cropped.addPage([612, 792]);
+  p.setCropBox(20, 30, 500, 700);
+  p.setRotation({ type: 'degrees', angle });
+}
+const croppedBytes = await cropped.save();
+const shown = await pdfjs.getDocument({ data: croppedBytes.slice(), verbosity: 0 }).promise;
+for (let n = 1; n <= 4; n++) {
+  const vp = (await shown.getPage(n)).getViewport({ scale: 1 });
+  const got = inkPoint({ x: 0.1, y: 0.25 }, { x: 20, y: 30, width: 500, height: 700 }, (n - 1) * 90);
+  check(`ink lands where it was drawn, page turned ${(n - 1) * 90}`, got.map(Math.round), vp.convertToPdfPoint(0.1 * vp.width, 0.25 * vp.height).map(Math.round));
+}
+const mark = (color, page) => ({ color, width: color === 'hl' ? 22 : 3, page, capW: 306, points: [{ x: 0.1, y: 0.1 }, { x: 0.5, y: 0.1 }] });
+const drawnOn = async (strokes) => {
+  const book = await openForSlot(await songPdf(790, 791), 0, undefined, strokes);
+  const out = await fillSlots(bytes, [book, await openForSlot(await songPdf(792))]);
+  const d = await pdfjs.getDocument({ data: out, verbosity: 0 }).promise;
+  const marks = [];
+  for (let n = 1; n <= d.numPages; n++) {
+    const ops = await (await d.getPage(n)).getOperatorList();
+    ops.fnArray.forEach((f, i) => { if (f === pdfjs.OPS.setLineWidth && ops.argsArray[i][0] >= 6) marks.push([n, ops.argsArray[i][0]]); });
+  }
+  return marks;
+};
+check('ink is drawn on its own pages, as thick as it looked', await drawnOn([mark('red', 1), mark('hl', 2)]), [[2, 6], [3, 44]]);
+check('no ink asked for, none drawn', await drawnOn(null), []);
+check('a chart’s ink, and a page the PDF hasn’t got, are left out', await drawnOn([{ color: 'red', width: 3, points: [{ nx: 0, y: 5 }, { nx: 1, y: 5 }] }, mark('red', 9)]), []);
 
 console.warn = () => {};   // openForSlot says why; not wanted in the test output
 check('no PDF on this device', await openForSlot(null), null);

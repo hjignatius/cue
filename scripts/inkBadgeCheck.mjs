@@ -25,7 +25,7 @@ globalThis.localStorage = {
   get length() { return mem.size; },
 };
 
-const { saveAnnotation, deleteAnnotation, loadAnnotatedSongIds, flushAllAnnotationQueues } =
+const { saveAnnotation, deleteAnnotation, loadAnnotatedSongIds, flushAllAnnotationQueues, loadAnnotation, inkFor, importInk, sameSheet } =
   await import('../src/utils/annotations.js');
 
 let pass = 0, fail = 0;
@@ -90,6 +90,40 @@ check('flushing an idle queue resolves', true);
   await flushAllAnnotationQueues();
   check('and reads as clean the moment the ink is cleared', !(await ids()).includes('shared-copy'),
     `got ${JSON.stringify(await ids())}`);
+}
+
+// ---- "Include my ink": out with a song or set file, and back in --------------------
+{
+  const by = (who) => [{ ...stroke()[0], id: who }];
+  const who = async (id) => (await loadAnnotation(id))?.strokes?.[0]?.id ?? null;
+  saveAnnotation('out-1', by('me'));
+  // No flush here: an export straight after a stroke must still carry it.
+  const out = await inkFor([{ id: 'out-1' }, { id: 'out-2' }, { id: 'out-1' }]);
+  check('an export takes the ink of its own songs, once each', JSON.stringify(out.map(r => r.songId)) === '["out-1"]', JSON.stringify(out));
+
+  const file = ['new', 'dup', 'marked', 'other', 'gone'].map(songId => ({ songId, strokes: by('file'), updatedAt: '2030-01-01' }));
+  saveAnnotation('here-marked', by('me'));
+  const r = await importInk(file, {
+    made: { new: 'here-new' },
+    reused: { dup: { id: 'here-dup' }, marked: { id: 'here-marked' }, other: { id: 'here-other' } },
+    fits: async (id) => id !== 'other',
+  });
+  check('a song the import made gets the file’s ink', await who('here-new') === 'file');
+  check('a song already here with no ink gets it too', await who('here-dup') === 'file');
+  check('a song already here with ink keeps its own, however old', await who('here-marked') === 'me');
+  check('a different version of the song gets none', await who('here-other') === null);
+  check('and it is all counted', r.inked === 2 && r.left === 2, JSON.stringify(r));
+
+  await importInk([file[0]], { made: { new: 'here-marked' } });
+  check('overwriting a song keeps your ink', await who('here-marked') === 'me');
+  await importInk([file[0]], { made: { new: 'here-marked' }, replace: new Set(['here-marked']) });
+  check('…unless you ask for the file’s', await who('here-marked') === 'file');
+  check('a file with no ink is no trouble', (await importInk(undefined, { made: {} })).inked === 0);
+
+  const song = { text: '[C]Hi', chordStyle: 'over' };
+  check('the same words and layout are the same sheet', sameSheet(song, { ...song, previewMode: 'over', id: 'x' }));
+  check('other words, or chords laid out another way, are not',
+    !sameSheet(song, { ...song, text: '[G]Hi' }) && !sameSheet(song, { ...song, previewMode: 'brackets' }) && !sameSheet(song, { ...song, type: 'pdf' }));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

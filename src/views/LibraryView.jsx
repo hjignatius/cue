@@ -162,6 +162,21 @@ function ExportMenuItem({ label, onSelect, disabled = false, title, px = 'px-3' 
   );
 }
 
+// "Include my ink", at the top of an Export dropdown when something ticked has
+// ink. Off each time the menu opens: marks are private until you say otherwise.
+function InkChoice({ songs, annotatedIds, checked, onChange, px = 'px-3' }) {
+  if (!songs.some(s => annotatedIds.has(s.id))) return null;
+  return (
+    <label className={`flex items-start gap-2 ${px} py-2.5 text-xs select-none cursor-pointer border-b border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white`}>
+      <input type="checkbox" className="w-4 h-4 shrink-0 accent-indigo-600" checked={checked} onChange={e => onChange(e.target.checked)} />
+      <span>
+        Include my ink
+        <span className="block mt-0.5 text-gray-500 dark:text-gray-400">In .json files and PDF songs, not in charts saved as PDF.</span>
+      </span>
+    </label>
+  );
+}
+
 // Always-visible selection checkbox for the Library and Sets rows and their
 // select-all headers. stopPropagation on click so ticking it never triggers the
 // row's own action (open / activate).
@@ -381,7 +396,7 @@ function SharedWithMeRow({ share, dark, border, subtitle, onOpen, onPassOn, onRe
   );
 }
 
-function SetsColumn({ sets, songs, books = [], activeSetId, onSelectSet, onRefresh, onShowBook, presenting, border }) {
+function SetsColumn({ sets, songs, annotatedIds, books = [], activeSetId, onSelectSet, onRefresh, onShowBook, presenting, border }) {
   // chordColor/accidentals/instrument feed the set PDF export (render lens +
   // which chord library); without them the PDF branch throws a ReferenceError.
   const { theme, chordColor, accidentals, instrument } = usePrefs();
@@ -394,6 +409,7 @@ function SetsColumn({ sets, songs, books = [], activeSetId, onSelectSet, onRefre
   const [selectedSets, setSelectedSets] = useState(new Set());
   const [deleteConfirm, setDeleteConfirm] = useState(null); // null | { ids } — in-app delete confirm
   const [setsExportOpen, setSetsExportOpen] = useState(false);
+  const [exportInk, setExportInk] = useState(false);
   const [editingSetId, setEditingSetId]     = useState(null);
   const [editingSetName, setEditingSetName] = useState('');
 
@@ -835,18 +851,22 @@ function SetsColumn({ sets, songs, books = [], activeSetId, onSelectSet, onRefre
     // Await + surface failures: the PDF path is async, so an unhandled rejection
     // (e.g. a malformed song) would otherwise fail silently and look like a no-op.
     try {
-      if (kind === 'pdf')        single ? await exportSetToPdf(chosen[0], songs, { chordColor, accidentals, instrument })
-                                        : await exportSetsToPdf(chosen, songs, { chordColor, accidentals, instrument });
-      else if (kind === 'pdf-charts') single ? await exportSetToPdf(chosen[0], songs, { includeChords: true, chordColor, accidentals, instrument })
-                                              : await exportSetsToPdf(chosen, songs, { includeChords: true, chordColor, accidentals, instrument });
-      else if (kind === 'json')  single ? exportSetJson(chosen[0], songs) : exportSetsJson(chosen, songs);
-      else if (kind === 'share')  await shareSetsJson(chosen, songs);
+      if (kind === 'pdf')        single ? await exportSetToPdf(chosen[0], songs, { chordColor, accidentals, instrument, ink: exportInk })
+                                        : await exportSetsToPdf(chosen, songs, { chordColor, accidentals, instrument, ink: exportInk });
+      else if (kind === 'pdf-charts') single ? await exportSetToPdf(chosen[0], songs, { includeChords: true, chordColor, accidentals, instrument, ink: exportInk })
+                                              : await exportSetsToPdf(chosen, songs, { includeChords: true, chordColor, accidentals, instrument, ink: exportInk });
+      else if (kind === 'json')  single ? exportSetJson(chosen[0], songs, { ink: exportInk }) : exportSetsJson(chosen, songs, { ink: exportInk });
+      else if (kind === 'share')  await shareSetsJson(chosen, songs, { ink: exportInk });
       else if (kind === 'setlist' && single) exportSetText(chosen[0], songs);
     } catch (err) {
       console.error('Set export failed:', err);
       alert(`Export failed: ${err?.message || err}`);
     }
   }
+
+  // The ticked sets' songs, while the Export menu is open (its ink choice).
+  const exportIds = setsExportOpen ? new Set(sets.filter(s => selectedSets.has(s.id)).flatMap(s => s.songIds || [])) : null;
+  const exportSongs = exportIds ? songs.filter(s => exportIds.has(s.id)) : [];
 
   return (
     <div className="@container flex flex-col h-full">
@@ -1035,12 +1055,13 @@ function SetsColumn({ sets, songs, books = [], activeSetId, onSelectSet, onRefre
             <HeaderPill
               dark={dark} icon={Upload} label="Export" hideLabelWhenNarrow
               disabled={selectedSets.size === 0}
-              onActivate={() => setSetsExportOpen(v => !v)}
+              onActivate={() => { setExportInk(false); setSetsExportOpen(v => !v); }}
             />
             {setsExportOpen && (
               <>
                 <div className="fixed inset-0 z-10" {...dismissOnOutside(() => setSetsExportOpen(false))} />
-                <div className="absolute right-0 top-full mt-1 z-20 w-48 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl overflow-hidden">
+                <div className="absolute right-0 top-full mt-1 z-20 w-52 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl overflow-hidden">
+                  <InkChoice songs={exportSongs} annotatedIds={annotatedIds} checked={exportInk} onChange={setExportInk} />
                   <ExportMenuItem label="PDF" onSelect={() => runSetsExport('pdf')} />
                   <ExportMenuItem label="PDF + Chord Charts" onSelect={() => runSetsExport('pdf-charts')} />
                   <ExportMenuItem label=".json" onSelect={() => runSetsExport('json')} />
@@ -2448,6 +2469,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
   // many go.
   const [songDeleteConfirm, setSongDeleteConfirm] = useState(null); // null | { ids, source, plan }
   const [exportDropOpen, setExportDropOpen] = useState(false);
+  const [exportInk, setExportInk] = useState(false);
   const [addToSetOpen, setAddToSetOpen] = useState(false); // create/select-target dialog
   const [addToBookOpen, setAddToBookOpen] = useState(false); // AddToBookDialog, for the ticked songs
   const [addMenuOpen, setAddMenuOpen]   = useState(false); // the toolbar's "Add to…" menu: Set… / Book…
@@ -2823,9 +2845,9 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
     const selectedSongs = sorted.filter(s => selected.has(s.id));
     if (selectedSongs.length === 0) return;
     if (selectedSongs.length === 1) {
-      exportSongJson(selectedSongs[0]);
+      exportSongJson(selectedSongs[0], { ink: exportInk });
     } else {
-      exportSongsJson(selectedSongs, selectionBook(selected, songs, books));
+      exportSongsJson(selectedSongs, selectionBook(selected, songs, books), { ink: exportInk });
     }
     setExportDropOpen(false);
     setSelected(new Set());
@@ -2837,7 +2859,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
     const selectedSongs = sorted.filter(s => selected.has(s.id));
     if (selectedSongs.length === 0) return;
     setExportDropOpen(false);
-    try { await shareSongsJson(selectedSongs, selectionBook(selected, songs, books)); } catch (err) { console.error('Share failed', err); }
+    try { await shareSongsJson(selectedSongs, selectionBook(selected, songs, books), { ink: exportInk }); } catch (err) { console.error('Share failed', err); }
     setSelected(new Set());
   }
 
@@ -2851,10 +2873,10 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
       if (selectedSongs.length === 1) {
         const s = selectedSongs[0];
         // Same render lens as the set PDF: transpose to the song's saved View Key.
-        await exportToPdf(s, { displayKey: s.displayKey, includeChords, chordColor, accidentals, instrument });
+        await exportToPdf(s, { displayKey: s.displayKey, includeChords, chordColor, accidentals, instrument, ink: exportInk });
       } else {
         // Multiple selected → one combined PDF, via a one-off synthesized set.
-        await exportSetToPdf({ name: book || 'Songs', songIds: selectedSongs.map(s => s.id) }, songs, { includeChords, chordColor, accidentals, instrument });
+        await exportSetToPdf({ name: book || 'Songs', songIds: selectedSongs.map(s => s.id) }, songs, { includeChords, chordColor, accidentals, instrument, ink: exportInk });
       }
     } catch (err) {
       console.error('PDF export failed:', err);
@@ -3033,12 +3055,13 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
                 <HeaderPill
                   dark={dark} icon={Upload} label="Export" hideLabelWhenNarrow
                   disabled={selected.size === 0}
-                  onActivate={() => setExportDropOpen(v => !v)}
+                  onActivate={() => { setExportInk(false); setExportDropOpen(v => !v); }}
                 />
                 {exportDropOpen && (
                   <>
                     <div className="fixed inset-0 z-10" {...dismissOnOutside(() => setExportDropOpen(false))} />
-                    <div className="absolute right-0 top-full mt-1 z-20 w-44 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl overflow-hidden">
+                    <div className="absolute right-0 top-full mt-1 z-20 w-52 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl overflow-hidden">
+                      <InkChoice px="px-4" songs={sorted.filter(s => selected.has(s.id))} annotatedIds={annotatedSongIds} checked={exportInk} onChange={setExportInk} />
                       <ExportMenuItem px="px-4" label="PDF" onSelect={() => handleExportSelectedPdf(false)} />
                       <ExportMenuItem px="px-4" label="PDF + Chord Charts" onSelect={() => handleExportSelectedPdf(true)} />
                       <ExportMenuItem px="px-4" label=".json" onSelect={handleExportSelectedJson} />
@@ -3339,6 +3362,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
             : `flex-1 min-w-0 min-h-0 flex flex-col border-r ${border} overflow-hidden`}
         >
           <SetsColumn
+            annotatedIds={annotatedSongIds}
             sets={sets}
             songs={songs}
             books={books}

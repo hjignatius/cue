@@ -3,17 +3,21 @@ import { zipSync } from 'fflate';
 import { saveFilePicker } from './filePicker.js';
 import { loadSongs, loadSets, loadBooks, collectPdfBackups, SCHEMA_VERSION } from './storage.js';
 import { APP_VERSION } from './appVersion.js';
-import { loadAllAnnotations } from './annotations.js';
+import { loadAllAnnotations, inkFor } from './annotations.js';
 import { loadSavedShares } from './sharedBookmarks.js';
 import { convertToBrackets, detectChordStyle } from './chordStyle.js';
 import { stripStyling } from './chordPro.js';
 import { normalizeTimeSig, timeSigOrEmpty } from './timeSig.js';
 import { DIRECTIVES, DIRECTIVE_RE, youtubeLineInfo } from './readChart.js';
 import { detectChords } from './chordDetect.js';
-// ANNOTATION SAFETY: all export functions below read exclusively from loadSongs()
-// and loadSets() (the 'songs'/'sets' IndexedDB stores). Ink annotations live in
-// a separate 'annotations' store and are intentionally never read here, so they
-// can never appear in .cho, .json, .zip, or backup exports.
+// INK: annotations live in their own store and are never part of a song object.
+// A backup carries them all; a song or set .json carries its songs' ink only when
+// that export was asked to (`ink: true`, the menu's "Include my ink"); .cho, .zip
+// and .csv never do.
+const inkPart = async (ink, songs) => {
+  const annotations = ink ? await inkFor(songs) : [];
+  return annotations.length ? { annotations } : {};
+};
 
 // ---- Custom chord library (per-instrument, localStorage) --------------------
 //
@@ -327,7 +331,7 @@ export async function exportSongsZip(songs, name = null) {
 }
 
 // Export multiple sets (with all their referenced songs) as a single JSON bundle.
-export async function exportSetsJson(sets, allSongs) {
+export async function exportSetsJson(sets, allSongs, { ink = false } = {}) {
   const fresh = await loadSongs();
   const songMap = new Map(fresh.map(s => [s.id, s]));
   const songs = [];
@@ -343,19 +347,21 @@ export async function exportSetsJson(sets, allSongs) {
   const date = new Date().toISOString().slice(0, 10);
   const customChords = loadCustomChords();
   const pdfs = await collectPdfBackups(songs);
-  const payload = JSON.stringify({ type: 'cue-sets', version: 2, appVersion: APP_VERSION, sets, songs, customChords, ...chordLibrarySnapshot(), pdfs }, null, 2);
+  const inked = await inkPart(ink, songs);
+  const payload = JSON.stringify({ type: 'cue-sets', version: 2, appVersion: APP_VERSION, sets, songs, customChords, ...chordLibrarySnapshot(), pdfs, ...inked }, null, 2);
   download(`cue-sets-${date}.json`, payload, 'application/json');
 }
 
 // Export a selection of songs as a JSON bundle. Named after a book, the file
 // offers that name again when it is imported.
-export async function exportSongsJson(selectedSongs, name = null) {
+export async function exportSongsJson(selectedSongs, name = null, { ink = false } = {}) {
   const fresh = await loadSongs();
   const songMap = new Map(fresh.map(s => [s.id, s]));
   const songs = selectedSongs.map(s => songMap.get(s.id) || s);
   const date = new Date().toISOString().slice(0, 10);
   const pdfs = await collectPdfBackups(songs);
-  const payload = JSON.stringify({ type: 'cue-songs', version: 2, appVersion: APP_VERSION, songs, pdfs }, null, 2);
+  const inked = await inkPart(ink, songs);
+  const payload = JSON.stringify({ type: 'cue-songs', version: 2, appVersion: APP_VERSION, songs, pdfs, ...inked }, null, 2);
   download(`${name ? sanitizeFilename(name) : `cue-export-${date}`}.json`, payload, 'application/json');
 }
 
@@ -406,16 +412,17 @@ async function shareJsonFile(payload, filename, { title, text } = {}) {
 }
 
 // Share the selected song(s) as a .json (single-song bundle when one is picked).
-export async function shareSongsJson(selectedSongs, name = null) {
+export async function shareSongsJson(selectedSongs, name = null, { ink = false } = {}) {
   const fresh = await loadSongs();
   const songMap = new Map(fresh.map(s => [s.id, s]));
   const songs = selectedSongs.map(s => songMap.get(s.id) || s);
   const one = songs.length === 1 ? songs[0] : null;
   const date = new Date().toISOString().slice(0, 10);
   const pdfs = await collectPdfBackups(songs);
+  const inked = await inkPart(ink, songs);
   const payload = one
-    ? JSON.stringify({ type: 'cue-song', version: 2, appVersion: APP_VERSION, song: one, pdfs }, null, 2)
-    : JSON.stringify({ type: 'cue-songs', version: 2, appVersion: APP_VERSION, songs, pdfs }, null, 2);
+    ? JSON.stringify({ type: 'cue-song', version: 2, appVersion: APP_VERSION, song: one, pdfs, ...inked }, null, 2)
+    : JSON.stringify({ type: 'cue-songs', version: 2, appVersion: APP_VERSION, songs, pdfs, ...inked }, null, 2);
   const filename = one ? `${sanitizeFilename(one.metadata?.title)}.json` : `${name ? sanitizeFilename(name) : `cue-songs-${date}`}.json`;
   const title = one ? `Cue song: ${one.metadata?.title || 'Untitled'}` : `Cue songs (${songs.length})`;
   const text  = `${one ? `"${one.metadata?.title || 'Untitled'}"` : `${songs.length} songs`} from Cue. Open in Cue: Import → pick this .json file.`;
@@ -423,7 +430,7 @@ export async function shareSongsJson(selectedSongs, name = null) {
 }
 
 // Share the selected set(s) + their songs as a .json (single-set bundle for one).
-export async function shareSetsJson(sets, allSongs) {
+export async function shareSetsJson(sets, allSongs, { ink = false } = {}) {
   const fresh = await loadSongs();
   const songMap = new Map(fresh.map(s => [s.id, s]));
   const songs = [];
@@ -438,12 +445,13 @@ export async function shareSetsJson(sets, allSongs) {
   }
   const customChords = loadCustomChords();
   const pdfs = await collectPdfBackups(songs);
+  const inked = await inkPart(ink, songs);
   const one = sets.length === 1 ? sets[0] : null;
   const date = new Date().toISOString().slice(0, 10);
   const tagged = chordLibrarySnapshot();
   const payload = one
-    ? JSON.stringify({ type: 'cue-set', version: 2, appVersion: APP_VERSION, set: one, songs, customChords, ...tagged, pdfs }, null, 2)
-    : JSON.stringify({ type: 'cue-sets', version: 2, appVersion: APP_VERSION, sets, songs, customChords, ...tagged, pdfs }, null, 2);
+    ? JSON.stringify({ type: 'cue-set', version: 2, appVersion: APP_VERSION, set: one, songs, customChords, ...tagged, pdfs, ...inked }, null, 2)
+    : JSON.stringify({ type: 'cue-sets', version: 2, appVersion: APP_VERSION, sets, songs, customChords, ...tagged, pdfs, ...inked }, null, 2);
   const filename = one ? `${sanitizeFilename(one.name)}.json` : `cue-sets-${date}.json`;
   const title = one ? `Cue set: ${one.name}` : `Cue sets (${sets.length})`;
   const text  = `${one ? `"${one.name}"` : `${sets.length} sets`} from Cue. Open in Cue: Import → pick this .json file.`;
@@ -452,20 +460,22 @@ export async function shareSetsJson(sets, allSongs) {
 
 // ---- JSON bundles -----------------------------------------------------------
 
-export async function exportSongJson(song) {
+export async function exportSongJson(song, { ink = false } = {}) {
   const pdfs = await collectPdfBackups([song]);
-  const payload = JSON.stringify({ type: 'cue-song', version: 2, appVersion: APP_VERSION, song, pdfs }, null, 2);
+  const inked = await inkPart(ink, [song]);
+  const payload = JSON.stringify({ type: 'cue-song', version: 2, appVersion: APP_VERSION, song, pdfs, ...inked }, null, 2);
   download(`${sanitizeFilename(song.metadata.title)}.json`, payload, 'application/json');
 }
 
 // Exports a set + every song it references as a single portable bundle.
-export async function exportSetJson(set, allSongs) {
+export async function exportSetJson(set, allSongs, { ink = false } = {}) {
   const fresh = await loadSongs();
   const songMap = new Map(fresh.map(s => [s.id, s]));
   const songs = set.songIds.map(id => songMap.get(id) || allSongs.find(s => s.id === id)).filter(Boolean);
   const customChords = loadCustomChords();
   const pdfs = await collectPdfBackups(songs);
-  const payload = JSON.stringify({ type: 'cue-set', version: 2, appVersion: APP_VERSION, set, songs, customChords, ...chordLibrarySnapshot(), pdfs }, null, 2);
+  const inked = await inkPart(ink, songs);
+  const payload = JSON.stringify({ type: 'cue-set', version: 2, appVersion: APP_VERSION, set, songs, customChords, ...chordLibrarySnapshot(), pdfs, ...inked }, null, 2);
   download(`${sanitizeFilename(set.name)}.json`, payload, 'application/json');
 }
 

@@ -46,7 +46,7 @@ export async function getDB() {
           database.createObjectStore('sets', { keyPath: 'id' });
         }
         // v2: local-only ink annotations, keyed by song ID.
-        // NEVER included in export/backup/publish paths — see annotations.js.
+        // Never published; exported only when asked, or in a backup — see annotations.js.
         if (!database.objectStoreNames.contains('annotations')) {
           database.createObjectStore('annotations', { keyPath: 'songId' });
         }

@@ -10,6 +10,7 @@ import { saveFilePicker } from './filePicker.js';
 import { sanitizeForPdf } from './pdfFonts.js';
 import { loadPdfBlob } from './storage.js';
 import { openForSlot, fillSlots } from './pdfSlots.js';
+import { inkFor } from './annotations.js';
 
 // The song's Format, read exactly as Present reads it: Inline prints chords in
 // brackets inside the words, Over prints them above. Without this the PDF always
@@ -27,10 +28,10 @@ function metaForPdf(metadata) {
   return { ...m, title: sanitizeForPdf(m.title), artist: sanitizeForPdf(m.artist), key: sanitizeForPdf(m.key) };
 }
 
-export async function exportToPdf(song, { displayKey, includeChords = false, chordColor, accidentals, instrument = DEFAULT_INSTRUMENT } = {}) {
+export async function exportToPdf(song, { displayKey, includeChords = false, chordColor, accidentals, instrument = DEFAULT_INSTRUMENT, ink = false } = {}) {
   // A song kept as PDF pages exports as those pages (and its chords, if asked).
   if (song.type === 'pdf') {
-    const blob = await renderSongs(await shapeSongs([song], accidentals), { includeChords, instrument });
+    const blob = await renderSongs(await shapeSongs([song], accidentals, ink), { includeChords, instrument });
     await saveFilePicker(blob, `${sanitize(song.metadata?.title)}.pdf`);
     return;
   }
@@ -63,9 +64,9 @@ export async function exportToPdf(song, { displayKey, includeChords = false, cho
 // spelling (the same render lens as Preview/Present). 0 semitones (no displayKey,
 // or equal to the real key) prints in the written key. Order follows the given
 // sets, then each set's own song order.
-async function songsForPdf(sets, allSongs, accidentals) {
+async function songsForPdf(sets, allSongs, accidentals, ink) {
   const byId = new Map(allSongs.map(s => [s.id, s]));
-  return shapeSongs(sets.flatMap(set => (set.songIds || []).map(id => byId.get(id)).filter(Boolean)), accidentals);
+  return shapeSongs(sets.flatMap(set => (set.songIds || []).map(id => byId.get(id)).filter(Boolean)), accidentals, ink);
 }
 
 // A song kept as PDF pages prints as those pages: it gets a slot, and `docs`
@@ -73,12 +74,16 @@ async function songsForPdf(sets, allSongs, accidentals) {
 // a page, and doesn't in Preview or Present either — so its chords (the ones
 // typed to match the sheet, for the Chord Reference page) stay as written. One
 // whose PDF isn't on this device prints from its words, saying so.
-async function shapeSongs(list, accidentals) {
+//
+// `ink` draws your marks on those pages. A chart's ink stays out: the PDF lays
+// its words out afresh, so a circle drawn in Present would land on other words.
+async function shapeSongs(list, accidentals, ink = false) {
+  const inkOf = new Map((ink ? await inkFor(list.filter(s => s.type === 'pdf')) : []).map(r => [r.songId, r.strokes]));
   const out = [];
   const docs = [];
   for (const song of list) {
     const isPage = song.type === 'pdf';
-    const doc = isPage ? await openForSlot(await loadPdfBlob(song.id), song.pdfRotate, song.pdfPageTurns) : null;
+    const doc = isPage ? await openForSlot(await loadPdfBlob(song.id), song.pdfRotate, song.pdfPageTurns, inkOf.get(song.id)) : null;
     if (doc) docs.push(doc);
     out.push({
       metadata:    metaForPdf(song.metadata),
@@ -126,15 +131,15 @@ function chordDiagramsFor(songs, instrument = DEFAULT_INSTRUMENT) {
   return out;
 }
 
-export async function exportSetToPdf(set, allSongs, { includeChords = false, chordColor, accidentals, instrument = DEFAULT_INSTRUMENT } = {}) {
-  const blob = await renderSongs(await songsForPdf([set], allSongs, accidentals), { includeChords, instrument });
+export async function exportSetToPdf(set, allSongs, { includeChords = false, chordColor, accidentals, instrument = DEFAULT_INSTRUMENT, ink = false } = {}) {
+  const blob = await renderSongs(await songsForPdf([set], allSongs, accidentals, ink), { includeChords, instrument });
   await saveFilePicker(blob, `${sanitize(set.name)}.pdf`);
 }
 
 // Several sets as one combined PDF — every selected set's songs as consecutive
 // pages (in selection order), sharing a single Chord Reference page when asked.
-export async function exportSetsToPdf(sets, allSongs, { includeChords = false, chordColor, accidentals, instrument = DEFAULT_INSTRUMENT } = {}) {
-  const blob = await renderSongs(await songsForPdf(sets, allSongs, accidentals), { includeChords, instrument });
+export async function exportSetsToPdf(sets, allSongs, { includeChords = false, chordColor, accidentals, instrument = DEFAULT_INSTRUMENT, ink = false } = {}) {
+  const blob = await renderSongs(await songsForPdf(sets, allSongs, accidentals, ink), { includeChords, instrument });
   const date = new Date().toISOString().slice(0, 10);
   await saveFilePicker(blob, `cue-sets-${date}.pdf`);
 }
