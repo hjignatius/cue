@@ -3,6 +3,20 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.19 — 2026-12-23
+
+### Your ink can go with an export
+
+- **Include my ink**, at the top of the Library and Sets Export menus when
+  something ticked has ink. It is off each time. Song and set .json files (and
+  Share…) then carry the ink, and PDF songs exported as PDF have it drawn on
+  the page. Charts saved as PDF, ChordPro files, the Setlist file and shared
+  sets leave it out.
+- **Importing keeps your own ink.** A song you already have takes the ink in
+  the file only when it has none and is the same version. If you overwrite a
+  song and both have ink, Cue asks whose to keep.
+- The manual now says that a full Backup includes your ink. It always has.
+
 ## v2.1.18 — 2026-12-22
 
 ### Chords in sheet-music PDFs
