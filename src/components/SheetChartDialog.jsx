@@ -10,10 +10,15 @@ import CornerClose from './CornerClose.jsx';
 // Either way it can go into a book — one you have or a new one — instead of
 // straight into My songs; the book used last is offered first (`bookId`).
 //
-// onText(book) / onPage(book): book is bookChoice()'s answer, or null.
+// A chart found in a set being imported (`rest` given): where it goes was asked
+// already, so only text or page is, once for all the others too if you tick it.
+//
+// onText(book, all) / onPage(book, all): book is bookChoice()'s answer, or null.
 // No dimmed backdrop, as everywhere in Cue: nothing is lost by either answer.
-export default function SheetChartDialog({ dark, fileName, chart, title, records = [], bookId = '', step = null, onStop, onText, onPage, onCancel }) {
+export default function SheetChartDialog({ dark, fileName, chart, title, records = [], bookId = '', step = null, rest = null, onStop, onText, onPage, onCancel }) {
   const [book, setBook] = useState(() => startOne(records, bookId));
+  const [all, setAll] = useState(false);
+  const inSet = rest !== null;
   const lines = chart ? chart.text.split('\n').filter(l => l.trim()) : [];
   const muted = dark ? 'text-gray-400' : 'text-gray-500';
   const into = bookChoice(book);
@@ -24,7 +29,7 @@ export default function SheetChartDialog({ dark, fileName, chart, title, records
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-6" onClick={onCancel}>
       <div className={`relative w-[26rem] max-w-full rounded-2xl shadow-2xl ${dark ? 'bg-gray-900 border border-gray-700' : 'bg-white border border-gray-200'}`} onClick={e => e.stopPropagation()}>
-        <CornerClose dark={dark} label={more ? `Stop here, skip ${more} more` : 'Cancel'} onClick={more ? onStop : onCancel} />
+        <CornerClose dark={dark} label={inSet ? 'Keep it as a page' : more ? `Stop here, skip ${more} more` : 'Cancel'} onClick={more ? onStop : onCancel} />
         {/* Scrolls inside the panel, so the X stays put on a short screen. */}
         <div className="max-h-[85vh] overflow-y-auto rounded-2xl p-6 flex flex-col gap-4">
         <div className="flex flex-col gap-1 pr-7">
@@ -49,16 +54,23 @@ export default function SheetChartDialog({ dark, fileName, chart, title, records
           </>}
         </div>
 
+        {inSet ? rest > 0 && (
+          <label className={`flex items-center gap-2 text-sm ${dark ? 'text-gray-200' : 'text-gray-800'}`}>
+            <input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} className="h-4 w-4 shrink-0 accent-indigo-600" />
+            Do the same for the other {rest === 1 ? 'chart' : `${rest} charts`} in this set
+          </label>
+        ) : (
         <div className="flex flex-col gap-1">
           <BookChoice dark={dark} records={records} value={book} onChange={setBook} into label="Put it in" />
           <p className={`text-xs ${muted}`}>
             {book.on ? 'It stays out of My songs until you put it in a set of your own, ink it, or add it to My songs.' : 'It goes straight into My songs.'}
           </p>
         </div>
+        )}
 
         <div className="flex flex-col gap-2">
-          {chart && <button onClick={() => onText(into)} disabled={!ready} className={primary}>Load as text</button>}
-          <button onClick={() => onPage(into)} disabled={!ready} className={chart ? secondary : primary}>
+          {chart && <button onClick={() => onText(into, all)} disabled={!ready} className={primary}>Load as text</button>}
+          <button onClick={() => onPage(into, all)} disabled={!ready} className={chart ? secondary : primary}>
             {chart ? 'Keep it as a page' : 'Import'}
           </button>
           {more > 0 && <button onClick={onCancel} className={secondary}>Skip this PDF</button>}

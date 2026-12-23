@@ -52,7 +52,7 @@ import RoundButton, { GLASS, ROUND_SIZE_ACTION } from './RoundButton.jsx';
 const WORDS = { start: 'New song', same: 'Same song', skip: 'Leave out' };
 const SET_DEFAULT_MAX = 100;
 
-export default function PagePicker({ dark, fileName, file, start, records = [], step = null, kept = null, onStop, onAccept, onBack, onCancel }) {
+export default function PagePicker({ dark, fileName, file, start, records = [], step = null, intoSet = null, kept = null, onStop, onAccept, onBack, onCancel }) {
   const [doc, setDoc] = useState(null);
   const [failed, setFailed] = useState(false);
   // `kept`: how you left this screen, or the report, when you went Back (or on
@@ -68,6 +68,8 @@ export default function PagePicker({ dark, fileName, file, start, records = [], 
   const one = start.asBook === false;
   const [book, setBook] = useState(() => kept?.book ?? (one ? startOne(records, start.bookId) : startBook(true, bookName(fileName))));
   const [makeSetChoice, setMakeSet] = useState(() => kept?.makeSetChoice ?? start.makeSet ?? null);
+  // The set being imported that this book was one song of (SongbookDialog).
+  const [addToSet, setAddToSet] = useState(() => kept?.addToSet ?? false);
   const [asCharts, setAsCharts] = useState(() => kept?.asCharts ?? true);
   const [firstPdf] = useState(() => new Set(start.asPdf || []));
   const [asPdf, setAsPdf] = useState(() => (kept?.asPdf ? new Set(kept.asPdf) : firstPdf));          // pages of the songs switched to a PDF
@@ -195,7 +197,7 @@ export default function PagePicker({ dark, fileName, file, start, records = [], 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className={`relative w-full max-w-4xl h-[94vh] sm:h-[85vh] rounded-2xl shadow-2xl p-4 sm:p-5 flex flex-col gap-2 sm:gap-3 ${panel}`}>
-        <CornerClose dark={dark} label={more ? `Stop here, skip ${more} more` : 'Cancel'} onClick={() => leave(more ? onStop : onCancel)} />
+        <CornerClose dark={dark} label={intoSet ? 'Keep it as one PDF' : more ? `Stop here, skip ${more} more` : 'Cancel'} onClick={() => leave(more && !intoSet ? onStop : onCancel)} />
         <div className="flex flex-col gap-1 pr-9">
           {step && <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">{stepWords(step)}</p>}
           <h2 className={`text-base font-semibold ${head}`}>Pick the songs <span className={`font-normal text-sm ${muted} break-words`}>“{fileName}”</span></h2>
@@ -252,11 +254,21 @@ export default function PagePicker({ dark, fileName, file, start, records = [], 
             ? <button onClick={() => setMarks(start.marks)} className={`${secondary} shrink-0 !px-4`}><Undo2 size={18} /> Cue’s marks</button>
             : <button onClick={() => leave(leaveAllOut)} className={`${secondary} shrink-0 !px-4`}><Ban size={18} /> Leave out all</button>}
         </div>
-        {readable > 0 && (
-          <label className={`flex items-center gap-2 text-sm ${head}`}>
-            <input type="checkbox" checked={!asCharts} onChange={e => setAsCharts(!e.target.checked)} className="h-4 w-4 accent-indigo-600" />
-            Make all PDFs
-          </label>
+        {(readable > 0 || intoSet) && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            {readable > 0 && (
+              <label className={`flex items-center gap-2 text-sm ${head}`}>
+                <input type="checkbox" checked={!asCharts} onChange={e => setAsCharts(!e.target.checked)} className="h-4 w-4 accent-indigo-600" />
+                Make all PDFs
+              </label>
+            )}
+            {intoSet && (
+              <label className={`flex items-center gap-2 text-sm ${head}`}>
+                <input type="checkbox" checked={addToSet} onChange={e => setAddToSet(e.target.checked)} className="h-4 w-4 shrink-0 accent-indigo-600" />
+                Put them in the set “{intoSet}”
+              </label>
+            )}
+          </div>
         )}
         <BookChoice dark={dark} records={records} value={book} onChange={setBook} into label={n === 1 ? 'Put it in' : 'Put them in'} />
         <div className="flex items-center gap-2">
@@ -267,10 +279,10 @@ export default function PagePicker({ dark, fileName, file, start, records = [], 
           {makeSet && <input value={setName} onChange={e => setSetName(e.target.value)} aria-label="Set name" className={`${field} py-1.5`} />}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {more > 0 && <button onClick={() => leave(onCancel)} className={`${secondary} sm:mr-auto`}><SkipForward size={18} /> Skip this PDF</button>}
-          {onBack && <button onClick={() => onBack({ search, marks, searchMarks, titles, book, makeSetChoice, setName, asCharts, asPdf: [...asPdf] })} className={secondary}>Back</button>}
+          {more > 0 && !intoSet && <button onClick={() => leave(onCancel)} className={`${secondary} sm:mr-auto`}><SkipForward size={18} /> Skip this PDF</button>}
+          {onBack && <button onClick={() => onBack({ search, marks, searchMarks, titles, book, makeSetChoice, addToSet, setName, asCharts, asPdf: [...asPdf] })} className={secondary}>Back</button>}
           <button disabled={!n || failed || (book.on && !bookChoice(book))}
-            onClick={() => onAccept(songs.map(s => ({ ...s, chart: asCharts && s.chart, title: s.title.trim() || `Page ${s.firstPage}` })), makeSet && setName.trim() ? setName.trim() : null, bookChoice(book))}
+            onClick={() => onAccept(songs.map(s => ({ ...s, chart: asCharts && s.chart, title: s.title.trim() || `Page ${s.firstPage}` })), makeSet && setName.trim() ? setName.trim() : null, bookChoice(book), !!intoSet && addToSet)}
             className={`${primary} flex-1 sm:flex-none sm:min-w-44`}>
             <Music size={18} /> Make {n} song{n === 1 ? '' : 's'}
           </button>

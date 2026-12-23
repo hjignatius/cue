@@ -48,7 +48,7 @@ import FindSong, { SEARCH_FROM } from './FindSong.jsx';
 // No dimmed backdrop, as with every dialog in Cue.
 const SET_DEFAULT_MAX = 100;
 
-export default function SongbookDialog({ dark, batch, fileName, records = [], step = null, reading, report, songs, outcome, already = null, kept = null, onImport, onKeepAsPage, onPick, onStop, onCancel, onShow, onDone }) {
+export default function SongbookDialog({ dark, batch, fileName, records = [], step = null, intoSet = null, reading, report, songs, outcome, already = null, kept = null, onImport, onKeepAsPage, onPick, onStop, onCancel, onShow, onDone }) {
   // A batch of separate PDFs picked together, named by its count ("3 PDFs").
   const sheets = batch || report?.kind === 'sheets';
   const [picked, setPicked] = useState(() => (kept?.picked ? new Set(kept.picked) : null));           // Set of indices, once songs arrive
@@ -62,6 +62,9 @@ export default function SongbookDialog({ dark, batch, fileName, records = [], st
   const [book, setBook] = useState(() => kept?.book ?? startBook(!sheets, sheets ? 'Imported sheets' : bookName(fileName)));
   const [makeSetChoice, setMakeSet] = useState(() => kept?.makeSetChoice ?? null);
   const makeSet = makeSetChoice ?? (!book.on && !(songs && songs.length > SET_DEFAULT_MAX));
+  // A book that was one song of a set being imported (intoSet, its name): the
+  // songs taken from it can go in that set, where the book stood.
+  const [addToSet, setAddToSet] = useState(() => kept?.addToSet ?? false);
   const [setName, setSetName] = useState(() => kept?.setName ?? (sheets ? 'Imported PDFs' : (fileName || '').replace(/\.pdf$/i, '')));
   // A book found by its bookmarks or contents page says the same of each song
   // (report.byPages, bookReport.js). One Cue can hardly read starts as PDFs.
@@ -92,7 +95,7 @@ export default function SongbookDialog({ dark, batch, fileName, records = [], st
   // unticks all; anything less ticks all.
   // Off to the page picker: everything you've chosen here goes with it, and
   // comes back if you return (App.jsx), so Back loses nothing.
-  const pick = () => onPick({ search, picked: picked ? [...picked] : null, titles, book, makeSetChoice, setName, asCharts });
+  const pick = () => onPick({ search, picked: picked ? [...picked] : null, titles, book, makeSetChoice, addToSet, setName, asCharts });
   const tickAll = () => setPicked(allOn ? new Set() : new Set(tickable));
   // "Just these": the songs the search found become the only ones ticked, so
   // Import brings in those and nothing else. One you've already unticked stays
@@ -123,7 +126,7 @@ export default function SongbookDialog({ dark, batch, fileName, records = [], st
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className={`relative w-full max-w-lg max-h-[92vh] sm:max-h-[85vh] [@media(max-height:850px)]:max-h-[94vh] overflow-y-auto rounded-2xl shadow-2xl p-5 flex flex-col gap-3 ${panel}`}>
-        {canLeave && <CornerClose dark={dark} label={more ? `Stop here, skip ${more} more` : 'Cancel'} onClick={more ? onStop : onCancel} />}
+        {canLeave && <CornerClose dark={dark} label={intoSet ? 'Keep it as one PDF' : more ? `Stop here, skip ${more} more` : 'Cancel'} onClick={more && !intoSet ? onStop : onCancel} />}
         <div className="flex flex-col gap-1 pr-8">
           {step && <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">{stepWords(step)}</p>}
           <h2 className={`text-base font-semibold ${head}`}>{sheets ? 'PDFs' : 'Songbook'}</h2>
@@ -170,7 +173,8 @@ export default function SongbookDialog({ dark, batch, fileName, records = [], st
             <p className={`text-sm ${head}`}>
               Added {outcome.added} song{outcome.added === 1 ? '' : 's'}
               {outcome.bookName ? <> to the book “{outcome.bookName}”{outcome.setName ? <> and the new set “{outcome.setName}”</> : null}</>
-                : outcome.setName ? <> to the new set “{outcome.setName}”</> : ' to your library'}.
+                : outcome.setName ? <> to the new set “{outcome.setName}”</> : ' to your library'}
+              {outcome.intoSet ? <>, and put them in the set “{outcome.intoSet}”</> : null}.
               {outcome.leftOut ? ` ${outcome.leftOut} ${outcome.leftOut === 1 ? 'was' : 'were'} left out.` : ''}
               {outcome.already ? ` ${outcome.already} ${outcome.already === 1 ? 'was' : 'were'} already in it.` : ''}
             </p>
@@ -248,6 +252,12 @@ export default function SongbookDialog({ dark, batch, fileName, records = [], st
                       Make all PDFs
                     </label>
                   )}
+                  {intoSet && (
+                    <label className={`flex items-center gap-2 text-sm ${head}`}>
+                      <input type="checkbox" checked={addToSet} onChange={e => setAddToSet(e.target.checked)} className="h-4 w-4 shrink-0 accent-indigo-600" />
+                      Put them in the set “{intoSet}”
+                    </label>
+                  )}
                   <label className={`flex items-center gap-2 text-sm ${head}`}>
                     <input type="checkbox" checked={makeSet} onChange={e => setMakeSet(e.target.checked)} className="h-4 w-4 accent-indigo-600" />
                     Put them in a new set
@@ -267,7 +277,7 @@ export default function SongbookDialog({ dark, batch, fileName, records = [], st
                     const ids = [...chosen].sort((a, b) => a - b);
                     const fixed = {};
                     for (const i of ids) if (titles[i]?.trim() && titles[i].trim() !== songs[i].title) fixed[i] = titles[i].trim();
-                    onImport(ids, makeSet && setName.trim() ? setName.trim() : null, fixed, asCharts, bookChoice(book));
+                    onImport(ids, makeSet && setName.trim() ? setName.trim() : null, fixed, asCharts, bookChoice(book), !!intoSet && addToSet);
                   }}
                   className={primary}>
                   <Music size={18} /> Import {n} song{n === 1 ? '' : 's'}
@@ -282,12 +292,12 @@ export default function SongbookDialog({ dark, batch, fileName, records = [], st
               {!cant && onPick && (
                 <button onClick={pick} className={secondary}><ListChecks size={18} /> Or pick the pages myself</button>
               )}
-              {canLeave && more > 0 && <button onClick={onCancel} className={secondary}><SkipForward size={18} /> {sheets ? 'Skip these PDFs' : 'Skip this PDF'}</button>}
+              {canLeave && more > 0 && !intoSet && <button onClick={onCancel} className={secondary}><SkipForward size={18} /> {sheets ? 'Skip these PDFs' : 'Skip this PDF'}</button>}
             </div>
           </>
         )}
 
-        {!report && canLeave && more > 0 && <button onClick={onCancel} className={secondary}><SkipForward size={18} /> Skip this PDF</button>}
+        {!report && canLeave && more > 0 && !intoSet && <button onClick={onCancel} className={secondary}><SkipForward size={18} /> Skip this PDF</button>}
       </div>
     </div>
   );

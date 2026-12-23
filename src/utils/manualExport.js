@@ -376,7 +376,8 @@ function manualHTML() {
 <p>In MobileSheets, export the set list as an <code>.msf</code> file, which has the songs in it. Then tap <strong>Import</strong> in Cue and pick that file. Cue makes the set, in the same order, and its songs. As with any set file, it first asks whether to keep the songs as a book and what to do about songs you already have.</p>
 <ul>
   <li><strong>A song that is some pages of a book</strong> (a snippet) comes in as just those pages. The rest of the book is left behind.</li>
-  <li><strong>A whole PDF</strong> comes in as one song. To split a songbook into its songs, import its PDF by itself instead.</li>
+  <li><strong>A chord chart in a PDF</strong> is yours to decide, as when you import one by itself: <strong>Load as text</strong> makes it a song you can edit and transpose, and <strong>Keep it as a page</strong> keeps it as printed. With several in the set, one tick gives them all the same answer.</li>
+  <li><strong>A whole songbook</strong> opens the book report and the page picker (see <em>A songbook</em> below), to split it into its songs or keep it as one PDF. Tick <strong>Put them in the set</strong> to have the songs you choose take the book’s place in the set. Left unticked, the set goes without them.</li>
   <li><strong>ChordPro and text files</strong> come in as ordinary charts you can edit and transpose.</li>
   <li><strong>Pictures</strong>, and any other kind of file, are left out. Cue tells you which songs those were.</li>
 </ul>
