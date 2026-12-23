@@ -3,6 +3,25 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.22 — 2026-12-23
+
+### MobileSheets sets: you decide on charts and songbooks
+
+- **A PDF with a chord chart in it asks**, as when you import one by itself:
+  Load as text, or Keep it as a page. With several in the set, one tick gives
+  the rest the same answer.
+- **A whole songbook opens the book report and the page picker**, to split it
+  into its songs or keep it as one PDF. Tick **Put them in the set** to have
+  the songs you choose take the book's place in the set.
+- Closing any of these keeps the PDF. Sheet music, and pages cut from a book
+  that aren't chord charts, still come straight in.
+
+### The key printed on a chart
+
+- **Importing a PDF fills in the key it prints**, such as "Key: G" in the
+  corner of the page. Not when a capo is printed too, as the key could then be
+  the one you play in or the one it sounds in.
+
 ## v2.1.21 — 2026-12-23
 
 ### A backup reminder, if you want one
