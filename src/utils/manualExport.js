@@ -344,7 +344,7 @@ function manualHTML() {
 <p>To restore, tap <strong>Import</strong> and select a backup file. Cue asks how to handle the import:</p>
 <ul>
   <li><strong>Replace library</strong> — clears all current songs and sets, then loads the backup exactly as it was. Use this when moving to a new device or doing a clean restore.</li>
-  <li><strong>Merge into library</strong> — adds all songs and sets from the backup alongside what you already have. No existing data is removed; duplicate titles will appear as separate entries.</li>
+  <li><strong>Merge into library</strong> — adds the songs and sets you don’t have, and deletes nothing. If a song or set is in both, Cue keeps one copy, whichever was changed last. Two different songs that share a title both stay.</li>
 </ul>
 <p><strong>Watch it:</strong> a 5-minute <a href="${EXPORT_VIDEO}" target="_blank" rel="noopener noreferrer">video on exporting and backups</a> (${EXPORT_VIDEO.replace(/^https:\/\//, '')}) shows a backup being made and restored, and what Replace and Merge do.</p>
 <div class="tip"><strong>Tip:</strong> Keep a dated backup before major changes or when moving to a new device. A backup file can be stored in iCloud Drive, Dropbox, or emailed to yourself for safekeeping.</div>
