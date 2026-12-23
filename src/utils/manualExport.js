@@ -356,6 +356,7 @@ function manualHTML() {
   <li><code>.json</code> — a Cue JSON bundle (single song or full set)</li>
   <li><code>.txt</code> — ChordPro saved with a .txt extension, or plain text with the chords on the line above the words, as song websites show them</li>
   <li><code>.pdf</code> — a lead sheet or a whole songbook (see <em>Importing PDFs</em> below)</li>
+  <li><code>.msf</code> — a set list exported from MobileSheets (see <em>Importing from MobileSheets</em> below)</li>
 </ul>
 <p><strong>Watch it:</strong> an 8-minute <a href="${IMPORTING_VIDEO}" target="_blank" rel="noopener noreferrer">video on bringing songs into Cue</a> (${IMPORTING_VIDEO.replace(/^https:\/\//, '')}) shows each of these, pasting a song into New Song, and a songbook PDF going through the page picker.</p>
 <p>When importing a JSON set bundle, Cue brings in the set and all its songs in a single step.</p>
@@ -369,6 +370,16 @@ function manualHTML() {
   <li><strong>Skip this file</strong> — discards the import and moves on to the next file</li>
 </ul>
 <div class="tip"><strong>Note:</strong> Individual song files (<code>.cho</code>, <code>.txt</code>, single-song JSON) prompt per song. Every <em>bundle</em> — a set, several sets, or a songs-only export — asks once for the whole file instead: <strong>Skip duplicates</strong> (songs already in your library are reused, so a set still gets the right songs and no copies are made) or <strong>Allow duplicates</strong> (everything comes in as new entries). Either way Cue then tells you how many songs it added and how many it reused. Backup files prompt separately with Replace or Merge options. A file made by a <em>newer</em> Cue than the one you are running is not imported: Cue asks you to update first, so nothing in it is quietly lost.</div>
+
+<h2>Importing from MobileSheets</h2>
+<p>In MobileSheets, export the set list as an <code>.msf</code> file, which has the songs in it. Then tap <strong>Import</strong> in Cue and pick that file. Cue makes the set, in the same order, and its songs. As with any set file, it first asks whether to keep the songs as a book and what to do about songs you already have.</p>
+<ul>
+  <li><strong>A song that is some pages of a book</strong> (a snippet) comes in as just those pages. The rest of the book is left behind.</li>
+  <li><strong>A whole PDF</strong> comes in as one song. To split a songbook into its songs, import its PDF by itself instead.</li>
+  <li><strong>ChordPro and text files</strong> come in as ordinary charts you can edit and transpose.</li>
+  <li><strong>Pictures</strong>, and any other kind of file, are left out. Cue tells you which songs those were.</li>
+</ul>
+<div class="tip"><strong>Note:</strong> Ink you made in MobileSheets doesn’t come across, because the <code>.msf</code> file doesn’t include it. The smaller <code>.mss</code> file can’t be imported: it lists titles and file names, without the songs or their pages.</div>
 
 <h2>Importing PDFs</h2>
 <p>Cue reads a PDF before it brings it in, and what happens next depends on what it finds. Every one of these windows is left with the X in its corner.</p>

@@ -3,6 +3,7 @@ import LibraryView from './views/LibraryView.jsx';
 import EditorView from './views/EditorView.jsx';
 import PresentationView from './views/PresentationView.jsx';
 import UpdateButton from './components/UpdateButton.jsx';
+import { isMsf, isOtherMobileSheets, readMsf } from './utils/mobileSheets.js';
 import SongbookDialog from './components/SongbookDialog.jsx';
 import SheetChartDialog from './components/SheetChartDialog.jsx';
 import PagePicker from './components/PagePicker.jsx';
@@ -444,6 +445,92 @@ export default function App() {
     return new Promise(resolve => setSetsImportDialog({ resolve, title, duplicates, book: startBook(true, name) }));
   }
 
+  // A set exported from MobileSheets (.msf, mobileSheets.js): its songs and the
+  // set, in its order. A song that is some pages of a book is cut out of it,
+  // and the rest of the book is left behind. Asked about like a Cue set file.
+  async function importMobileSheets(file) {
+    let sets;
+    try {
+      ({ sets } = readMsf(new Uint8Array(await file.arrayBuffer())));
+    } catch (e) {
+      console.error('[mobilesheets]', e);
+      alert(`Cue couldn’t read “${file.name}” as a MobileSheets set.`);
+      return;
+    }
+    const fallback = file.name.replace(/\.msf$/i, '');
+    const { mode, book } = await askSetsImportMode(sets.length > 1 ? 'Import MobileSheets sets' : 'Import MobileSheets set', sets.length === 1 && sets[0].name || fallback);
+    if (mode === 'cancel') return;
+
+    const listed = sets.flatMap(set => set.songs);
+    unsavedPdfs.current = 0;
+    setSongbook({ fileName: file.name, reading: { done: 0, total: listed.length, saving: true } });
+    const existingByTitle = new Map((await loadSongs()).map(s => [normalizeTitle(s.metadata?.title), s]));
+    const ids = new Map();       // listed song → the id it has in Cue
+    const saved = new Map();     // the same song in the file twice is one song
+    const whole = [], missed = [];
+    let reused = 0, bookId = null;
+    try {
+      // Each book is opened once and let go before the next: grouped by file.
+      const byFile = new Map();
+      for (const s of listed) byFile.set(s.id, [...(byFile.get(s.id) || []), s]);
+      for (const group of byFile.values()) {
+        let opened = null;
+        for (const s of group) {
+          const same = `${s.id}|${s.pageText}|${s.title}`;
+          const mine = mode === 'skip' && existingByTitle.get(normalizeTitle(s.title));
+          if (saved.has(same)) { ids.set(s, saved.get(same)); continue; }
+          if (mine) { ids.set(s, mine.id); saved.set(same, mine.id); reused++; continue; }
+          if (!s.bytes || s.kind === 'other') { missed.push(s.title); continue; }
+          try {
+            const metadata = { title: s.title };
+            if (s.artist) metadata.artist = s.artist;
+            if (s.key) metadata.key = s.key;
+            let id;
+            if (s.kind === 'text') {
+              const chart = parseCho(new TextDecoder().decode(s.bytes).replace(/^\uFEFF/, ''));
+              const said = Object.fromEntries(Object.entries(chart.metadata).filter(([, v]) => v));
+              if (book && !bookId) bookId = await makeBook(book, file.name);
+              id = await saveSong({ id: null, metadata: { ...metadata, ...said, title: s.title }, text: chart.text, source: { book: s.fileName, page: 1 }, ...inBook(bookId) });
+            } else {
+              opened ||= await openToCut(s.bytes);
+              const pages = s.pages?.filter(p => p <= opened.pageCount);
+              const all = !pages?.length || (pages.length === opened.pageCount && pages.every((p, i) => p === i + 1));
+              const bytes = all ? s.bytes : await opened.cut(pages);
+              if (all && opened.pageCount > 12) whole.push(`${s.title} (${opened.pageCount} pages)`);
+              if (book && !bookId) bookId = await makeBook(book, file.name);
+              const name = `${s.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Song'}.pdf`;
+              id = await savePdfSong(new File([bytes], name, { type: 'application/pdf' }), metadata, { book: s.fileName, page: all ? 1 : pages[0] }, bookId);
+            }
+            ids.set(s, id);
+            saved.set(same, id);
+          } catch (e) {
+            console.error('[mobilesheets]', s.title, e);
+            missed.push(s.title);
+          }
+          setSongbook({ fileName: file.name, reading: { done: ids.size, total: listed.length, saving: true } });
+        }
+      }
+      for (const set of sets) {
+        const songIds = set.songs.map(s => ids.get(s)).filter(Boolean);
+        if (songIds.length) await saveSet({ markUsed: false, id: null, name: set.name || fallback, songIds });
+      }
+    } finally { setSongbook(null); }
+
+    const n = (k) => `${k} song${k === 1 ? '' : 's'}`;
+    const added = new Set(saved.values()).size - reused;
+    // Songs the set says it has that weren't found in the file at all.
+    const lost = sets.reduce((k, set) => k + Math.max(0, set.declared - set.songs.length), 0);
+    const names = sets.map(set => `“${set.name || fallback}”`).join(', ');
+    alert([
+      ids.size ? `MobileSheets ${sets.length === 1 ? 'set' : 'sets'} imported: ${names}.` : `Nothing could be imported from “${file.name}”.`,
+      `${n(added)} added${toBook(bookId, { name: book?.name || books.find(b => b.id === bookId)?.name })}${reused ? `, ${reused} already in your library and reused` : ''}`,
+      whole.length && `\nA whole PDF, brought in as one song: ${whole.join(', ')}. To split a songbook into its songs, import its PDF by itself.`,
+      missed.length && `\nLeft out, because Cue couldn’t read the file: ${missed.join(', ')}.`,
+      lost && `\n${n(lost)} in the set couldn’t be found in the file.`,
+      unsavedPdfs.current && `\n${n(unsavedPdfs.current)} couldn’t be stored on this device, and will lose the PDF when Cue reloads.`,
+    ].filter(Boolean).join('\n'));
+  }
+
   const makeBook = saveBookChoice;
   const inBook = (bookId) => (bookId ? { bookId, mine: false } : {});
   const toBook = (bookId, book) => (bookId ? ` to the book “${book.name}”` : '');
@@ -518,7 +605,7 @@ export default function App() {
 
       // Several song files (.cho / .txt) at once are a group of songs, asked
       // about as a book like any other; each still asks about its own duplicate.
-      const textFiles = files.filter(f => !isPdf(f) && !/\.(json|html?)$/i.test(f.name));
+      const textFiles = files.filter(f => !isPdf(f) && !/\.(json|html?|ms[fsb])$/i.test(f.name));
       let textBookId = null, textCancelled = false;
       if (textFiles.length > 1) {
         const { mode, book } = await askSetsImportMode(`Import ${textFiles.length} songs`, 'Imported songs', false);
@@ -537,6 +624,13 @@ export default function App() {
           const sheet = await importSheet(file);
           if (sheet?.show) showAfter = sheet.show;
           else if (sheet) lastImportedSong = sheet;
+          continue;
+        }
+
+        if (isMsf(file.name)) { await importMobileSheets(file); continue; }
+        if (isOtherMobileSheets(file.name)) {
+          // Picked along with its .msf, which has everything it has.
+          if (!files.some(f => isMsf(f.name))) alert(`“${file.name}” doesn’t have the songs in a form Cue can use. In MobileSheets, export the set list as an .msf file, which has the songs in it, and import that.`);
           continue;
         }
 
