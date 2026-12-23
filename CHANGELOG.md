@@ -3,6 +3,18 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.21 — 2026-12-23
+
+### A backup reminder, if you want one
+
+- **Settings → Data & Account → Backup reminder**: Daily, Weekly, Monthly or
+  Off. It is off until you choose. It also says when this device last made a
+  backup, counting from this version on.
+- When your last backup is that old and songs, sets or ink have changed since,
+  a line at the top of the Library says so, with **Back up now** and **Skip**.
+  Skip passes over one reminder.
+- Each device keeps its own reminder and its own date.
+
 ## v2.1.20 — 2026-12-23
 
 ### Set lists from MobileSheets
