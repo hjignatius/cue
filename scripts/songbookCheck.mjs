@@ -889,6 +889,15 @@ for (const [line, name] of [['Paul Simon - Capo on 2nd fret', 'Paul Simon'], ['S
   ['Louis Armstrong: Capo on 1 ?', 'Louis Armstrong'], ['Dusty Springfield - (in B – Capo on 4th fret))', 'Dusty Springfield'], ['Beatles: Capo on 4th fret (in E)', 'Beatles: (in E)'],
   ['Simon & Garfunkel', 'Simon & Garfunkel']]) check(`name in “${line}”`, nameWithoutCapo(line), name);
 check('a capo under the chart is read, and its line stays', headerFields('[G] Hi\nCAPO II to play with the video'), { youtubeUrl: '', capo: '2', text: '[G] Hi\nCAPO II to play with the video' });
+// "Key: G" printed by the chart (Rockin' Around the Christmas Tree, 2026-12-23).
+check('a key printed over the chart is read, and its line goes', headerFields('Key: G\n[G] Hi'), { youtubeUrl: '', capo: '', key: 'G', text: '[G] Hi' });
+check('…written other ways', ['Key of D minor', 'KEY: Bb', 'Key = F#m', '(Key of C)', 'Key: E♭ major'].map(l => headerFields(`${l}\n[G] Hi`).key), ['Dm', 'Bb', 'F#m', 'C', 'Eb']);
+check('…not another key, or no key', ['Original key: A', 'Key of C or G', 'Key change', 'Key: Good', 'Turn the key of Emma'].map(l => headerFields(`${l}\n[G] Hi`).key), Array(5).fill(undefined));
+check('…words beside it keep the line', headerFields('Key: G  Tempo: 120\n[G] Hi').text, 'Key: G  Tempo: 120\n[G] Hi');
+check('…nor beside a capo, which could mean either', headerFields('Key: A\nCapo 2\n[G] Hi'), { youtubeUrl: '', capo: '2', text: 'Key: A\n[G] Hi' });
+check('…nor under the first chord', headerFields('[G] Hi\nKey: A').key, undefined);
+const corner = sheetChart([page([['Key: G', 10], ['Rockin Around', 18], ['Brenda Lee', 12], ['[G]Rocking around the Christmas [D]tree', 12], ['[D]Mistletoe hung where you can [G]see', 12]])], 'Rockin Around.pdf');
+check('a key in the corner over the title is the song\'s', [corner?.title, corner?.artist, corner?.key], ['Rockin Around', 'Brenda Lee', 'G']);
 check('a "CAPO II" line over the chart goes', headerFields('CAPO II\n[G] Hi'), { youtubeUrl: '', capo: '2', text: '[G] Hi' });
 
 // Cutting: the pages asked for, in that order, and nothing else.

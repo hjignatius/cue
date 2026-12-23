@@ -187,6 +187,7 @@ export default function App() {
       const chart = charts[cut.indexOf(s)];
       if (chart) {
         if (!metadata.artist && chart.artist) metadata.artist = chart.artist;
+        if (!metadata.key && chart.key) metadata.key = chart.key;
         if (chart.youtubeUrl) metadata.youtubeUrl = chart.youtubeUrl;
         if (chart.capo) metadata.capo = chart.capo;
         return saveSong({ id: null, ...asSounding({ metadata, text: chart.text }), chordStyle: 'brackets', previewMode: 'brackets', source: { book: file.name, page: s.firstPage }, ...(bookId ? { bookId, mine: false } : {}) });

@@ -138,7 +138,7 @@ function chordsPlayed(text) {
 }
 // A song's key in square brackets at the end of its title (keyMark.js).
 export { KEY_MARK, withoutKeyMark } from './keyMark.js';
-import { KEY_LAST, withoutKeyMark } from './keyMark.js';
+import { KEY_LAST, printedKey, withoutKeyLine, withoutKeyMark } from './keyMark.js';
 
 // A title has a word in it. Not a line of chord names — Brighton's chord
 // diagrams print theirs larger than the lyrics — and not a single letter:
@@ -310,19 +310,28 @@ function placeMarks(pages, marks) {
 // (2026-12-19). So is a capo, on a line that begins with it and a
 // capital: "capo 3 in the lyric" is the lyric. Not a lesson's video.
 //
-// Returns { youtubeUrl, capo, text }.
-export function headerFields(text) {
+// The key is read above the chart too ("Key: G"). Not with a capo beside it: the
+// key may then be the one it sounds in or the one it's played in, so it stays
+// on the page for you to see.
+//
+// Returns { youtubeUrl, capo, text }, and key when one is printed.
+// `capo` is one already found by the title.
+export function headerFields(text, capo = '') {
   const lines = String(text ?? '').split('\n');
   const first = lines.findIndex(l => CHORD.test(l));
   const fields = { youtubeUrl: '', capo: '' };
+  const above = first < 0 ? [] : lines.slice(0, first);
+  const key = capo || lines.some(l => printedCapo(l)) ? '' : above.map(printedKey).find(Boolean) || '';
+  if (key) fields.key = key;
   const kept = lines.filter((line, i) => {
     if (first >= 0 && i >= first) return true;
     const video = (line.match(URL_RE) || []).map(youtubeOf).find(Boolean);
     const capo = printedCapo(line);
     if (video && !fields.youtubeUrl) fields.youtubeUrl = video;
     if (capo && !fields.capo) fields.capo = capo;
-    const rest = withoutCapo(line.replace(URL_RE, ''));
-    return !(video || capo) || /\w/.test(rest);
+    const keyed = key && printedKey(line) === key;
+    const rest = withoutCapo((keyed ? withoutKeyLine(line) : line).replace(URL_RE, ''));
+    return !(video || capo || keyed) || /\w/.test(rest);
   });
   for (const line of first < 0 ? [] : lines.slice(first)) {
     if (!fields.capo && /^\W*(?:Capo|CAPO)\b/.test(line)) fields.capo = printedCapo(line);
@@ -442,7 +451,7 @@ export function readSongbook(pages = [], marks = []) {
     found = byTitleType(pages, look.starts);
     for (const f of found) if (look.starts.has(f.firstPage)) f.byLook = true;
   }
-  const songs = found.map(s => ({ s, header: headerFields(textFromLines(s.lines)) })).map(({ s, header }) => ({
+  const songs = found.map(s => ({ s, header: headerFields(textFromLines(s.lines), s.capo) })).map(({ s, header }) => ({
     title: s.title || (s.lines[0]?.text ?? '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim() || `Page ${s.firstPage}`,
     // The title-type lines one by one, when a title ran to two: a wrapped
     // title, or — in a book that does it for every song — title over artist.
@@ -450,6 +459,7 @@ export function readSongbook(pages = [], marks = []) {
     artist: s.artist,
     youtubeUrl: s.youtubeUrl || header.youtubeUrl,
     capo: s.capo || header.capo,
+    ...(header.key ? { key: header.key } : {}),
     text: header.text,
     firstPage: s.firstPage,
     lastPage: s.lastPage,
@@ -930,8 +940,11 @@ export function chartFromPages(pages = [], title = '') {
   }
   const lines = all.slice(from).map((x, i, kept) => (
     !i ? { ...x.line, gapBefore: 0 } : x.page !== kept[i - 1].page ? { ...x.line, gapBefore: Infinity } : x.line));
-  const header = headerFields(textFromLines(lines));
-  return { artist, youtubeUrl: youtubeUrl || header.youtubeUrl, capo: capo || header.capo, text: header.text };
+  const header = headerFields(textFromLines(lines), capo);
+  capo ||= header.capo;
+  // Often in the corner, over the title, so outside the chart's own lines.
+  const key = capo ? '' : header.key || all.slice(0, from).map(x => printedKey(x.line.text)).find(Boolean) || '';
+  return { artist, youtubeUrl: youtubeUrl || header.youtubeUrl, capo, ...(key ? { key } : {}), text: header.text };
 }
 
 // ROUND BRACKETS. A common way to write a chart without ChordPro: "(Am) She

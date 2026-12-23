@@ -466,7 +466,7 @@ export function sheetChart(pages = [], fileName = '') {
   const chart = chartFromPages(read, info.title);
   if (!chart?.text.trim()) return null;
   return {
-    title: info.title, artist: info.artist || chart.artist, key: info.key, youtubeUrl: chart.youtubeUrl, capo: chart.capo, text: chart.text,
+    title: info.title, artist: info.artist || chart.artist, key: info.key || chart.key || '', youtubeUrl: chart.youtubeUrl, capo: chart.capo, text: chart.text,
     ...(copies ? { copies, pages: from } : {}),
   };
 }
