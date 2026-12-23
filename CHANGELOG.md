@@ -3,6 +3,18 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.20 — 2026-12-23
+
+### Set lists from MobileSheets
+
+- **Import takes a MobileSheets set list.** Export the set from MobileSheets as
+  an .msf file, then pick it with Import. Cue makes the set, in the same order,
+  with its songs. A song that is some pages of a book comes in as just those
+  pages, and ChordPro and text files come in as charts you can edit.
+- Ink made in MobileSheets isn't in the file, so it doesn't come across. Songs
+  kept as pictures are left out, and Cue names them.
+- The manual has a new section, Importing from MobileSheets.
+
 ## v2.1.19 — 2026-12-23
 
 ### Your ink can go with an export
