@@ -220,7 +220,7 @@ function manualHTML() {
 <!-- 1 -->
 <h1>1. Overview</h1>
 <p>Cue is a web-based chord and lyric app built for live performance. It stores songs in your browser and presents them full-screen on a TV or projector via screen mirroring. All songs and sets are stored locally on the device — no account is needed to create and perform songs.</p>
-<p><strong>New to Cue?</strong> Watch the 6-minute <a href="${GETTING_STARTED_VIDEO}" target="_blank" rel="noopener noreferrer">getting-started video</a> (${GETTING_STARTED_VIDEO.replace(/^https:\/\//, '')}). It shows finding songs, adding your own, building a set and playing it in Present mode. The <strong>graduation cap</strong> beside the <strong>?</strong> at the top of the Library lists all of Cue's videos.</p>
+<p><strong>New to Cue?</strong> Watch the 6-minute <a href="${GETTING_STARTED_VIDEO}" target="_blank" rel="noopener noreferrer">getting-started video</a> (${GETTING_STARTED_VIDEO.replace(/^https:\/\//, '')}). It shows finding songs, adding your own, building a set and playing it in Present mode. The <strong>graduation cap</strong> beside the <strong>?</strong> at the top of the Library opens <strong>Cue University</strong> (CueU for short), a list of all of Cue's videos.</p>
 <p>Cue is designed to be fast to set up. Open it in Safari on an iPad, mirror to an Apple TV, and you are ready to go. An optional account lets you share sets with other Cue users via a private link — see <em>Shared Sets</em>.</p>
 <p>Appearance preferences (theme, chord color) are controlled from the <strong>Settings</strong> panel, opened with the gear icon (⚙) in the top-right of the Library header. Settings persist in your browser and apply immediately across all views.</p>
 

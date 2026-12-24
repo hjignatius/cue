@@ -3009,7 +3009,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
                 {/* A fifth circle runs into the title on a 320px phone, so it
                     steps aside there; the manual links every video too. */}
                 <span className="inline-flex max-[359px]:hidden">
-                  <RoundButton size={ROUND_SIZE_ACTION} label="Videos" title="Videos: short lessons on using Cue" fill={headerFill} onActivate={() => setVideosOpen(true)}>
+                  <RoundButton size={ROUND_SIZE_ACTION} label="Cue University" title="Cue University: short videos on using Cue" fill={headerFill} onActivate={() => setVideosOpen(true)}>
                     <GraduationCap size={23} />
                   </RoundButton>
                 </span>
