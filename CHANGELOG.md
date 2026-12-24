@@ -3,6 +3,25 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.23 — 2026-12-24
+
+### Cue University, and a welcome for newcomers
+
+- **The graduation cap opens Cue University**, CueU for short: all of Cue's
+  video lessons, in the order a new player needs them.
+- **Welcome to Cue** greets someone opening Cue for the first time, in place of
+  the seven-step tour. It offers Getting Started to begin with, Make Cue an App
+  (in a browser, before you add songs), and the way to the rest.
+- **Bringing Songs into Cue is a new video** (10 min). It adds set lists from
+  MobileSheets, and choosing where imported songs go.
+
+### Also
+
+- Importing several PDFs at once fills in the key each one prints, as importing
+  one by itself does.
+- The manual covers the printed key, keeping a whole songbook in a MobileSheets
+  set, and what a JSON export carries.
+
 ## v2.1.22 — 2026-12-23
 
 ### MobileSheets sets: you decide on charts and songbooks
