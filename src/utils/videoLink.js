@@ -39,7 +39,7 @@ export const BOOKS_VIDEO = 'https://youtu.be/429haHwE3q0';
 export const EDITING_VIDEO = 'https://youtu.be/744-pcqZCDY';
 export const AI_VIDEO = 'https://youtu.be/UX-wsav1NCE';
 export const INSTALL_VIDEO = 'https://youtu.be/zomANhzXZcA';
-export const EXPORT_VIDEO = 'https://youtu.be/bQgD5V6cO70';
+export const EXPORT_VIDEO = 'https://youtu.be/CbytmrhDDxw';
 
 // All of them, in the order a new player needs them, for the graduation-cap
 // button in the Library header (VideosDialog.jsx). A new video goes here too.
