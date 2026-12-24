@@ -25,9 +25,9 @@
 // device. Linked under the install steps (InstallTips.jsx: Get Cue and a shared
 // set's landing screen) and the manual.
 //
-// The export video: 5 minutes on getting songs and sets out of Cue (PDF,
-// JSON, ChordPro, Setlist), where the file goes on each device, a save folder,
-// Backup and restoring it, and saving chord shapes. Linked from the manual.
+// The export video: 6 minutes on getting songs and sets out of Cue (PDF,
+// JSON, ChordPro, Setlist, with your ink or without), where the file goes on each device, a save folder,
+// Backup, its reminder and restoring it, and saving chord shapes. Linked from the manual.
 //
 // Hosted there rather than shipped with Cue: Cue keeps a copy of itself on
 // every device for offline use, and a 19 MB video in that copy would ride
@@ -39,7 +39,7 @@ export const BOOKS_VIDEO = 'https://youtu.be/429haHwE3q0';
 export const EDITING_VIDEO = 'https://youtu.be/744-pcqZCDY';
 export const AI_VIDEO = 'https://youtu.be/UX-wsav1NCE';
 export const INSTALL_VIDEO = 'https://youtu.be/zomANhzXZcA';
-export const EXPORT_VIDEO = 'https://youtu.be/CbytmrhDDxw';
+export const EXPORT_VIDEO = 'https://youtu.be/2yUMwHGaBsM';
 
 // All of them, in the order a new player needs them, for the graduation-cap
 // button in the Library header (VideosDialog.jsx). A new video goes here too.
@@ -50,6 +50,6 @@ export const VIDEOS = [
   { title: 'Editing Songs', minutes: 8, about: 'Words, chords, chord shapes and PDFs', url: EDITING_VIDEO },
   { title: 'Books, Shelves and My Songs', minutes: 4, about: 'Keeping a big library in order', url: BOOKS_VIDEO },
   { title: 'Playing from a Shared Set', minutes: 4, about: 'Copy its songs, follow or lead the band', url: SHARED_SET_VIDEO },
-  { title: 'Exporting and Backups', minutes: 5, about: 'PDFs, files to send, and keeping your library safe', url: EXPORT_VIDEO },
+  { title: 'Exporting and Backups', minutes: 6, about: 'PDFs, files to send, and keeping your library safe', url: EXPORT_VIDEO },
   { title: 'Using the AI Tools', minutes: 10, about: 'Getting a key, and what each tool does', url: AI_VIDEO },
 ];

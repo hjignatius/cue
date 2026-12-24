@@ -347,7 +347,7 @@ function manualHTML() {
   <li><strong>Replace library</strong> — clears all current songs and sets, then loads the backup exactly as it was. Use this when moving to a new device or doing a clean restore.</li>
   <li><strong>Merge into library</strong> — adds the songs and sets you don’t have, and deletes nothing. If a song or set is in both, Cue keeps one copy, whichever was changed last. Two different songs that share a title both stay.</li>
 </ul>
-<p><strong>Watch it:</strong> a 5-minute <a href="${EXPORT_VIDEO}" target="_blank" rel="noopener noreferrer">video on exporting and backups</a> (${EXPORT_VIDEO.replace(/^https:\/\//, '')}) shows a backup being made and restored, and what Replace and Merge do.</p>
+<p><strong>Watch it:</strong> a 6-minute <a href="${EXPORT_VIDEO}" target="_blank" rel="noopener noreferrer">video on exporting and backups</a> (${EXPORT_VIDEO.replace(/^https:\/\//, '')}) shows a backup being made and restored, the reminder, and what Replace and Merge do.</p>
 <div class="tip"><strong>Tip:</strong> Keep a dated backup before major changes or when moving to a new device. A backup file can be stored in iCloud Drive, Dropbox, or emailed to yourself for safekeeping.</div>
 
 <h2>Importing Songs</h2>
@@ -626,7 +626,7 @@ G|----0------7----|</pre>
   <li><strong>Keep editing</strong> — closes the dialog and stays in the editor</li>
 </ul>
 <p>To export songs, tick them in the Library panel and use <strong>Export ▾</strong>: <strong>PDF</strong>, <strong>PDF + Chord Charts</strong>, <code>.json</code>, <strong>Share…</strong> (where the device can share files), and ChordPro — a <code>.cho</code> file for one song, or a ZIP of <code>.cho</code> files for several. <em>JSON is the format that keeps everything</em> — lyric styling, per-song display settings, the file behind a PDF lead sheet, and your ink if you ask for it; ChordPro keeps only chords and lyrics, so a PDF song exports as an empty chart. When a ticked song has ink, the menu starts with <strong>Include my ink</strong> — see <em>Annotations</em>.</p>
-<p><strong>Watch it:</strong> a 5-minute <a href="${EXPORT_VIDEO}" target="_blank" rel="noopener noreferrer">video on exporting and backups</a> (${EXPORT_VIDEO.replace(/^https:\/\//, '')}) shows each kind of export, where the file goes on each device, and the save folder.</p>
+<p><strong>Watch it:</strong> a 6-minute <a href="${EXPORT_VIDEO}" target="_blank" rel="noopener noreferrer">video on exporting and backups</a> (${EXPORT_VIDEO.replace(/^https:\/\//, '')}) shows each kind of export, sending your ink along, where the file goes on each device, and the save folder.</p>
 
 <h2>PDF Export &amp; Chord Charts</h2>
 <p>A set's export is in <strong>Export ▾</strong> at the top of the <strong>Sets</strong> column. Tick a set, then choose from the Export menu:</p>
@@ -671,7 +671,7 @@ G,0-2-3-2,0213
 Bb,8-10-11-10,1243</pre>
 <p>Frets are dash-separated numbers in string order — 4 values for ukulele/baritone (e.g. G · C · E · A), 6 for guitar (E · A · D · G · B · E). Use <code>0</code> for open, <code>X</code> for muted. Fingers are optional (no dashes): 1=index, 2=middle, 3=ring, 4=pinky. Custom shapes belong to the active <strong>Chord instrument</strong> — export/import while that instrument is selected.</p>
 <div class="tip"><strong>Tip:</strong> Open an exported file in any spreadsheet app to see the shapes, change them or add your own, then import it back into Cue.</div>
-<p><strong>Watch it:</strong> a 5-minute <a href="${EXPORT_VIDEO}" target="_blank" rel="noopener noreferrer">video on exporting and backups</a> (${EXPORT_VIDEO.replace(/^https:\/\//, '')}) ends with the chord shapes being exported and imported.</p>
+<p><strong>Watch it:</strong> a 6-minute <a href="${EXPORT_VIDEO}" target="_blank" rel="noopener noreferrer">video on exporting and backups</a> (${EXPORT_VIDEO.replace(/^https:\/\//, '')}) ends with the chord shapes being exported and imported.</p>
 
 <!-- 7 -->
 <h1>7. Present Mode</h1>
