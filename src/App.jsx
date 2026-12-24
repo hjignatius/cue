@@ -305,7 +305,7 @@ export default function App() {
           const r = await saveImported(label, marked, choice, (s, title, bookId) => {
             const metadata = { title };
             if (s.artist) metadata.artist = s.artist;
-            if (s.key) metadata.key = s.key;
+            if (s.key || s.chart?.key) metadata.key = s.key || s.chart.key;
             const into = bookId ? { source: { book: s.file.name, page: 1 }, bookId, mine: false } : {};
             if (s.chart && choice.asCharts !== false) {
               if (s.chart.youtubeUrl) metadata.youtubeUrl = s.chart.youtubeUrl;

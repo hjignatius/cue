@@ -100,6 +100,8 @@ All export functions read fresh data from IndexedDB at export time, so recently 
 - **Set JSON** (`.json`, type `cue-set`) — set + songs + custom chords; always imports as new entries
 - **Multi-set JSON** (`.json`, type `cue-sets`) — multiple sets + songs + custom chords; prompts to **skip duplicates** (reuse existing songs by title match) or **allow duplicates** (import everything as new)
 - **Backup JSON** (`.json`, type `cue-backup`) — prompts to replace library (preserves original UUIDs and timestamps) or merge: merge resolves conflicts by UUID, keeping the copy with the newer `updatedAt`; shows a summary of added / updated / unchanged records
+- **PDF** (`.pdf`) — read before it comes in: a chord chart can be loaded as text or kept as a page, and a songbook gets a report and a page picker to split it into songs. Artist, YouTube link, capo and a printed key ("Key: G") are filled in
+- **MobileSheets set list** (`.msf`) — the set and its songs. Snippets come in as only their own pages; chord charts and whole songbooks ask, as a PDF does
 - Multi-file import: select multiple files at once; each is processed in turn
 
 ### AI Assistant (optional, bring-your-own-key)
