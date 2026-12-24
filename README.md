@@ -188,7 +188,7 @@ An option may carry an `icon`. At `stack` it sits above the label; at the other 
 | `localStorage` | `cue_custom_chords:<instrument>` | Custom chord fingerings, namespaced per instrument (`ukulele_gcea`, `baritone_dgbe`, `guitar`) |
 | `localStorage` | `cue_hidden_chords:<instrument>` | Built-in shapes the user has hidden, per instrument |
 | `localStorage` | `cue:schema_version` | Current schema version (integer) |
-| `localStorage` | `cue:onboarding_done` | Flag — tour has been seen |
+| `localStorage` | `cue:onboarding_done` | Flag — the welcome window has been seen |
 | `localStorage` | `cue_prefs` | Theme and other user preferences (incl. `aiLevel` — the AI Playing level) |
 | `localStorage` | `cue:anthropic_key` | User's own Anthropic API key for the optional AI features — device-only, never exported/backed up or synced |
 | `localStorage` | `cue:draft` | In-progress editor text, written on every keystroke |

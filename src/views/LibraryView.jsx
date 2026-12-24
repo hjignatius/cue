@@ -32,7 +32,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { useNavigate } from 'react-router-dom';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import OnboardingTour from '../components/OnboardingTour.jsx';
+import WelcomeDialog from '../components/WelcomeDialog.jsx';
 import PublishSetDialog from '../components/PublishSetDialog.jsx';
 import SettingsPanel from '../components/SettingsPanel.jsx';
 import ShareSetDialog from '../components/ShareSetDialog.jsx';
@@ -67,7 +67,7 @@ import { IMPORTING_VIDEO } from '../utils/videoLink.js';
 // sub-headers (Library, Sets, Setlist). Neutral grey fill (opaque slate on light
 // chrome, translucent on dark), indigo when `active` — the same palette as the
 // main app header, one tier smaller. `dataOnboard` wraps the pill in a span
-// carrying the attribute, since the OnboardingTour spotlight targets it and
+// carrying the attribute, since the training videos' scripts look for it and
 // RoundButton has no data-* passthrough.
 function HeaderPill({ dark, icon: Icon, label, title, active = false, disabled = false, onActivate, dataOnboard, hideLabelWhenNarrow = false }) {
   const fill = dark ? ROUND_FILL_NIGHT : ROUND_FILL_DAY_CHROME;
@@ -2288,8 +2288,11 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
     setSongDeleteConfirm({ ids: [id], source: 'dup' });
   }
 
-  const [showTour, setShowTour] = useState(() => !localStorage.getItem('cue:onboarding_done'));
-  function finishTour() { localStorage.setItem('cue:onboarding_done', '1'); setShowTour(false); }
+  // The welcome, the first time Cue opens here. The key is the old tour's, so
+  // nobody who has seen that is welcomed again.
+  const [showWelcome, setShowWelcome] = useState(() => !localStorage.getItem('cue:onboarding_done'));
+  const welcomeSeen = () => localStorage.setItem('cue:onboarding_done', '1');
+  const closeWelcome = () => { welcomeSeen(); setShowWelcome(false); };
 
   // Track which songs have local ink annotations (for pencil badge in song rows).
   // Reloaded on mount and whenever the document regains focus (e.g. after a Present session).
@@ -3016,7 +3019,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
                 <RoundButton size={ROUND_SIZE_ACTION} label="Settings" title="Settings" fill={headerFill} onActivate={() => { setSettingsSection(null); setSettingsOpen(true); }}>
                   <Settings size={22} />
                 </RoundButton>
-                {/* Wrapper keeps the onboarding tour's spotlight target intact. */}
+                {/* data-onboard: how the training videos' scripts find things. */}
                 <span data-onboard="import-btn" className="inline-flex">
                   <RoundButton size={ROUND_SIZE_ACTION} pill label="Import" title="Import" fill={headerFill} onActivate={onImport}>
                     <Download size={18} /><PillLabel>Import</PillLabel>
@@ -3456,7 +3459,10 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
         />
       )}
 
-      {showTour && <OnboardingTour onDone={finishTour} />}
+      {showWelcome && (
+        <WelcomeDialog onSeen={welcomeSeen} onClose={closeWelcome}
+          onAllLessons={() => { closeWelcome(); setVideosOpen(true); }} />
+      )}
 
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} initialSection={settingsSection} />
       {getCueOpen && <GetCueDialog onClose={() => setGetCueOpen(false)} />}
