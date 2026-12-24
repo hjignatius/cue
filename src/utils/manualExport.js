@@ -359,7 +359,7 @@ function manualHTML() {
   <li><code>.pdf</code> — a lead sheet or a whole songbook (see <em>Importing PDFs</em> below)</li>
   <li><code>.msf</code> — a set list exported from MobileSheets (see <em>Importing from MobileSheets</em> below)</li>
 </ul>
-<p><strong>Watch it:</strong> an 8-minute <a href="${IMPORTING_VIDEO}" target="_blank" rel="noopener noreferrer">video on bringing songs into Cue</a> (${IMPORTING_VIDEO.replace(/^https:\/\//, '')}) shows each of these, pasting a song into New Song, and a songbook PDF going through the page picker.</p>
+<p><strong>Watch it:</strong> a 10-minute <a href="${IMPORTING_VIDEO}" target="_blank" rel="noopener noreferrer">video on bringing songs into Cue</a> (${IMPORTING_VIDEO.replace(/^https:\/\//, '')}) shows each of these, pasting a song into New Song, a songbook PDF going through the page picker, and a set from MobileSheets.</p>
 <p>When importing a JSON set bundle, Cue brings in the set and all its songs in a single step.</p>
 <p>You can select multiple files in the picker and Cue imports them all in sequence.</p>
 <p><strong>The title.</strong> A ChordPro file names its song with a <code>{title:}</code> line, and fills in the artist and key the same way. A file with no title line, such as a plain text chart, is named after the file: <em>Red River Valley.txt</em> comes in as <em>Red River Valley</em>. Change it in the editor if you like.</p>

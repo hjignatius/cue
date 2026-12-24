@@ -7,9 +7,9 @@
 // changing its songs, choosing what Present plays, and following or leading the
 // band. Linked from the shared set's landing screen and the manual.
 //
-// The importing video: 8 minutes on bringing songs in, from ChordPro and text
-// files, a song pasted into New Song, a PDF lead sheet, and songbooks, the
-// book report and the page picker. Linked from the empty Library and the manual.
+// The importing video: 10 minutes on bringing songs in, from ChordPro and text
+// files, a song pasted into New Song, a PDF lead sheet, songbooks (the book
+// report and the page picker), and a MobileSheets set. Linked from the empty Library and the manual.
 //
 // The books video: 4 minutes on My songs, books and shelves: the Library's
 // finder, how a book's song becomes one of My songs, Add to Book, a book's
@@ -34,7 +34,7 @@
 // along with every install and update.
 export const GETTING_STARTED_VIDEO = 'https://youtu.be/VVmBNPqrxv8';
 export const SHARED_SET_VIDEO = 'https://youtu.be/QOZk9ldsMII';
-export const IMPORTING_VIDEO = 'https://youtu.be/ObCt_2R1aT0';
+export const IMPORTING_VIDEO = 'https://youtu.be/NgsoBS4KjXE';
 export const BOOKS_VIDEO = 'https://youtu.be/429haHwE3q0';
 export const EDITING_VIDEO = 'https://youtu.be/744-pcqZCDY';
 export const AI_VIDEO = 'https://youtu.be/UX-wsav1NCE';
@@ -46,7 +46,7 @@ export const EXPORT_VIDEO = 'https://youtu.be/bQgD5V6cO70';
 export const VIDEOS = [
   { title: 'Make Cue an App', minutes: 5, about: 'On an iPhone, iPad, Mac, Android or Windows', url: INSTALL_VIDEO },
   { title: 'Getting Started', minutes: 6, about: 'From your first song to playing on stage', url: GETTING_STARTED_VIDEO },
-  { title: 'Bringing Songs into Cue', minutes: 8, about: 'Files, pasted songs, PDFs and whole songbooks', url: IMPORTING_VIDEO },
+  { title: 'Bringing Songs into Cue', minutes: 10, about: 'Files, pasted songs, PDFs, songbooks and MobileSheets sets', url: IMPORTING_VIDEO },
   { title: 'Editing Songs', minutes: 8, about: 'Words, chords, chord shapes and PDFs', url: EDITING_VIDEO },
   { title: 'Books, Shelves and My Songs', minutes: 4, about: 'Keeping a big library in order', url: BOOKS_VIDEO },
   { title: 'Playing from a Shared Set', minutes: 4, about: 'Copy its songs, follow or lead the band', url: SHARED_SET_VIDEO },
