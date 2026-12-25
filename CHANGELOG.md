@@ -3,6 +3,17 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.25 — 2026-12-25
+
+### Books from OnSong
+
+- **An OnSong backup's books come in too.** When a backup has any, the import
+  window switches between Sets and Books, and you can tick from both.
+- Each book you tick becomes a book in Cue with the same name, or joins the one
+  you already have. Songs already in your library are put in the book without a
+  second copy.
+- Songs that aren't in a book you ticked still go where you choose.
+
 ## v2.1.24 — 2026-12-25
 
 ### Songs and sets from OnSong
