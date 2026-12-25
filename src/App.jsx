@@ -4,6 +4,8 @@ import EditorView from './views/EditorView.jsx';
 import PresentationView from './views/PresentationView.jsx';
 import UpdateButton from './components/UpdateButton.jsx';
 import { isMsf, isOtherMobileSheets, readMsf } from './utils/mobileSheets.js';
+import { isOnSong, isOnSongBackup, keyIn, onSongSet, onSongToCue, readOnSongBackup, readOnSongText, sameSongs, songsOf } from './utils/onSong.js';
+import OnSongDialog from './components/OnSongDialog.jsx';
 import { noteBackup } from './utils/backupReminder.js';
 import SongbookDialog from './components/SongbookDialog.jsx';
 import SheetChartDialog from './components/SheetChartDialog.jsx';
@@ -54,6 +56,7 @@ export default function App() {
   const [backupDialog, setBackupDialog]       = useState(null);
   // backupDialog: { resolve: (choice: 'replace'|'merge'|'cancel') => void }
   const [setsImportDialog, setSetsImportDialog] = useState(null);
+  const [onSongDialog, setOnSongDialog] = useState(null);   // { fileName, library, setNames, resolve }
   // setsImportDialog: { resolve: ({ mode: 'allow'|'skip'|'import'|'cancel', book }) => void, title, book, duplicates }
   const [songbook, setSongbook] = useState(null);
   // Books and the shelves they sit on (books.js).
@@ -450,6 +453,121 @@ export default function App() {
     return new Promise(resolve => setSetsImportDialog({ resolve, title, duplicates, book: startBook(true, name) }));
   }
 
+  // The PDFs in a set that read as charts: text or the page, one at a time, or
+  // one answer for the rest. Sets t.asText on each.
+  async function askCharts(charts) {
+    let forAll = null;
+    for (const [i, { t, chart, title, artist, fileName }] of charts.entries()) {
+      const answer = forAll || await new Promise(resolve => setSheetOffer({
+        id: `set-${i}`, fileName, chart: { ...chart, title, artist: artist || chart.artist }, title, rest: charts.length - i - 1, resolve,
+      }));
+      if (answer.all) forAll = answer;
+      t.asText = answer.how === 'text';
+    }
+    setSheetOffer(null);
+  }
+
+  // What OnSong exports (onSong.js): a set as an .onsong file, or its whole
+  // library as a backup, whose sets you choose from (OnSongDialog). A song comes
+  // in once however many sets it is in, and once if OnSong has it twice the
+  // same. It remembers its OnSong id, so more sets from the same backup later
+  // find it even when another song has its title. An .onsong file holding one
+  // song isn't a set, and is imported as any chart is (handleImport).
+  async function importOnSong(file, library, backup) {
+    const setNames = (await loadSets()).map(s => s.name);
+    const choice = await new Promise(resolve => setOnSongDialog({ fileName: file.name, library: { ...library, backup }, setNames, resolve }));
+    setOnSongDialog(null);
+    if (!choice) return;
+    const { sets, everything, reuse, replace, book } = choice;
+
+    const wanted = songsOf(library, sets, everything);
+    const twin = sameSongs(wanted);
+    const here = await loadSongs();
+    // A song that came from this library before is known by its OnSong id (or
+    // its twin's), and by title is never taken for another of OnSong's: two
+    // versions of a song under one title stay two.
+    const twins = sameSongs([...library.songs.values()]);
+    const one = (id) => twins.get(id) || id;
+    const fromHere = (s) => backup && library.songs.has(s.source?.onsong);
+    const byOnSong = new Map(here.filter(fromHere).map(s => [one(s.source.onsong), s]));
+    const byTitle = new Map(here.filter(s => !fromHere(s)).map(s => [normalizeTitle(s.metadata?.title), s]));
+    const ids = new Map(), todo = [], missed = [], otherKeys = [];
+    let reused = 0, added = 0, bookId = null;
+    unsavedPdfs.current = 0;
+    try {
+      for (const [i, s] of wanted.entries()) {
+        if (twin.has(s.id)) continue;
+        const mine = reuse && (byOnSong.get(one(s.id)) || byTitle.get(normalizeTitle(s.title)));
+        if (mine) { ids.set(s.id, mine.id); reused++; continue; }
+        if (s.kind === 'text') { todo.push({ s }); continue; }
+        const bytes = library.pdf(s);
+        if (!bytes) { missed.push(s.title); continue; }
+        setSongbook({ fileName: file.name, batch: true, reading: { done: i, total: wanted.length } });
+        const pdf = new File([bytes], s.file.split('/').pop(), { type: 'application/pdf' });
+        let chart = null;
+        try {
+          const [{ extractSheetPages }, { sheetChart }] = await Promise.all([import('./utils/pdfjs.js'), import('./utils/bookReport.js')]);
+          chart = sheetChart(await extractSheetPages(pdf), pdf.name);
+          // One that is several copies of its song needs the picker: a page, here.
+          if (chart?.copies) chart = null;
+        } catch { /* a page, then */ }
+        todo.push({ s, pdf, chart });
+      }
+      setSongbook(null);
+      await askCharts(todo.filter(t => t.chart).map(t => ({ t, chart: t.chart, title: t.s.title, artist: t.s.artist, fileName: t.pdf.name })));
+
+      if (book && todo.length) bookId = await makeBook(book, file.name);
+      for (const [i, { s, pdf, chart, asText }] of todo.entries()) {
+        if (i % 20 === 0) setSongbook({ fileName: file.name, reading: { done: i, total: todo.length, saving: true } });
+        const source = { book: file.name, page: 1, ...(backup ? { onsong: s.id } : {}) };
+        try {
+          const own = s.chart();
+          if (pdf) for (const f of ['artist', 'key', 'youtubeUrl']) if (chart?.[f] && !own.metadata[f]) own.metadata[f] = chart[f];
+          let id;
+          if (pdf && !asText) id = await savePdfSong(pdf, own.metadata, source, bookId);
+          else if (pdf) {
+            if (chart.capo) own.metadata.capo = chart.capo;
+            id = await saveSong({ id: null, ...asSounding({ metadata: own.metadata, text: chart.text }), chordStyle: 'brackets', previewMode: 'brackets', source, ...inBook(bookId) });
+          } else {
+            const { key, differ } = keyIn(s, sets);
+            if (differ) otherKeys.push(s.title);
+            id = await saveSong({ id: null, ...onSongToCue(own, key), source, ...inBook(bookId) });
+          }
+          ids.set(s.id, id);
+          added++;
+        } catch (e) {
+          console.error('[onsong]', s.title, e);
+          missed.push(s.title);
+        }
+      }
+      for (const [id, first] of twin) if (ids.has(first)) ids.set(id, ids.get(first));
+
+      // Oldest first, so the newest ends up on top as it was in OnSong.
+      const mySets = await loadSets();
+      for (const set of [...sets].reverse()) {
+        const songIds = [...new Set(set.items.map(i => ids.get(i.id)).filter(Boolean))];
+        const at = replace ? mySets.findIndex(m => normalizeTitle(m.name) === normalizeTitle(set.name)) : -1;
+        // Taken out as it is used: two sets of one name don't replace the same one.
+        const old = at >= 0 && songIds.length ? mySets.splice(at, 1)[0] : null;
+        if (songIds.length) await saveSet({ markUsed: false, id: old?.id || null, name: set.name, songIds, sortMode: set.byTitle ? 'alpha' : 'custom' });
+      }
+    } finally { setSongbook(null); setSheetOffer(null); }
+
+    const n = (k) => `${k.toLocaleString()} song${k === 1 ? '' : 's'}`;
+    const some = (titles) => (titles.length > 12 ? `${titles.slice(0, 12).join(', ')} and ${titles.length - 12} more` : titles.join(', '));
+    const gone = sets.reduce((k, s) => k + s.missing, 0);
+    const lost = unsavedPdfs.current;
+    alert([
+      sets.length ? `OnSong ${sets.length === 1 ? `set imported: “${sets[0].name}”` : `import done: ${sets.length} sets`}.` : 'OnSong import done.',
+      `${n(added)} added${toBook(bookId, { name: book?.name || books.find(b => b.id === bookId)?.name })}${reused ? `, ${reused.toLocaleString()} already in your library and reused` : ''}.`,
+      added > 0 && twin.size && `\n${n(twin.size)} OnSong had twice, exactly the same, came in once.`,
+      otherKeys.length && `\nIn a different key from one set to another, so shown in the song’s own key: ${some(otherKeys)}.`,
+      missed.length && `\nLeft out, because the file for them isn’t in the backup or Cue can’t read it: ${some(missed)}.`,
+      gone && `\n${n(gone)} listed in ${sets.length === 1 ? 'the set' : 'these sets'} ${gone === 1 ? 'is' : 'are'} no longer in OnSong.`,
+      lost && `\n${n(lost)} couldn’t be stored on this device, and will lose the PDF when Cue reloads.`,
+    ].filter(Boolean).join('\n'));
+  }
+
   // A set exported from MobileSheets (.msf, mobileSheets.js): its songs and the
   // set, in its order. A song that is some pages of a book is cut out of it,
   // and the rest of the book is left behind. Asked about like a Cue set file.
@@ -516,16 +634,7 @@ export default function App() {
     } finally { setSongbook(null); }
 
     // The charts: text or the page, one at a time, or one answer for the rest.
-    const charts = [...todo.values()].filter(t => t.chart);
-    let forAll = null;
-    for (const [i, t] of charts.entries()) {
-      const answer = forAll || await new Promise(resolve => setSheetOffer({
-        id: `msf-${i}`, fileName: t.s.fileName, chart: { ...t.chart, title: t.s.title, artist: t.s.artist || t.chart.artist }, title: t.s.title, rest: charts.length - i - 1, resolve,
-      }));
-      if (answer.all) forAll = answer;
-      t.asText = answer.how === 'text';
-    }
-    setSheetOffer(null);
+    await askCharts([...todo.values()].filter(t => t.chart).map(t => ({ t, chart: t.chart, title: t.s.title, artist: t.s.artist, fileName: t.s.fileName })));
 
     let bookId = null, unsaved = 0, added = 0;
     unsavedPdfs.current = 0;
@@ -687,7 +796,7 @@ export default function App() {
 
       // Several song files (.cho / .txt) at once are a group of songs, asked
       // about as a book like any other; each still asks about its own duplicate.
-      const textFiles = files.filter(f => !isPdf(f) && !/\.(json|html?|ms[fsb])$/i.test(f.name));
+      const textFiles = files.filter(f => !isPdf(f) && !/\.(json|html?|ms[fsb])$/i.test(f.name) && !isOnSongBackup(f.name));
       let textBookId = null, textCancelled = false;
       if (textFiles.length > 1) {
         const { mode, book } = await askSetsImportMode(`Import ${textFiles.length} songs`, 'Imported songs', false);
@@ -716,7 +825,23 @@ export default function App() {
           continue;
         }
 
+        if (isOnSongBackup(file.name)) {
+          let library;
+          try { library = readOnSongBackup(new Uint8Array(await file.arrayBuffer())); } catch (e) {
+            console.error('[onsong]', e);
+            alert(`Cue couldn’t find an OnSong library in “${file.name}”.`);
+            continue;
+          }
+          await importOnSong(file, library, true);
+          continue;
+        }
+
         const content = await file.text();
+        const onSong = isOnSong(file.name) ? readOnSongText(content) : null;
+        if (onSong?.length > 1) {
+          await importOnSong(file, onSongSet(onSong, bookName(file.name.replace(/\.onsong$/i, ''))), false);
+          continue;
+        }
 
         if (file.name.toLowerCase().endsWith('.json')) {
           let data;
@@ -1001,7 +1126,7 @@ export default function App() {
         } else {
           // ChordPro text file (.cho, .chopro, .txt, etc.)
           if (textCancelled) continue;
-          const { metadata, text } = parseCho(content);
+          const { metadata, text, ...rest } = onSong?.length ? onSongToCue(onSong[0]) : parseCho(content);
           // A file that doesn't name its song is named by its file.
           if (!metadata.title) metadata.title = titleFromFileName(file.name);
           const existing = songs.find(s => normalizeTitle(s.metadata?.title) === normalizeTitle(metadata?.title));
@@ -1012,7 +1137,7 @@ export default function App() {
             if (choice === 'overwrite') importId = existing.id;
           }
           // A song you chose to overwrite keeps the place it already had.
-          const id = await saveSong({ id: importId, metadata, text, ...(importId ? {} : inBook(textBookId)) });
+          const id = await saveSong({ id: importId, metadata, text, ...rest, ...(importId ? {} : inBook(textBookId)) });
           lastImportedSong = { id, metadata, text };
         }
       }
@@ -1255,6 +1380,10 @@ export default function App() {
       )}
 
       {/* Bulk import dialog: keep as a book, and what to do with duplicates */}
+      {onSongDialog && (
+        <OnSongDialog dark={dark} fileName={onSongDialog.fileName} library={onSongDialog.library} setNames={onSongDialog.setNames} records={books}
+          onImport={onSongDialog.resolve} onCancel={() => onSongDialog.resolve(null)} />
+      )}
       {setsImportDialog && (() => {
         const answer = (mode) => { setsImportDialog.resolve({ mode, book: mode === 'cancel' ? null : bookChoice(setsImportDialog.book) }); setSetsImportDialog(null); };
         const hint = `text-xs text-center -mt-1 mb-1 ${dark ? 'text-gray-600' : 'text-gray-400'}`;

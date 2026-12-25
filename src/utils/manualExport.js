@@ -358,6 +358,7 @@ function manualHTML() {
   <li><code>.txt</code> — ChordPro saved with a .txt extension, or plain text with the chords on the line above the words, as song websites show them</li>
   <li><code>.pdf</code> — a lead sheet or a whole songbook (see <em>Importing PDFs</em> below)</li>
   <li><code>.msf</code> — a set list exported from MobileSheets (see <em>Importing from MobileSheets</em> below)</li>
+  <li><code>.onsong</code> and <code>.backup</code> — a song, a set or a whole library from OnSong (see <em>Importing from OnSong</em> below)</li>
 </ul>
 <p><strong>Watch it:</strong> a 10-minute <a href="${IMPORTING_VIDEO}" target="_blank" rel="noopener noreferrer">video on bringing songs into Cue</a> (${IMPORTING_VIDEO.replace(/^https:\/\//, '')}) shows each of these, pasting a song into New Song, a songbook PDF going through the page picker, and a set from MobileSheets.</p>
 <p>When importing a JSON set bundle, Cue brings in the set and all its songs in a single step.</p>
@@ -382,6 +383,21 @@ function manualHTML() {
   <li><strong>Pictures</strong>, and any other kind of file, are left out. Cue tells you which songs those were.</li>
 </ul>
 <div class="tip"><strong>Note:</strong> Ink you made in MobileSheets doesn’t come across, because the <code>.msf</code> file doesn’t include it. The smaller <code>.mss</code> file can’t be imported: it lists titles and file names, without the songs or their pages.</div>
+
+<h2>Importing from OnSong</h2>
+<p>Tap <strong>Import</strong> and pick a file exported from OnSong. Cue takes two kinds:</p>
+<ul>
+  <li><strong>A song or a set</strong> (<code>.onsong</code>). A set’s file holds all of its songs, and Cue makes the set and names it after the file. A file with one song opens in the editor.</li>
+  <li><strong>A backup</strong> (<code>.backup</code>), which holds your whole OnSong library. Cue lists its sets, newest first, and you tick the ones you want. Their songs come with them. Tick <strong>Bring in every song, in a set or not</strong> for the whole library.</li>
+</ul>
+<p>Before it starts, Cue asks three things:</p>
+<ul>
+  <li><strong>Put them in</strong> — <strong>My songs</strong>, a book you already have, or a new book, so they stay apart from the rest.</li>
+  <li><strong>Use the songs I already have</strong> — ticked, a song with the same title in your library is used in the set and no second copy is made. You can import the same backup again later for more of its sets.</li>
+  <li><strong>Keep both</strong> or <strong>Replace mine</strong> — only when you already have a set with the same name.</li>
+</ul>
+<p>Each song comes in once, however many sets it is in, with its title, artist, key and chart, and its tempo, time signature, length and capo when OnSong has them. The chart keeps the key it was written in, and Cue shows it in the key you had it transposed to. A Cue song has one key everywhere, so if OnSong had it in different keys in the sets you ticked, Cue uses the song’s own and tells you which songs those are. A PDF with a chord chart in it asks whether to load it as text or keep it as a page.</p>
+<div class="tip"><strong>Note:</strong> Drawings, pictures and audio from OnSong don’t come across. Cue tells you about any song it had to leave out, such as one whose PDF isn’t in the backup.</div>
 
 <h2>Importing PDFs</h2>
 <p>Cue reads a PDF before it brings it in, and what happens next depends on what it finds. Every one of these windows is left with the X in its corner.</p>
