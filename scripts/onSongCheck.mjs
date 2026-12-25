@@ -67,6 +67,8 @@ try {
   const db = new DatabaseSync(path);
   db.exec(`CREATE TABLE Song (ID varchar NOT NULL PRIMARY KEY, title varchar, byline varchar, content varchar, "key" varchar, usefile boolean, filepath varchar, transposedKey varchar, capo integer, duration integer, deleted boolean DEFAULT 0);
     CREATE TABLE [SongSet] (ID varchar PRIMARY KEY, title varchar, created date, orderMethod varchar);
+    CREATE TABLE [Collection] (ID varchar, name varchar);
+    CREATE TABLE [CollectionSong] (collectionID varchar, songID varchar, orderIndex integer);
     CREATE TABLE SongSetItem (setID varchar, songID varchar, orderIndex integer, transposedKey varchar);`);
   const song = db.prepare('INSERT INTO Song (ID,title,byline,content,"key",usefile,filepath,transposedKey,capo,duration,deleted) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
   song.run('old', 'Old Row', null, 'Old Row', null, 0, null, null, null, null, 0);
@@ -87,6 +89,8 @@ try {
   const item = db.prepare('INSERT INTO SongSetItem VALUES (?,?,?,?)');
   item.run('a', 's2', 1, 'C'); item.run('a', 's1', 0, 'A'); item.run('a', 'gone', 2, null); item.run('a', 's5', 3, null);
   item.run('b', 's1', 0, 'F'); item.run('b', 's3', 1, null); item.run('b', 's6', 2, 'D');
+  db.exec(`INSERT INTO Collection VALUES ('k1','Winter'),('k2','Boats'),('k3','Empty');
+    INSERT INTO CollectionSong VALUES ('k2','s2',0),('k2','s1',0),('k2','s5',0),('k1','s1',0);`);
   db.close();
   dbBytes = readFileSync(path);
   zip = zipSync({ 'OnSong.sqlite3': new Uint8Array(dbBytes), ['Shéet.pdf'.normalize('NFD')]: strToU8('%PDF-sheet'), 'OnSong.preferences': strToU8('no') });
@@ -107,6 +111,9 @@ check('the key it has in the one set', keyIn(get('s1'), [lib.sets[1]]), { key: '
 check('sets that differ: the song’s own', keyIn(get('s1'), lib.sets), { key: 'G', differ: true });
 check('in no set: the song’s own', keyIn(get('s1'), []), { key: 'G', differ: false });
 check('songs of two sets, each once', songsOf(lib, lib.sets).map(s => s.id), ['s1', 's3', 's6', 's2']);
+check('books by name, without the deleted or the empty', lib.books.map(b => [b.name, b.items.map(i => i.id)]), [['Boats', ['s2', 's1']], ['Winter', ['s1']]]);
+check('a set and a book, each song once', songsOf(lib, [lib.sets[1], ...lib.books]).map(s => s.id), ['s1', 's2']);
+check('a set file has no books', asSet.books, []);
 check('every song', songsOf(lib, [], true).length, 607);
 check('the same song twice', [...sameSongs([get('s1'), get('s6'), get('s2')])], [['s6', 's1']]);
 

@@ -109,12 +109,14 @@ function setting(notes, name) {
 }
 
 /**
- * An OnSong backup's bytes → { songs, sets, pdf }. Throws when it isn't one.
+ * An OnSong backup's bytes → { songs, sets, books, pdf }. Throws when it isn't one.
  *
  * songs: Map of id → { id, title, artist, kind: 'text'|'pdf'|'other', file,
  *   shownKey, chart() → { metadata, text } }
  * sets, newest first: { id, name, made (Date or null), byTitle, missing,
  *   items: [{ id, shownKey }] }. `missing` counts songs no longer in OnSong.
+ * books, by name: { id, name, items: [{ id }] }, in no order OnSong gives. A
+ *   song can be in several.
  * pdf(song): its bytes, or null when the backup hasn't got them.
  */
 export function readOnSongBackup(data) {
@@ -157,7 +159,12 @@ export function readOnSongBackup(data) {
     return { id: r.ID, name: String(r.title || '').trim() || 'Untitled Set', made: at > 0 ? new Date(at) : null, byTitle: r.orderMethod === 'title', items, missing: all.length - items.length };
   }).sort((a, z) => (z.made || 0) - (a.made || 0));
 
-  return { songs, sets, pdf: (song) => (song.kind === 'pdf' ? Object.values(take(song.file))[0] || null : null) };
+  const shelved = new Map();
+  for (const r of db.rows('CollectionSong')) if (songs.has(r.songID)) shelved.set(r.collectionID, [...(shelved.get(r.collectionID) || []), { id: r.songID }]);
+  const books = db.rows('Collection').map(r => ({ id: r.ID, name: String(r.name || '').trim() || 'Untitled Book', items: shelved.get(r.ID) || [] }))
+    .filter(b => b.items.length).sort((a, z) => a.name.localeCompare(z.name, undefined, { numeric: true }));
+
+  return { songs, sets, books, pdf: (song) => (song.kind === 'pdf' ? Object.values(take(song.file))[0] || null : null) };
 }
 
 /** A .onsong set as the same kind of library as a backup's: one set of its songs. */
@@ -165,7 +172,7 @@ export function onSongSet(charts, name) {
   const songs = new Map(charts.map((c, i) => [`${i}`, {
     id: `${i}`, title: c.metadata.title || `Song ${i + 1}`, artist: c.metadata.artist || '', kind: 'text', file: '', shownKey: '', content: c.text, chart: () => c,
   }]));
-  return { songs, sets: [{ id: 'set', name, made: null, byTitle: false, missing: 0, items: [...songs.keys()].map(id => ({ id, shownKey: '' })) }], pdf: () => null };
+  return { songs, books: [], sets: [{ id: 'set', name, made: null, byTitle: false, missing: 0, items: [...songs.keys()].map(id => ({ id, shownKey: '' })) }], pdf: () => null };
 }
 
 /**
@@ -179,7 +186,7 @@ export function keyIn(song, sets) {
   return keys.size === 1 ? { key: [...keys][0], differ: false } : { key: song.shownKey, differ: keys.size > 1 };
 }
 
-/** The songs a choice of sets brings in, each once, or every song there is. */
+/** The songs a choice of sets and books brings in, each once, or every song there is. */
 export function songsOf(library, sets, everything = false) {
   const ids = new Set(sets.flatMap(s => s.items.map(i => i.id)));
   if (everything) for (const id of library.songs.keys()) ids.add(id);

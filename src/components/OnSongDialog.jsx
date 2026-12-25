@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import BookChoice, { startBook, bookChoice } from './BookChoice.jsx';
 import CornerClose from './CornerClose.jsx';
+import SegmentedControl from './SegmentedControl.jsx';
+import { bookNamed } from '../utils/books.js';
 import { normalizeTitle } from '../utils/contentHash.js';
 import { songsOf } from '../utils/onSong.js';
 
@@ -11,9 +13,14 @@ import { songsOf } from '../utils/onSong.js';
 // asked only the rest: where the songs go, whether ones you have are used again,
 // and what becomes of a set of yours with the same name.
 //
-// onImport({ sets, everything, reuse, replace, book })
+// OnSong has books too. When a backup has any, the list switches between Sets
+// and Books. A book you tick becomes a Cue book of its name, so where the songs
+// go is asked only for the ones in no book you ticked.
+//
+// onImport({ sets, theirBooks, everything, reuse, replace, book })
 export default function OnSongDialog({ dark, fileName, library, records, setNames, onImport, onCancel }) {
   const backup = library.backup;
+  const [kind, setKind] = useState(library.sets.length ? 'sets' : 'books');
   const [ticked, setTicked] = useState(() => new Set(backup ? [] : library.sets.map(s => s.id)));
   const [everything, setEverything] = useState(false);
   const [reuse, setReuse] = useState(true);
@@ -23,9 +30,17 @@ export default function OnSongDialog({ dark, fileName, library, records, setName
 
   const mine = useMemo(() => new Set(setNames.map(normalizeTitle)), [setNames]);
   const have = (s) => mine.has(normalizeTitle(s.name));
-  const shown = library.sets.filter(s => normalizeTitle(s.name).includes(normalizeTitle(find)));
+  const word = kind === 'sets' ? 'set' : 'book';
+  const shown = library[kind].filter(s => normalizeTitle(s.name).includes(normalizeTitle(find)));
   const chosen = library.sets.filter(s => ticked.has(s.id));
-  const count = useMemo(() => songsOf(library, library.sets.filter(s => ticked.has(s.id)), everything).length, [library, ticked, everything]);
+  const theirBooks = library.books.filter(b => ticked.has(b.id));
+  const { count, loose } = useMemo(() => {
+    const some = library.books.filter(b => ticked.has(b.id));
+    const booked = new Set(some.flatMap(b => b.items.map(i => i.id)));
+    const songs = songsOf(library, [...library.sets.filter(s => ticked.has(s.id)), ...some], everything);
+    return { count: songs.length, loose: songs.filter(s => !booked.has(s.id)).length };
+  }, [library, ticked, everything]);
+  const asksWhere = !theirBooks.length || loose > 0;
   const clash = chosen.filter(have).length;
   const into = bookChoice(book);
   const allShown = shown.length > 0 && shown.every(s => ticked.has(s.id));
@@ -45,17 +60,21 @@ export default function OnSongDialog({ dark, fileName, library, records, setName
         <div className="max-h-[90dvh] overflow-y-auto rounded-2xl p-5 flex flex-col gap-4">
           <div className="pr-9">
             <h2 className={`text-base font-semibold ${strong}`}>{backup ? 'Import from OnSong' : 'Import OnSong set'}</h2>
-            <p className={`text-xs break-words ${muted}`}>{fileName} · {n(library.songs.size, 'song')}{backup ? `, ${n(library.sets.length, 'set')}` : ''}</p>
+            <p className={`text-xs break-words ${muted}`}>{fileName} · {n(library.songs.size, 'song')}{backup ? `, ${n(library.sets.length, 'set')}` : ''}{library.books.length ? `, ${n(library.books.length, 'book')}` : ''}</p>
           </div>
 
           {backup && (
             <div className="flex flex-col gap-2">
-              {library.sets.length > 0 && <>
-                <p className={`text-sm ${muted}`}>Tick the sets to bring in. Their songs come with them.</p>
+              {library.sets.length + library.books.length > 0 && <>
+                <p className={`text-sm ${muted}`}>Tick the sets{library.books.length ? ' and books' : ''} to bring in. Their songs come with them.</p>
+                {library.books.length > 0 && (
+                  <SegmentedControl size="sm" fullWidth value={kind} onChange={(k) => { setKind(k); setFind(''); }} ariaLabel="Sets or books"
+                    options={[['sets', library.sets, chosen], ['books', library.books, theirBooks]].map(([id, all, on]) => ({ id, label: `${id === 'sets' ? 'Sets' : 'Books'} (${on.length ? `${on.length} of ` : ''}${all.length})` }))} />
+                )}
                 <div className="flex items-center gap-2">
                   <label className={`flex-1 min-w-0 flex items-center gap-2 rounded-full border px-3 h-9 ${dark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-300'}`}>
                     <Search size={15} className={`shrink-0 ${muted}`} />
-                    <input value={find} onChange={e => setFind(e.target.value)} placeholder="Find a set" aria-label="Find a set" className={`flex-1 min-w-0 bg-transparent text-sm outline-none ${strong}`} />
+                    <input value={find} onChange={e => setFind(e.target.value)} placeholder={`Find a ${word}`} aria-label={`Find a ${word}`} className={`flex-1 min-w-0 bg-transparent text-sm outline-none ${strong}`} />
                   </label>
                   <button onClick={toggleShown} disabled={!shown.length} className={`h-9 px-3 text-sm font-medium rounded-full disabled:opacity-40 ${dark ? 'text-indigo-400 hover:bg-gray-800' : 'text-indigo-600 hover:bg-gray-100'}`}>{allShown ? 'Untick all' : 'Tick all'}</button>
                 </div>
@@ -66,12 +85,12 @@ export default function OnSongDialog({ dark, fileName, library, records, setName
                       <span className="flex-1 min-w-0">
                         <span className={`block text-sm truncate ${strong}`}>{s.name}</span>
                         <span className={`block text-xs ${muted}`}>
-                          {[n(s.items.length, 'song'), s.made?.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }), have(s) && 'you have a set with this name'].filter(Boolean).join(' · ')}
+                          {[n(s.items.length, 'song'), s.made?.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }), kind === 'sets' ? have(s) && 'you have a set with this name' : bookNamed(records, s.name) && 'joins your book with this name'].filter(Boolean).join(' · ')}
                         </span>
                       </span>
                     </label>
                   ))}
-                  {!shown.length && <p className={`p-4 text-sm text-center ${muted}`}>No set has that name.</p>}
+                  {!shown.length && <p className={`p-4 text-sm text-center ${muted}`}>{library[kind].length ? `No ${word} has that name.` : `There are no ${word}s in this backup.`}</p>}
                 </div>
               </>}
               <label className={row}>
@@ -81,10 +100,10 @@ export default function OnSongDialog({ dark, fileName, library, records, setName
             </div>
           )}
 
-          <div className="flex flex-col gap-2">
-            <BookChoice dark={dark} records={records} value={book} onChange={setBook} into label="Put them in" />
-            <p className={`text-xs ${muted}`}>{book.on ? 'They stay out of My songs until you put one in a set of your own, ink it, or add it to My songs.' : 'They go straight into My songs.'}</p>
-          </div>
+          {asksWhere && <div className="flex flex-col gap-2">
+            <BookChoice dark={dark} records={records} value={book} onChange={setBook} into label={theirBooks.length ? 'Put the rest in' : 'Put them in'} />
+            <p className={`text-xs ${muted}`}>{theirBooks.length ? `${n(loose, 'song')} ${loose === 1 ? 'is' : 'are'} in no book you ticked. ` : ''}{book.on ? 'They stay out of My songs until you put one in a set of your own, ink it, or add it to My songs.' : 'They go straight into My songs.'}</p>
+          </div>}
 
           <div className="flex flex-col gap-2">
             <label className={row}>
@@ -103,9 +122,9 @@ export default function OnSongDialog({ dark, fileName, library, records, setName
             </fieldset>
           )}
 
-          <button disabled={!count || (book.on && !into)} onClick={() => onImport({ sets: chosen, everything, reuse, replace, book: into })}
+          <button disabled={!count || (asksWhere && book.on && !into)} onClick={() => onImport({ sets: chosen, theirBooks, everything, reuse, replace, book: asksWhere ? into : null })}
             className="w-full min-h-11 px-4 text-sm font-medium bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-full transition-colors">
-            {!count ? 'Import' : backup && chosen.length ? `Import ${n(chosen.length, 'set')}, ${n(count, 'song')}` : `Import ${n(count, 'song')}`}
+            {count ? `Import ${[backup && chosen.length && n(chosen.length, 'set'), theirBooks.length && n(theirBooks.length, 'book'), n(count, 'song')].filter(Boolean).join(', ')}` : 'Import'}
           </button>
         </div>
       </div>

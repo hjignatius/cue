@@ -388,11 +388,11 @@ function manualHTML() {
 <p>Tap <strong>Import</strong> and pick a file exported from OnSong. Cue takes two kinds:</p>
 <ul>
   <li><strong>A song or a set</strong> (<code>.onsong</code>). A set’s file holds all of its songs, and Cue makes the set and names it after the file. A file with one song opens in the editor.</li>
-  <li><strong>A backup</strong> (<code>.backup</code>), which holds your whole OnSong library. Cue lists its sets, newest first, and you tick the ones you want. Their songs come with them. Tick <strong>Bring in every song, in a set or not</strong> for the whole library.</li>
+  <li><strong>A backup</strong> (<code>.backup</code>), which holds your whole OnSong library. Cue lists its sets, newest first, and you tick the ones you want. Their songs come with them. If the backup has <strong>books</strong>, switch the list to <strong>Books</strong> and tick those too: each becomes a book in Cue with the same name, or joins the one you already have. Tick <strong>Bring in every song, in a set or not</strong> for the whole library.</li>
 </ul>
 <p>Before it starts, Cue asks three things:</p>
 <ul>
-  <li><strong>Put them in</strong> — <strong>My songs</strong>, a book you already have, or a new book, so they stay apart from the rest.</li>
+  <li><strong>Put them in</strong> — <strong>My songs</strong>, a book you already have, or a new book, so they stay apart from the rest. When you ticked OnSong books, this is only about the songs that aren’t in one of them.</li>
   <li><strong>Use the songs I already have</strong> — ticked, a song with the same title in your library is used in the set and no second copy is made. You can import the same backup again later for more of its sets.</li>
   <li><strong>Keep both</strong> or <strong>Replace mine</strong> — only when you already have a set with the same name.</li>
 </ul>
