@@ -3,6 +3,26 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.1.24 — 2026-12-25
+
+### Songs and sets from OnSong
+
+- **Import takes OnSong files.** A song or a set (`.onsong`) comes in with its
+  songs as charts you can edit and transpose, and the set made for you.
+- **Or your whole OnSong library**, from a backup (`.backup`). Cue lists its
+  sets, newest first, and you tick the ones you want, or bring in every song.
+  Import the same backup again later for more, without making second copies.
+- Each song is shown in the key you had it in, and brings its tempo, time
+  signature, length and capo when OnSong has them.
+- Drawings, pictures and audio don't come across. Cue tells you about any song
+  it had to leave out.
+- The manual has a new section, Importing from OnSong.
+
+### Also
+
+- **Exporting and Backups is a new video** (6 min). It adds sending your ink
+  along and the backup reminder.
+
 ## v2.1.23 — 2026-12-24
 
 ### Cue University, and a welcome for newcomers
