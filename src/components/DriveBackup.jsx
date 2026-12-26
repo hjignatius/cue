@@ -125,9 +125,10 @@ export default function DriveSettings({ label, muted, btnBorder }) {
 export function DriveLine({ dark }) {
   const drive = useDrive();
   const status = useStatus();
-  // Said and gone: it isn't asking for anything.
+  // Said and gone: it isn't asking for anything. A combining stays until OK:
+  // you asked for it, and are likely looking through the songs for the result.
   useEffect(() => {
-    if (!status.loaded) return;
+    if (!status.loaded || status.loaded.combined) return;
     const t = setTimeout(() => setStatus({ loaded: null }), 12000);
     return () => clearTimeout(t);
   }, [status.loaded]);
