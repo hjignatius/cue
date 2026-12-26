@@ -36,7 +36,7 @@ async function device(name, drive) {
   setDrive({ on: true, device: name, token: { value: `tok-${name}`, until: Date.now() + 3e6 } });
 
   const doIt = {
-    sync: (o) => s.sync(o), choose: (w) => s.choose(w),
+    sync: (o) => s.sync(o), choose: (w) => s.choose(w), combine: (picks) => s.combineBoth(picks),
     back: async (i) => s.bringBack((await listBackups())[i]),
     song: (o) => st.saveSong({ metadata: { title: o.id }, text: '[G]la', type: 'text', ...o }),
     del: async (id) => { await st.deleteSong(id); await st.removeSongFromAllSets(id); },
@@ -59,7 +59,7 @@ async function device(name, drive) {
       books: (await st.loadBooks()).map(b => b.name), inBook: (await st.loadSongs()).filter(x => x.bookId).map(x => `${x.id}>${x.bookId}`),
       ink: [...await ink.loadAnnotatedSongIds()], chords: chords.loadCustomChords('guitar').map(c => c.name), shares: shares.loadSavedShares().map(x => x.token),
       pdfs: Object.fromEntries(await Promise.all((await st.listPdfIds()).map(async id => [id, await (await st.loadPdfBlob(id)).text()]))),
-      ask: !!s.driveStatus().ask, error: s.driveStatus().error?.code || null, loads, on: driveState().on, seq: driveState().base?.seq ?? null,
+      ask: !!s.driveStatus().ask, clashes: (s.driveStatus().clashes || []).map(c => c.id), texts: Object.fromEntries((await st.loadSongs()).map(x => [x.id, x.text])), error: s.driveStatus().error?.code || null, loads, on: driveState().on, seq: driveState().base?.seq ?? null,
       reminder: !!JSON.parse(localStorage.getItem('cue:backup_reminder') || '{}').last,
     }),
     // A record the database can't take, among good ones.
@@ -228,6 +228,31 @@ async function main() {
     check('an earlier backup', (await mac.state()).songs.includes('one'), true);
     await pad.sync();
     check('reaches the other device', (await pad.state()).songs.includes('one'), true);
+
+    // Both change, and both are wanted.
+    await mac.song({ id: 'cm', text: 'mac' }); await mac.song({ id: 'fromMac', text: 'mac' }); await mac.pdf({ id: 'macPdf', text: 'PDF-M' }); await mac.del('p4'); await mac.sync();
+    await pad.song({ id: 'cp', text: 'pad' }); await pad.ink('one'); await pad.pdf({ id: 'padPdf', text: 'PDF-P' }); await pad.del('p2'); await pad.sync();
+    check('combine: asks first', (await pad.state()).ask, true);
+    await pad.combine();
+    p = await pad.state();
+    check('combined, nothing to choose', [p.ask, p.error, p.clashes], [false, null, []]);
+    check('what each added is in, what each deleted is out', ['cm', 'cp', 'macPdf', 'padPdf', 'p4', 'p2'].map(x => p.songs.includes(x)), [true, true, true, true, false, false]);
+    check('with both PDFs', [p.pdfs.macPdf, p.pdfs.padPdf], ['PDF-M', 'PDF-P']);
+    await mac.sync();
+    m = await mac.state();
+    check('and the other device follows', [same(m), m.ask], [same(p), false]);
+    await mac.song({ id: 'cm', text: 'mac 2' }); await mac.sync();
+    await pad.song({ id: 'cm', text: 'pad 2' }); await pad.song({ id: 'extra' }); await pad.sync(); await pad.combine();
+    p = await pad.state();
+    check('the same song on both: asked, nothing done yet', [p.clashes, p.texts.cm, p.ask], [['cm'], 'pad 2', true]);
+    ctl.failNext = /POST \/upload/;
+    await pad.combine({ cm: 'theirs' });
+    check('a combine that fails changes nothing', [(await pad.state()).texts.cm, (await pad.state()).error], ['pad 2', 'failed']);
+    await pad.combine({ cm: 'theirs' });
+    p = await pad.state();
+    check('and settled', [p.texts.cm, p.songs.includes('extra'), p.clashes, p.ask], ['mac 2', true, [], false]);
+    await mac.sync();
+    check('on both', same(await mac.state()), same(p));
 
     // The folder thrown away, a signed-out answer, another account.
     for (const x of live('folder-main')) ctl.files.delete(x.id);

@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { CloudUpload } from 'lucide-react';
 import CornerClose from './CornerClose.jsx';
 import { driveState, onDriveState, setDrive, signedIn, disconnect, listBackups } from '../lib/drive.js';
-import { driveStatus, onDriveStatus, setStatus, sync, choose, bringBack, deviceName } from '../lib/driveSync.js';
+import { driveStatus, onDriveStatus, setStatus, sync, choose, combineBoth, bringBack, deviceName } from '../lib/driveSync.js';
 import { connectDrive } from '../hooks/useDriveBackup.js';
 import { whenWords } from '../utils/drivePlan.js';
 
@@ -136,10 +136,11 @@ export function DriveLine({ dark }) {
   let text = null, button = null, close = null;
   const quietError = status.error && ['offline', 'signed-out'].includes(status.error.code);
   // Big enough to wait for, so worth showing.
-  if (status.progress || status.doing === 'loading') text = working(status);
+  if (status.progress || status.doing === 'loading' || (status.doing === 'saving' && status.ask)) text = working(status);
   else if (drive.needTap) { text = 'Google Drive backup has stopped until you sign in to Google again.'; button = ['Sign in', connectDrive]; }
   else if (status.ask && status.askLater) { text = 'Google Drive backup is waiting for you to choose which library to keep.'; button = ['Choose…', () => setStatus({ askLater: false })]; }
   else if (status.error && !quietError) { text = status.error.message; button = ['Try again', () => sync({ asked: true })]; close = () => setStatus({ error: null }); }
+  else if (status.loaded?.combined) { text = `Combined this library with the one from ${status.loaded.device}. ${status.loaded.fromTheirs ? `${count(status.loaded.fromTheirs, 'song')} came from there.` : ''}`; close = () => setStatus({ loaded: null }); }
   else if (status.loaded) { text = `Loaded your library as ${status.loaded.device} saved it, ${whenWords(status.loaded.at)}.`; close = () => setStatus({ loaded: null }); }
   if (!text) return null;
   return (
@@ -158,24 +159,71 @@ export function DriveLine({ dark }) {
 export function DriveChoice({ dark }) {
   const status = useStatus();
   const [picking, setPicking] = useState(false);
-  const { ask } = status;
+  const [picks, setPicks] = useState({});
+  const { ask, clashes } = status;
   if (!ask || status.askLater) return null;
+  // The later change, until you say otherwise.
+  const pickOf = (c) => picks[c.id] || (Date.parse(c.theirs || '') > Date.parse(c.mine || '') ? 'theirs' : 'mine');
+  const chosen = Object.fromEntries((clashes || []).map(c => [c.id, pickOf(c)]));
   const pick = async (which) => {
     setPicking(true);
     // Out of the way first: the library can't be swapped under an open window.
     setStatus({ askLater: true });
-    try { await choose(which); } finally { setPicking(false); }
+    try { await (which === 'both' ? combineBoth(chosen) : choose(which)); } finally { setPicking(false); }
   };
   const box = `rounded-xl border px-3 py-2 ${dark ? 'border-gray-700' : 'border-gray-200'}`;
   const strong = `text-sm font-medium ${dark ? 'text-white' : 'text-gray-900'}`;
   const soft = `text-xs ${dark ? 'text-gray-400' : 'text-gray-500'}`;
+  const other = `${pill} w-full ${dark ? 'bg-gray-700 hover:bg-gray-600 text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'}`;
+  if (clashes) {
+    const all = (side) => setPicks(Object.fromEntries(clashes.map(c => [c.id, side])));
+    const option = (c, side, name, at) => {
+      const on = pickOf(c) === side;
+      return (
+        <button type="button" role="radio" aria-checked={on} onClick={() => setPicks(p => ({ ...p, [c.id]: side }))}
+          className={`min-h-11 px-3 py-1.5 rounded-xl border text-left transition-colors ${on ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-gray-600 text-gray-300 hover:bg-gray-800' : 'border-gray-300 text-gray-700 hover:bg-gray-50'}`}>
+          <span className="block text-sm font-medium break-words">{name}</span>
+          <span className="block text-xs opacity-80">{at ? whenWords(Date.parse(at)) : 'date unknown'}</span>
+        </button>
+      );
+    };
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-labelledby="drive-choice">
+        <div className={`relative w-[26rem] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-3rem)] rounded-2xl shadow-2xl p-6 flex flex-col gap-4 ${dark ? 'bg-gray-900 border border-gray-700' : 'bg-white border border-gray-200'}`}>
+          <CornerClose dark={dark} label="Back" onClick={() => setStatus({ clashes: null })} />
+          <div className="flex flex-col gap-1 pr-7">
+            <h2 id="drive-choice" className={`text-base font-semibold ${dark ? 'text-white' : 'text-gray-900'}`}>{clashes.length === 1 ? 'This song changed on both' : `${clashes.length.toLocaleString()} songs changed on both`}</h2>
+            <p className={`text-sm ${dark ? 'text-gray-400' : 'text-gray-500'}`}>Choose which version to keep. Everything else is combined for you.</p>
+          </div>
+          {clashes.length > 2 && (
+            <div className="flex gap-2">
+              <button type="button" onClick={() => all('mine')} className={other}>All from here</button>
+              <button type="button" onClick={() => all('theirs')} className={other}>All from {ask.newest.device}</button>
+            </div>
+          )}
+          <ul className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3">
+            {clashes.map(c => (
+              <li key={c.id} className="flex flex-col gap-1.5">
+                <p id={`clash-${c.id}`} className={strong}>{c.title}{c.inkOnly ? ' (ink)' : ''}</p>
+                <div role="radiogroup" aria-labelledby={`clash-${c.id}`} className="grid grid-cols-2 gap-2">
+                  {option(c, 'mine', 'This device', c.mine)}
+                  {option(c, 'theirs', ask.newest.device, c.theirs)}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <button type="button" disabled={picking} onClick={() => pick('both')} className={`${pill} w-full bg-indigo-600 hover:bg-indigo-500 text-white`}>Combine</button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-labelledby="drive-choice">
       <div className={`relative w-[22rem] max-w-[calc(100vw-2rem)] rounded-2xl shadow-2xl p-6 flex flex-col gap-4 ${dark ? 'bg-gray-900 border border-gray-700' : 'bg-white border border-gray-200'}`}>
         <CornerClose dark={dark} label="Decide later" onClick={() => setStatus({ askLater: true })} />
         <div className="flex flex-col gap-1 pr-7">
           <h2 id="drive-choice" className={`text-base font-semibold ${dark ? 'text-white' : 'text-gray-900'}`}>Which library do you want?</h2>
-          <p className={`text-sm ${dark ? 'text-gray-400' : 'text-gray-500'}`}>This device and Google Drive each have something the other doesn’t. The one you don’t choose is kept in Google Drive, under Earlier backups.</p>
+          <p className={`text-sm ${dark ? 'text-gray-400' : 'text-gray-500'}`}>This device and Google Drive each have something the other doesn’t. Combine them to keep what’s new in each, or choose one. Both stay in Google Drive, under Earlier backups.</p>
         </div>
         <div className={box}>
           <p className={strong}>In Google Drive</p>
@@ -186,8 +234,9 @@ export function DriveChoice({ dark }) {
           <p className={soft}>{holds(ask)}.</p>
         </div>
         <div className="flex flex-col gap-2">
-          <button type="button" disabled={picking} onClick={() => pick('drive')} className={`${pill} w-full bg-indigo-600 hover:bg-indigo-500 text-white`}>Use the one in Google Drive</button>
-          <button type="button" disabled={picking} onClick={() => pick('here')} className={`${pill} w-full ${dark ? 'bg-gray-700 hover:bg-gray-600 text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'}`}>Keep the one on this device</button>
+          <button type="button" disabled={picking} onClick={() => pick('both')} className={`${pill} w-full bg-indigo-600 hover:bg-indigo-500 text-white`}>Combine them</button>
+          <button type="button" disabled={picking} onClick={() => pick('drive')} className={other}>Use the one in Google Drive</button>
+          <button type="button" disabled={picking} onClick={() => pick('here')} className={other}>Keep the one on this device</button>
         </div>
       </div>
     </div>

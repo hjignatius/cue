@@ -11,13 +11,15 @@ import { chordLibrarySnapshot, TRANSFER_INSTRUMENTS } from '../utils/fileIO.js';
 import { loadCustomChords, saveCustomChords, saveHiddenChords } from '../utils/chordStorage.js';
 import { loadSavedShares, persistSavedShares } from '../utils/sharedBookmarks.js';
 import { noteBackup } from '../utils/backupReminder.js';
+import { combine } from '../utils/combine.js';
 import { decide, toPrune, guessDevice, shortName } from '../utils/drivePlan.js';
 import { driveState, setDrive, signedIn, whoAmI, listBackups, listPdfs, createBackup, createPdf, readJson, readBytes, trash, DriveError } from './drive.js';
 
 // ---- What is going on, for the screen -------------------------------------------
 // { doing: null|'checking'|'saving'|'loading', progress: {done,total}|null,
-//   error: null|DriveError, ask: null|{ newest, songs, sets }, askLater, loaded: null|backup }
-let status = { doing: null, progress: null, error: null, ask: null, askLater: false, loaded: null };
+//   error: null|DriveError, ask: null|{ newest, songs, sets }, askLater, loaded: null|backup,
+//   clashes: null|[songs changed on both, to choose between before combining] }
+let status = { doing: null, progress: null, error: null, ask: null, askLater: false, loaded: null, clashes: null };
 const listeners = new Set();
 export const driveStatus = () => status;
 export const setStatus = (patch) => { status = { ...status, ...patch }; listeners.forEach(l => l()); };
@@ -138,18 +140,26 @@ async function save(snap, backups, { aside = false } = {}) {
 
 // ---- Loading ------------------------------------------------------------------------
 
+// A backup's contents, checked.
+async function read(backup) {
+  if (isNewerVersion(backup.app, APP_VERSION)) throw new DriveError(`The library in Google Drive was saved by a newer Cue (${backup.app}). Update Cue on this device first.`, 'old-cue');
+  setStatus({ doing: 'loading' });
+  return checked(await readJson(backup.id));
+}
+function checked(data) {
+  if (data?.type !== 'cue-backup' || !['songs', 'sets', 'books', 'annotations'].every(k => Array.isArray(data[k]))
+    || !data.songs.every(s => s?.id) || !data.sets.every(s => s?.id)) throw new DriveError('That backup can’t be read. Nothing here was changed.', 'failed');
+  if (data.schemaVersion > SCHEMA_VERSION) throw new DriveError('The library in Google Drive was saved by a newer Cue. Update Cue on this device first.', 'old-cue');
+  return data;
+}
+
 // All or nothing. Everything, PDFs included, is on this device before anything
 // here changes, and then it changes in one step (storage.js, replaceLibrary).
 // `expect` is this library's print when loading was decided: if you changed
 // something while it was coming down, nothing is replaced.
-async function load(backup, expect, asked = false) {
-  if (isNewerVersion(backup.app, APP_VERSION)) throw new DriveError(`The library in Google Drive was saved by a newer Cue (${backup.app}). Update Cue on this device first.`, 'old-cue');
-  setStatus({ doing: 'loading' });
-  const data = await readJson(backup.id);
-  if (data?.type !== 'cue-backup' || !['songs', 'sets', 'books', 'annotations'].every(k => Array.isArray(data[k]))
-    || !data.songs.every(s => s?.id) || !data.sets.every(s => s?.id)) throw new DriveError('That backup can’t be read. Nothing here was changed.', 'failed');
-  if (data.schemaVersion > SCHEMA_VERSION) throw new DriveError('The library in Google Drive was saved by a newer Cue. Update Cue on this device first.', 'old-cue');
+const load = async (backup, expect, asked = false) => putInPlace(await read(backup), expect, asked);
 
+async function putInPlace(data, expect, asked) {
   const wanted = data.drivePdfs || {};
   const known = driveState().pdfPrints || {};
   const here = new Set(await listPdfIds());
@@ -242,7 +252,7 @@ export function sync({ look = true, asked = false } = {}) {
     const backups = await listBackups();
     const newest = backups.find(b => !b.aside) || null;
     const what = decide({ base: driveState().base || null, here: snap.print, empty: snap.empty, newest });
-    if (what !== 'ask') setStatus({ ask: null, askLater: false });
+    if (what !== 'ask') setStatus({ ask: null, askLater: false, clashes: null });
     if (what === 'same') { remember(newest, snap.print); setDrive({ savedAt: driveState().savedAt || newest.at }); }
     if (what === 'save') await save(snap, backups);
     if (what === 'ask') setStatus({ ask: { newest, songs: snap.songs, sets: snap.sets } });
@@ -269,7 +279,32 @@ export function choose(which) {
       setStatus({ loaded: newest });
       setDrive({ savedAt: newest.at });
     }
-    setStatus({ ask: null, askLater: false });
+    setStatus({ ask: null, askLater: false, clashes: null });
+  }, { wait: true });
+}
+
+/** Both changed, and you want both (utils/combine.js). Songs changed on both
+ *  sides come up in `clashes` first; call again with a pick for each. Worked
+ *  out afresh each time, so a change made meanwhile is never missed. */
+export function combineBoth(picks = {}) {
+  return run(async () => {
+    const snap = await snapshot();
+    const backups = await listBackups();
+    const newest = backups.find(b => !b.aside);
+    if (!newest) { await save(snap, backups); setStatus({ ask: null, askLater: false, clashes: null }); return; }
+    const theirs = await read(newest);
+    // The copy both started from. Tidied away, it is still in Drive's trash for
+    // a month; gone for good, nothing counts as deleted.
+    const from = driveState().base;
+    const base = from && await readJson(from.id).then(checked).catch(err => { if (err.code === 'gone') return null; throw err; });
+    const { data, clashes, fromTheirs } = combine({ base, mine: snap.data, theirs, picks });
+    if (clashes.length) { setStatus({ clashes, askLater: false }); return; }
+    await save(snap, backups, { aside: true });
+    await putInPlace(data, snap.print, true);
+    // What is here now was made from the newest, and is saved as the next.
+    remember(newest, newest.print);
+    setStatus({ loaded: { ...newest, combined: true, fromTheirs }, ask: null, askLater: false, clashes: null });
+    await save(await snapshot(), await listBackups());
   }, { wait: true });
 }
 
@@ -281,7 +316,7 @@ export function bringBack(backup) {
     const backups = await listBackups();
     if (!snap.empty && !backups.some(b => b.print === snap.print)) await save(snap, backups, { aside: true });
     await load(backup, snap.print, true);
-    setStatus({ loaded: backup, ask: null, askLater: false });
+    setStatus({ loaded: backup, ask: null, askLater: false, clashes: null });
     await save(await snapshot(), await listBackups());
   }, { wait: true });
 }
