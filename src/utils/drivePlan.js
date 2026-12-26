@@ -1,0 +1,88 @@
+// Google Drive backup: what to do, worked out from plain values, with no
+// network and no storage in here (lib/drive.js talks to Google,
+// lib/driveSync.js does what this decides).
+//
+// A `print` is a fingerprint of everything in a library. Comparing prints, not
+// edit times, is what notices a deleted song or one moved to another book:
+// neither leaves a date behind.
+//
+// `base` is the copy in Drive this device last saved or loaded,
+// { id, print, seq, at }, or null on a device that has never done either.
+// `at` is Google's clock, never a device's, and `seq` counts up by one from
+// the copy each was made from.
+
+/**
+ * here: this library's print. empty: whether it holds nothing.
+ * newest: the newest copy in Drive, { id, print, seq, at }, or null.
+ *   'none' nothing to do      'same' already matches: just remember it
+ *   'save' put this one up    'load' take that one     'ask' both have changed
+ */
+export function decide({ base, here, empty, newest }) {
+  if (!newest) return empty ? 'none' : 'save';
+  if (newest.print === here) return 'same';
+  if (!base) return empty ? 'load' : 'ask';
+  const changed = here !== base.print;
+  const theirs = newest.id !== base.id && newest.at > base.at;
+  if (theirs) {
+    // Not a later copy but a second one made from the same start: two devices
+    // saved at the same moment. Loading it would drop what this one saved.
+    if (changed || newest.seq <= base.seq) return 'ask';
+    return 'load';
+  }
+  // An emptied library is asked about, never saved over the full one: the
+  // browser may have cleared it.
+  if (changed) return empty ? 'ask' : 'save';
+  return newest.id === base.id ? 'none' : 'save';
+}
+
+export const KEEP_DAYS = 5;
+const dayOf = (at) => { const d = new Date(at); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+
+/**
+ * Which backups to put in Drive's trash: ids. Kept are each device's last one
+ * from each of the five most recent days with any. Keeping simply the last five
+ * would leave five copies of one evening's edits. One set aside when you chose
+ * between two libraries is kept beside its device's own.
+ */
+export function toPrune(files, keepDays = KEEP_DAYS) {
+  const sorted = [...files].sort((a, b) => b.at - a.at);
+  const days = new Set(), kept = new Set(), out = [];
+  for (const f of sorted) {
+    const day = dayOf(f.at);
+    if (!days.has(day) && days.size < keepDays) days.add(day);
+    const slot = `${day}|${f.deviceId}|${f.aside ? 'aside' : ''}`;
+    if (!days.has(day) || kept.has(slot)) out.push(f.id);
+    else kept.add(slot);
+  }
+  return out;
+}
+
+/** A name for this device until you give it one. */
+export function guessDevice(ua = '', touchPoints = 0) {
+  if (/iPhone/.test(ua)) return 'iPhone';
+  // An iPad says it is a Mac; a Mac has no touch screen.
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)) return 'iPad';
+  if (/Macintosh/.test(ua)) return 'Mac';
+  if (/Android/.test(ua)) return 'Android';
+  if (/Windows/.test(ua)) return 'Windows PC';
+  return 'This device';
+}
+
+/** Drive allows 124 bytes for a property and its name together. */
+export function shortName(name, bytes = 90) {
+  let out = '';
+  for (const ch of String(name || '').trim()) {
+    if (new TextEncoder().encode(out + ch).length > bytes) break;
+    out += ch;
+  }
+  return out;
+}
+
+export function whenWords(at, now = Date.now()) {
+  const d = new Date(at), n = new Date(now);
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const days = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+  if (days <= 0) return `today at ${time}`;
+  if (days === 1) return `yesterday at ${time}`;
+  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() === n.getFullYear() ? {} : { year: 'numeric' }) })} at ${time}`;
+}

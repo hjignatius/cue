@@ -1,0 +1,195 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { CloudUpload } from 'lucide-react';
+import CornerClose from './CornerClose.jsx';
+import { driveState, onDriveState, setDrive, signedIn, disconnect, listBackups } from '../lib/drive.js';
+import { driveStatus, onDriveStatus, setStatus, sync, choose, bringBack, deviceName } from '../lib/driveSync.js';
+import { connectDrive } from '../hooks/useDriveBackup.js';
+import { whenWords } from '../utils/drivePlan.js';
+
+const useDrive = () => useSyncExternalStore(onDriveState, driveState);
+const useStatus = () => useSyncExternalStore(onDriveStatus, driveStatus);
+const count = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+const holds = (b) => `${count(b.songs, 'song')}, ${count(b.sets, 'set')}`;
+const pill = 'min-h-11 pointer-fine:min-h-9 px-4 rounded-full text-sm font-medium transition-colors disabled:opacity-50';
+
+function working(status) {
+  const n = status.progress ? ` ${status.progress.done.toLocaleString()} of ${count(status.progress.total, 'PDF')}` : '';
+  if (status.doing === 'saving') return `Saving to Google Drive…${n}`;
+  if (status.doing === 'loading') return `Loading from Google Drive…${n}`;
+  return status.doing ? 'Checking Google Drive…' : null;
+}
+
+// ---- Settings → Data & Account -------------------------------------------------
+
+export default function DriveSettings({ label, muted, btnBorder }) {
+  const drive = useDrive();
+  const status = useStatus();
+  const [earlier, setEarlier] = useState(null);      // null | 'reading' | backups
+  const [sure, setSure] = useState(null);            // the one about to be brought back
+  const small = `text-[0.6875rem] ${muted}`;
+  const plain = `${pill} border ${btnBorder}`;
+
+  if (!drive.on) {
+    return (
+      <div className="flex flex-col gap-2">
+        <span className={`text-sm ${label}`}>Google Drive backup</span>
+        <p className={small}>
+          Keeps your library backed up in your own Google Drive, and the same on every device where you turn this on
+          with the same Google account. Cue can see only the files it puts there.
+        </p>
+        {drive.needTap && (
+          <p className="text-xs text-amber-700 dark:text-amber-300">
+            {drive.needTap === 'unticked'
+              ? 'Not connected: the box that lets Cue use Google Drive wasn’t ticked. Try again and tick it.'
+              : 'Not connected: Google didn’t give permission.'}
+          </p>
+        )}
+        {status.error && <p className="text-xs text-red-600 dark:text-red-400">{status.error.message}</p>}
+        <button type="button" onClick={connectDrive} className={`${pill} bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center gap-2`}>
+          <CloudUpload size={16} /> Connect Google Drive
+        </button>
+      </div>
+    );
+  }
+
+  const ready = signedIn();
+  const last = drive.savedAt ? `Last backed up ${whenWords(drive.savedAt)}.` : 'Nothing backed up from here yet.';
+  return (
+    <div className="flex flex-col gap-2">
+      <span className={`text-sm ${label}`}>Google Drive backup</span>
+      <p role="status" className={small}>
+        {working(status) || (status.ask ? 'Backups are waiting for you to choose which library to keep.' : last)}
+        {!status.doing && !ready && !drive.needTap && ' Cue reconnects by itself the next time it opens.'}
+      </p>
+      {!status.doing && status.error && <p className="text-xs text-red-600 dark:text-red-400">{status.error.message}</p>}
+      {drive.needTap && <p className="text-xs text-amber-700 dark:text-amber-300">Google needs you to sign in again.</p>}
+      <label className={`flex items-center gap-3 text-sm ${label}`}>
+        <span className="shrink-0">This device</span>
+        <input type="text" defaultValue={deviceName()} maxLength={40} onBlur={(e) => setDrive({ device: e.target.value.trim() || null })}
+          className={`flex-1 min-w-0 min-h-11 pointer-fine:min-h-9 px-3 rounded-lg border bg-transparent text-base pointer-fine:text-sm ${btnBorder}`} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        {status.ask
+          ? <button type="button" onClick={() => setStatus({ askLater: false })} className={`${pill} bg-indigo-600 hover:bg-indigo-500 text-white`}>Choose…</button>
+          : ready
+            ? <button type="button" disabled={!!status.doing} onClick={() => sync({ asked: true })} className={plain}>Back up now</button>
+            : <button type="button" onClick={connectDrive} className={plain}>Reconnect</button>}
+        {ready && !status.ask && (
+          <button type="button" disabled={!!status.doing || earlier === 'reading'} className={plain}
+            onClick={async () => {
+              if (earlier) { setEarlier(null); setSure(null); return; }
+              setEarlier('reading');
+              try { setEarlier(await listBackups()); } catch (error) { setEarlier(null); setStatus({ error }); }
+            }}>
+            {earlier === 'reading' ? 'Looking…' : earlier ? 'Hide backups' : 'Earlier backups'}
+          </button>
+        )}
+        <button type="button" disabled={!!status.doing} onClick={() => { disconnect(); setStatus({ ask: null, error: null, loaded: null }); setEarlier(null); }} className={plain}>Disconnect</button>
+      </div>
+      {Array.isArray(earlier) && (
+        <ul className="flex flex-col gap-2">
+          {earlier.map(b => (
+            <li key={b.id} className={`flex flex-col gap-2 rounded-xl border px-3 py-2 ${btnBorder}`}>
+              <div className="flex items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <p className={`text-sm break-words ${label}`}>{b.device}, {whenWords(b.at)}</p>
+                  <p className={small}>{holds(b)}{b.aside ? ' · set aside' : ''}{b.id === drive.base?.id ? ' · in use here' : ''}</p>
+                </div>
+                {sure !== b.id && b.id !== drive.base?.id && <button type="button" disabled={!!status.doing} onClick={() => setSure(b.id)} className={plain}>Bring back</button>}
+              </div>
+              {sure === b.id && (<>
+                <p className={`text-xs ${label}`}>
+                  This replaces the library on this device, and on your others when they next open. The library here now is kept in Drive.
+                </p>
+                <div className="flex gap-2">
+                  <button type="button" className={`${pill} bg-indigo-600 hover:bg-indigo-500 text-white`}
+                    onClick={async () => { setSure(null); setEarlier(null); await bringBack(b); }}>Bring back</button>
+                  <button type="button" className={plain} onClick={() => setSure(null)}>Not now</button>
+                </div>
+              </>)}
+            </li>
+          ))}
+          {!earlier.length && <li className={small}>No backups in Google Drive yet.</li>}
+        </ul>
+      )}
+      <p className={small}>
+        Cue saves shortly after you change something, and loads the newest when it opens. Never while you’re presenting.
+        Backups are in the Cue folder in your Drive, up to five days’ worth.
+      </p>
+    </div>
+  );
+}
+
+// ---- The line under the Library's header -----------------------------------------
+
+export function DriveLine({ dark }) {
+  const drive = useDrive();
+  const status = useStatus();
+  // Said and gone: it isn't asking for anything.
+  useEffect(() => {
+    if (!status.loaded) return;
+    const t = setTimeout(() => setStatus({ loaded: null }), 12000);
+    return () => clearTimeout(t);
+  }, [status.loaded]);
+  if (!drive.on) return null;
+
+  let text = null, button = null, close = null;
+  const quietError = status.error && ['offline', 'signed-out'].includes(status.error.code);
+  // Big enough to wait for, so worth showing.
+  if (status.progress || status.doing === 'loading') text = working(status);
+  else if (drive.needTap) { text = 'Google Drive backup has stopped until you sign in to Google again.'; button = ['Sign in', connectDrive]; }
+  else if (status.ask && status.askLater) { text = 'Google Drive backup is waiting for you to choose which library to keep.'; button = ['Choose…', () => setStatus({ askLater: false })]; }
+  else if (status.error && !quietError) { text = status.error.message; button = ['Try again', () => sync({ asked: true })]; close = () => setStatus({ error: null }); }
+  else if (status.loaded) { text = `Loaded your library as ${status.loaded.device} saved it, ${whenWords(status.loaded.at)}.`; close = () => setStatus({ loaded: null }); }
+  if (!text) return null;
+  return (
+    <div role="status" className={`shrink-0 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 sm:px-6 py-2 border-b ${dark ? 'border-gray-700 bg-indigo-950/40 text-gray-200' : 'border-gray-200 bg-indigo-50 text-gray-700'}`}>
+      <p className="flex-1 min-w-[14rem] text-sm">{text}</p>
+      <div className="flex items-center gap-2">
+        {button && <button type="button" onClick={button[1]} className={`${pill} bg-indigo-600 hover:bg-indigo-500 text-white`}>{button[0]}</button>}
+        {close && <button type="button" onClick={close} className={`${pill} border ${dark ? 'border-gray-600 hover:bg-gray-800' : 'border-gray-300 hover:bg-white'}`}>OK</button>}
+      </div>
+    </div>
+  );
+}
+
+// ---- Both changed: which one? ------------------------------------------------------
+
+export function DriveChoice({ dark }) {
+  const status = useStatus();
+  const [picking, setPicking] = useState(false);
+  const { ask } = status;
+  if (!ask || status.askLater) return null;
+  const pick = async (which) => {
+    setPicking(true);
+    // Out of the way first: the library can't be swapped under an open window.
+    setStatus({ askLater: true });
+    try { await choose(which); } finally { setPicking(false); }
+  };
+  const box = `rounded-xl border px-3 py-2 ${dark ? 'border-gray-700' : 'border-gray-200'}`;
+  const strong = `text-sm font-medium ${dark ? 'text-white' : 'text-gray-900'}`;
+  const soft = `text-xs ${dark ? 'text-gray-400' : 'text-gray-500'}`;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center" role="dialog" aria-labelledby="drive-choice">
+      <div className={`relative w-[22rem] max-w-[calc(100vw-2rem)] rounded-2xl shadow-2xl p-6 flex flex-col gap-4 ${dark ? 'bg-gray-900 border border-gray-700' : 'bg-white border border-gray-200'}`}>
+        <CornerClose dark={dark} label="Decide later" onClick={() => setStatus({ askLater: true })} />
+        <div className="flex flex-col gap-1 pr-7">
+          <h2 id="drive-choice" className={`text-base font-semibold ${dark ? 'text-white' : 'text-gray-900'}`}>Which library do you want?</h2>
+          <p className={`text-sm ${dark ? 'text-gray-400' : 'text-gray-500'}`}>This device and Google Drive each have something the other doesn’t. The one you don’t choose is kept in Google Drive, under Earlier backups.</p>
+        </div>
+        <div className={box}>
+          <p className={strong}>In Google Drive</p>
+          <p className={soft}>{holds(ask.newest)}. Saved from {ask.newest.device} {whenWords(ask.newest.at)}.</p>
+        </div>
+        <div className={box}>
+          <p className={strong}>On this device</p>
+          <p className={soft}>{holds(ask)}.</p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <button type="button" disabled={picking} onClick={() => pick('drive')} className={`${pill} w-full bg-indigo-600 hover:bg-indigo-500 text-white`}>Use the one in Google Drive</button>
+          <button type="button" disabled={picking} onClick={() => pick('here')} className={`${pill} w-full ${dark ? 'bg-gray-700 hover:bg-gray-600 text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'}`}>Keep the one on this device</button>
+        </div>
+      </div>
+    </div>
+  );
+}

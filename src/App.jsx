@@ -22,6 +22,8 @@ import { restoreAnnotations, importInk, sameSheet, inkFor } from './utils/annota
 import { restoreSavedShares } from './utils/sharedBookmarks.js';
 import { CHORD_LIBRARIES } from './data/chordLibraries.js';
 import { usePrefs } from './context/PrefsContext.jsx';
+import { useDriveBackup } from './hooks/useDriveBackup.js';
+import { DriveChoice } from './components/DriveBackup.jsx';
 import { useSwUpdate, applyUpdate, dismissUpdate } from './swUpdate.js';
 import './index.css';
 
@@ -82,6 +84,20 @@ export default function App() {
     // themselves away) goes as Cue opens.
     dropEmptyBooks().catch(() => {}).then(refresh).then(() => setLoading(false));
   }, []);
+
+  // Google Drive backup, when it is on (driveSync.js). It loads another
+  // device's library, or leaves for Google, only from the Library with nothing open.
+  useDriveBackup({
+    ready: !loading,
+    inLibrary: view === 'library' && !presenting && !importStep && !songbook,
+    presenting: !!presenting,
+    changed: [songs, sets, books, view, presenting],
+    onLoaded: async () => {
+      await refresh();
+      window.dispatchEvent(new Event('cue:library-restored'));
+      setEditorAnnotStamp(s => s + 1);
+    },
+  });
 
   // Returns a Promise that resolves when the user picks Overwrite / Duplicate / Cancel.
   // Only used for single-song imports — set/backup imports skip this.
@@ -1362,6 +1378,8 @@ export default function App() {
           onSave={() => editorApiRef.current?.save?.()}
         />
       )}
+
+      {!presenting && view === 'library' && <DriveChoice dark={dark} />}
 
       {/* Backup restore dialog */}
       {backupDialog && (

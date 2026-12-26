@@ -1,0 +1,220 @@
+// Google Drive: signing in, and the few calls Cue makes. What is saved and when
+// is driveSync.js; how it is decided is utils/drivePlan.js.
+//
+// SIGNING IN. The whole page goes to Google and comes back to Cue's own front
+// page with a permission after the #, good for about an hour. Google gives a
+// web app nothing longer without a server. When it runs out, the same trip made
+// with prompt=none and the account named comes straight back with a new one and
+// no tap; that was proved on an installed iPad app a day later (2026-12-26).
+//
+// The scope is drive.file: Cue can see only the files it made itself.
+//
+// This file must not import anything that starts Supabase: it reads the address
+// first (see takeReply).
+
+const env = import.meta.env || {};
+export const CLIENT_ID = env.VITE_GOOGLE_CLIENT_ID?.trim() || '';
+// A stand-in for Google, for trying this on localhost. Never in a build.
+const STAND_IN = env.DEV ? env.VITE_DRIVE_STAND_IN : '';
+const SIGN_IN = STAND_IN ? `${STAND_IN}/auth` : 'https://accounts.google.com/o/oauth2/v2/auth';
+const API = STAND_IN || 'https://www.googleapis.com';
+const REACH = STAND_IN ? `${STAND_IN}/generate_204` : 'https://accounts.google.com/generate_204';
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+// openid gives a number for the account, no name or address. Naming the account
+// is what lets Google answer without asking which one.
+const SCOPE = `openid ${DRIVE_SCOPE}`;
+
+export const driveAvailable = () => !!CLIENT_ID && !!globalThis.crypto?.subtle;
+
+// ---- What this device remembers ---------------------------------------------
+// { on, who, token: { value, until }, going, tried, needTap, base, device,
+//   deviceId, savedAt, folders, pdfPrints, checkWho }
+export const DRIVE_KEY = 'cue:drive';
+const KEY = DRIVE_KEY;
+let state = null;
+const listeners = new Set();
+function read() {
+  try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch { return {}; }
+}
+export const driveState = () => (state ||= read());
+export function setDrive(patch) {
+  state = { ...read(), ...patch };
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* remembered until a reload */ }
+  listeners.forEach(l => l());
+}
+export function onDriveState(l) {
+  const other = (e) => { if (e.key === KEY || e.key === null) { state = null; l(); } };
+  listeners.add(l);
+  globalThis.addEventListener?.('storage', other);
+  return () => { listeners.delete(l); globalThis.removeEventListener?.('storage', other); };
+}
+
+const token = () => { const t = driveState().token; return t && t.until > Date.now() ? t.value : null; };
+export const signedIn = () => !!token();
+
+// ---- Signing in ---------------------------------------------------------------
+
+export function goToGoogle({ quiet = false } = {}) {
+  const nonce = [...crypto.getRandomValues(new Uint32Array(4))].join('');
+  const { who } = driveState();
+  setDrive({ going: { nonce, quiet, at: Date.now() }, tried: Date.now() });
+  location.assign(`${SIGN_IN}?${new URLSearchParams({
+    client_id: CLIENT_ID, redirect_uri: `${location.origin}/`, response_type: 'token', scope: SCOPE, state: nonce,
+    ...(who ? { login_hint: who } : {}),
+    ...(quiet ? { prompt: 'none' } : {}),
+  })}`);
+}
+
+// Google's reply, if this page load is one. Run before anything else in Cue
+// (lib/driveReply.js): it takes the # off the address, which Supabase would
+// otherwise read as a Cue sign-in, since both call it access_token. Only a
+// reply carrying the number this device sent is touched, so a real Cue sign-in
+// link passes by untouched.
+export function takeReply(loc = location, hist = history) {
+  const back = new URLSearchParams(loc.hash.slice(1));
+  const { going } = driveState();
+  if (!going || !back.get('state') || back.get('state') !== going.nonce) return false;
+  hist.replaceState(null, '', loc.pathname + loc.search);
+  const granted = back.get('access_token') && (back.get('scope') || '').split(' ').includes(DRIVE_SCOPE);
+  if (granted) {
+    const secs = Number(back.get('expires_in')) || 3600;
+    // Signed in by hand, it could be another account (driveSync.js, rightAccount).
+    setDrive({ going: null, on: true, needTap: null, ...(going.quiet ? {} : { checkWho: true }), token: { value: back.get('access_token'), until: Date.now() + secs * 1000 - 60000 } });
+  } else {
+    const why = back.get('access_token') ? 'unticked' : back.get('error') || 'unknown';
+    // Turning it on and saying no leaves it off. A quiet no needs a tap next.
+    setDrive({ going: null, needTap: why });
+  }
+  return true;
+}
+
+/** Whether Google answers at all. Leaving for a page that never loads would
+ *  strand Cue at a gig with poor Wi-Fi. */
+export async function googleReachable(ms = 3000) {
+  if (navigator.onLine === false) return false;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), ms);
+  try {
+    await fetch(REACH, { mode: 'no-cors', cache: 'no-store', signal: stop.signal });
+    return true;
+  } catch { return false; } finally { clearTimeout(timer); }
+}
+
+export function disconnect() {
+  const { device, deviceId, pdfPrints } = driveState();
+  setDrive({ on: false, who: null, token: null, going: null, tried: 0, needTap: null, base: null, savedAt: null, folders: null, device, deviceId, pdfPrints });
+}
+
+// ---- Calls --------------------------------------------------------------------
+
+export class DriveError extends Error {
+  constructor(message, code) { super(message); this.code = code; }
+}
+
+async function call(url, options = {}) {
+  const value = token();
+  if (!value) throw new DriveError('Google Drive needs to reconnect.', 'signed-out');
+  let res;
+  try {
+    res = await fetch(url.startsWith('http') ? url : API + url, { ...options, headers: { ...options.headers, Authorization: `Bearer ${value}` } });
+  } catch (err) {
+    console.warn('[drive] no answer', err);
+    throw new DriveError('Google Drive couldn’t be reached.', 'offline');
+  }
+  if (res.ok) return res;
+  const body = await res.json().catch(() => null);
+  const reason = body?.error?.errors?.[0]?.reason || '';
+  console.warn('[drive]', res.status, reason, body?.error?.message);
+  if (res.status === 401) {
+    setDrive({ token: null });
+    throw new DriveError('Google Drive needs to reconnect.', 'signed-out');
+  }
+  if (reason === 'storageQuotaExceeded') throw new DriveError('Your Google Drive is full.', 'full');
+  if (res.status === 404) throw new DriveError('That file is no longer in Google Drive.', 'gone');
+  throw new DriveError(`Google Drive answered ${res.status}${body?.error?.message ? `: ${body.error.message}` : ''}`, 'failed');
+}
+
+export async function whoAmI() {
+  return (await (await call('/oauth2/v3/userinfo')).json()).sub;
+}
+
+async function listAll(kind, fields) {
+  const files = [];
+  let pageToken = '';
+  do {
+    const page = await (await call(`/drive/v3/files?${new URLSearchParams({
+      q: `appProperties has { key='cue' and value='${kind}' } and trashed = false`,
+      orderBy: 'createdTime desc', pageSize: '1000', fields: `nextPageToken,files(${fields})`,
+      ...(pageToken ? { pageToken } : {}),
+    })}`)).json();
+    files.push(...page.files);
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+  return files;
+}
+
+const asBackup = (f) => {
+  const p = f.appProperties || {};
+  return {
+    id: f.id, at: Date.parse(f.createdTime), print: p.print || '', seq: Number(p.seq) || 0,
+    device: p.device || 'another device', deviceId: p.deviceId || '', app: p.app || '',
+    aside: p.aside === '1', songs: Number(p.songs) || 0, sets: Number(p.sets) || 0,
+  };
+};
+
+/** Every backup in Drive, newest first. */
+export async function listBackups() {
+  return (await listAll('library', 'id,createdTime,appProperties')).map(asBackup).sort((a, b) => b.at - a.at);
+}
+
+/** The PDFs in Drive: a Map of fingerprint to file id. */
+export async function listPdfs() {
+  return new Map((await listAll('pdf', 'id,appProperties')).map(f => [f.appProperties?.print, f.id]));
+}
+
+// "Cue" in your Drive, with "PDFs" inside it. Found again by their marks, so
+// renaming or moving them breaks nothing.
+async function folder(which) {
+  const known = driveState().folders?.[which];
+  if (known) return known;
+  const found = (await listAll(`folder-${which}`, 'id'))[0]?.id;
+  const id = found || (await (await call('/drive/v3/files?fields=id', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: which === 'main' ? 'Cue' : 'PDFs', mimeType: 'application/vnd.google-apps.folder', appProperties: { cue: `folder-${which}` },
+      ...(which === 'main' ? {} : { parents: [await folder('main')] }),
+    }),
+  })).json()).id;
+  setDrive({ folders: { ...driveState().folders, [which]: id } });
+  return id;
+}
+
+// In two steps: say what is coming, then send it. The file doesn't exist until
+// the last byte arrives, so no other device can see half a backup.
+async function create(where, name, type, appProperties, body) {
+  const start = async () => call('/upload/drive/v3/files?uploadType=resumable&fields=id,createdTime,appProperties', {
+    method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type },
+    body: JSON.stringify({ name, mimeType: type, parents: [await folder(where)], appProperties }),
+  });
+  let begun;
+  try { begun = await start(); } catch (err) {
+    // The folder was deleted in Drive: make another.
+    if (err.code !== 'gone') throw err;
+    setDrive({ folders: null });
+    begun = await start();
+  }
+  const to = begun.headers.get('Location');
+  if (!to) throw new DriveError('Google Drive didn’t say where to send the file.', 'failed');
+  return (await call(to, { method: 'PUT', headers: { 'Content-Type': type }, body })).json();
+}
+
+export async function createBackup(name, props, json) {
+  return asBackup(await create('main', name, 'application/json', { cue: 'library', ...props }, json));
+}
+export async function createPdf(name, print, bytes) {
+  return (await create('pdfs', name, 'application/pdf', { cue: 'pdf', print }, bytes)).id;
+}
+export const readJson = async (id) => (await call(`/drive/v3/files/${id}?alt=media`)).json();
+export const readBytes = async (id) => (await call(`/drive/v3/files/${id}?alt=media`)).arrayBuffer();
+// To Drive's trash, where it can be got back for 30 days; never deleted outright.
+export const trash = (id) => call(`/drive/v3/files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"trashed":true}' });

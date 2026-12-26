@@ -1,0 +1,246 @@
+// Google Drive backup: what it decides (drivePlan.js), and two devices sharing
+// one stand-in Drive through the real code (drive.js, driveSync.js), each in a
+// process of its own with its own database.
+//
+// Run: node scripts/driveCheck.mjs
+import { fork } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ME = fileURLToPath(import.meta.url);
+
+if (process.argv[2] === 'device') await device(process.argv[3], process.argv[4]);
+else await main();
+
+// ---- one device ----------------------------------------------------------------
+async function device(name, drive) {
+  await import('fake-indexeddb/auto');
+  const mem = new Map([['cue:idb_migrated', '1'], ['cue:schema_version', '3'], ['cue:books_v1', '1']]);
+  globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
+  const bus = new EventTarget();
+  globalThis.window = globalThis;
+  globalThis.addEventListener = bus.addEventListener.bind(bus);
+  globalThis.dispatchEvent = bus.dispatchEvent.bind(bus);
+  Object.defineProperty(globalThis, 'navigator', { value: { userAgent: name, maxTouchPoints: 0 }, configurable: true });
+  const real = globalThis.fetch;
+  globalThis.fetch = (u, o) => real(String(u).replace('https://www.googleapis.com', drive), o);
+
+  const st = await import('../src/utils/storage.js');
+  const { setDrive, driveState, listBackups } = await import('../src/lib/drive.js');
+  const s = await import('../src/lib/driveSync.js');
+  const chords = await import('../src/utils/chordStorage.js');
+  const shares = await import('../src/utils/sharedBookmarks.js');
+  const ink = await import('../src/utils/annotations.js');
+  console.warn = () => {};
+  let may = true, loads = 0;
+  s.setDriveHost({ mayLoad: () => may, presenting: () => false, loaded: async () => { loads++; } });
+  setDrive({ on: true, device: name, token: { value: `tok-${name}`, until: Date.now() + 3e6 } });
+
+  const doIt = {
+    sync: (o) => s.sync(o), choose: (w) => s.choose(w),
+    back: async (i) => s.bringBack((await listBackups())[i]),
+    song: (o) => st.saveSong({ metadata: { title: o.id }, text: '[G]la', type: 'text', ...o }),
+    del: async (id) => { await st.deleteSong(id); await st.removeSongFromAllSets(id); },
+    set: (o) => st.saveSet(o),
+    book: (o) => st.saveBookRecord(o),
+    move: (o) => st.putSongsInBooks([o]),
+    ink: async (id) => { ink.saveAnnotation(id, [{ id: 'k', points: [{ nx: 1, y: 2 }] }]); await ink.flushAllAnnotationQueues(); },
+    pdf: async ({ id, text }) => { await doIt.song({ id, type: 'pdf', text: '', pdf: { filename: `${id}.pdf` } }); await st.savePdfBlob(id, new Blob([text], { type: 'application/pdf' })); },
+    chord: (c) => chords.saveCustomChords('guitar', c),
+    share: (l) => shares.persistSavedShares(l),
+    wipe: () => st.replaceLibrary({ songs: [], sets: [], books: [], annotations: [] }),
+    may: (v) => { may = v; },
+    drive: (v) => setDrive(v),
+    editOnRead: (id) => {
+      const was = globalThis.fetch;
+      globalThis.fetch = async (u, o) => { if (String(u).includes('alt=media')) { globalThis.fetch = was; await doIt.song({ id }); } return was(u, o); };
+    },
+    state: async () => ({
+      songs: (await st.loadSongs()).map(x => x.id).sort(), sets: (await st.loadSets()).map(x => `${x.name}:${x.songIds}`),
+      books: (await st.loadBooks()).map(b => b.name), inBook: (await st.loadSongs()).filter(x => x.bookId).map(x => `${x.id}>${x.bookId}`),
+      ink: [...await ink.loadAnnotatedSongIds()], chords: chords.loadCustomChords('guitar').map(c => c.name), shares: shares.loadSavedShares().map(x => x.token),
+      pdfs: Object.fromEntries(await Promise.all((await st.listPdfIds()).map(async id => [id, await (await st.loadPdfBlob(id)).text()]))),
+      ask: !!s.driveStatus().ask, error: s.driveStatus().error?.code || null, loads, on: driveState().on, seq: driveState().base?.seq ?? null,
+      reminder: !!JSON.parse(localStorage.getItem('cue:backup_reminder') || '{}').last,
+    }),
+    // A record the database can't take, among good ones.
+    halfway: async () => {
+      try { await st.replaceLibrary({ songs: [{ id: 'x' }, { nothing: 1 }], sets: [], books: [], annotations: [] }); return 'went in'; } catch { return 'refused'; }
+    },
+  };
+  process.on('message', async ({ n, what, arg }) => {
+    try { process.send({ n, out: (await doIt[what](arg)) ?? null }); } catch (e) { process.send({ n, err: e.stack }); }
+  });
+  process.send({ ready: true });
+}
+
+// ---- the checks ------------------------------------------------------------------
+async function main() {
+  let pass = 0, fail = 0;
+  const check = (label, got, want) => {
+    if (JSON.stringify(got) === JSON.stringify(want)) pass++;
+    else { fail++; console.log(`FAIL  ${label}\n      got  ${JSON.stringify(got)}\n      want ${JSON.stringify(want)}`); }
+  };
+
+  const { decide, toPrune, guessDevice, shortName, whenWords } = await import('../src/utils/drivePlan.js');
+  const base = { id: 'a', print: 'P', seq: 3, at: 100 };
+  const theirs = { id: 'b', print: 'Q', seq: 4, at: 200 };
+  const d = (o) => decide({ base, here: 'P', empty: false, newest: base, ...o });
+  check('nothing new', d({}), 'same');
+  check('changed here', d({ here: 'X' }), 'save');
+  check('changed there', d({ newest: theirs }), 'load');
+  check('changed both', d({ here: 'X', newest: theirs }), 'ask');
+  check('both changed to the same', d({ here: 'Q', newest: theirs }), 'same');
+  check('two saves at once', d({ newest: { ...theirs, seq: 3 } }), 'ask');
+  check('emptied here is never saved over', d({ here: 'X', empty: true }), 'ask');
+  check('first time, Drive empty', d({ base: null, newest: null }), 'save');
+  check('first time, both empty', d({ base: null, newest: null, empty: true }), 'none');
+  check('first time, new device', d({ base: null, newest: theirs, empty: true }), 'load');
+  check('first time, two libraries', d({ base: null, newest: theirs }), 'ask');
+  check('mine was deleted in Drive', d({ newest: { id: 'z', print: 'O', seq: 2, at: 50 } }), 'save');
+
+  const at = (day, h) => new Date(2026, 11, day, h).getTime();
+  const f = (id, day, h, deviceId = 'm', aside = false) => ({ id, at: at(day, h), deviceId, aside });
+  check('keeps the last of each day', toPrune([f('1', 1, 9), f('2', 1, 10), f('3', 2, 9)]), ['1']);
+  check('and of each device', toPrune([f('1', 1, 9), f('2', 1, 10, 'i'), f('3', 1, 11, 'm', true)]), []);
+  check('five days, not in a row', toPrune([1, 3, 5, 7, 9, 11].map(x => f(`${x}`, x, 9))), ['1']);
+  check('iPad says it is a Mac', guessDevice('Mozilla/5.0 (Macintosh; Intel', 5), 'iPad');
+  check('a Mac', guessDevice('Mozilla/5.0 (Macintosh; Intel', 0), 'Mac');
+  check('a long name in emoji', new TextEncoder().encode(shortName('🎸'.repeat(40))).length <= 90, true);
+  check('yesterday', whenWords(at(25, 23), at(26, 1)).startsWith('yesterday at '), true);
+
+  // Google's reply, and a Cue sign-in link that must be left alone.
+  const mem = new Map();
+  globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  const dr = await import('../src/lib/drive.js');
+  let cleaned = null;
+  const reply = (hash) => { cleaned = null; return dr.takeReply({ hash, pathname: '/', search: '' }, { replaceState: (_a, _b, u) => { cleaned = u; } }); };
+  const scope = encodeURIComponent('openid https://www.googleapis.com/auth/drive.file');
+  dr.setDrive({ going: { nonce: '42', quiet: false } });
+  check('a Cue sign-in link', [reply('#access_token=abc&refresh_token=d&type=magiclink'), cleaned], [false, null]);
+  check('someone else’s reply', reply(`#access_token=abc&state=41&scope=${scope}`), false);
+  check('a yes', [reply(`#access_token=abc&state=42&expires_in=3599&scope=${scope}`), cleaned, dr.signedIn(), dr.driveState().on], [true, '/', true, true]);
+  check('used once', reply(`#access_token=abc&state=42&scope=${scope}`), false);
+  dr.setDrive({ on: false, token: null, going: { nonce: '43' } });
+  reply('#access_token=abc&state=43&scope=openid');
+  check('box not ticked', [dr.signedIn(), dr.driveState().on, dr.driveState().needTap], [false, false, 'unticked']);
+  dr.setDrive({ on: true, going: { nonce: '44', quiet: true } });
+  reply('#error=interaction_required&state=44');
+  check('a quiet no', [dr.driveState().on, dr.driveState().needTap], [true, 'interaction_required']);
+
+  // ---- two devices ----
+  const { standIn } = await import('./driveStandIn.mjs');
+  const { ctl, server } = standIn();
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const procs = [];
+  const start = async (name) => {
+    const p = fork(ME, ['device', name, url]);
+    procs.push(p);
+    let n = 0; const waiting = new Map();
+    await new Promise((resolve) => p.on('message', m => {
+      if (m.ready) return resolve();
+      const w = waiting.get(m.n); waiting.delete(m.n);
+      if (m.err) w.reject(new Error(m.err)); else w.resolve(m.out);
+    }));
+    return new Proxy({}, { get: (_t, what) => (what === 'then' ? undefined : (arg) => new Promise((resolve, reject) => { waiting.set(++n, { resolve, reject }); p.send({ n, what, arg }); })) });
+  };
+  const live = (kind) => [...ctl.files.values()].filter(x => !x.trashed && x.appProperties?.cue === kind);
+  try {
+    const mac = await start('Mac'), pad = await start('iPad');
+    await mac.song({ id: 'one' }); await mac.song({ id: 'two' });
+    await mac.pdf({ id: 'sheet', text: 'PDF-A' });
+    await mac.book({ id: 'bk', kind: 'book', name: 'Club' });
+    await mac.set({ id: 'gig', name: 'Gig', songIds: ['one', 'sheet'] });
+    await mac.ink('one'); await mac.chord([{ name: 'G', frets: [3, 2, 0, 0, 0, 3] }]); await mac.share([{ token: 'tk', setName: 'S' }]);
+    await mac.sync();
+    let m = await mac.state();
+    check('first save', [m.error, m.seq, m.reminder, live('library').length, live('pdf').length], [null, 1, true, 1, 1]);
+    await pad.sync();
+    let p = await pad.state();
+    const same = ({ songs, sets, books, ink, chords, shares, pdfs }) => ({ songs, sets, books, ink, chords, shares, pdfs });
+    check('a new device gets everything', same(p), same(m));
+    check('and nothing to ask', [p.ask, p.error, p.loads], [false, null, 1]);
+    await pad.sync(); await mac.sync();
+    check('settled: no more saves', live('library').length, 1);
+    check('an unchanged library asks Drive nothing', await (async () => { const n = ctl.calls.length; await mac.sync({ look: false }); return ctl.calls.length - n; })(), 0);
+
+    await pad.del('two'); await pad.sync(); await mac.sync();
+    check('a deleted song goes', (await mac.state()).songs, ['one', 'sheet']);
+    await mac.move({ id: 'one', bookId: 'bk' }); await mac.sync(); await pad.sync();
+    check('a song put in a book', (await pad.state()).inBook, ['one>bk']);
+    await pad.share([]); await pad.chord([]); await pad.sync(); await mac.sync();
+    m = await mac.state();
+    check('a share and a chord removed', [m.shares, m.chords], [[], []]);
+    await mac.pdf({ id: 'sheet', text: 'PDF-B' }); await mac.sync(); await pad.sync();
+    check('a PDF replaced', [(await pad.state()).pdfs, live('pdf').length], [{ sheet: 'PDF-B' }, 2]);
+
+    // Both change.
+    await mac.song({ id: 'fromMac' }); await mac.sync();
+    await pad.song({ id: 'fromPad' }); await pad.sync();
+    p = await pad.state();
+    check('both changed: asks, changes nothing', [p.ask, p.songs], [true, ['fromPad', 'one', 'sheet']]);
+    await pad.choose('drive');
+    p = await pad.state();
+    check('took Drive’s', [p.ask, p.songs], [false, ['fromMac', 'one', 'sheet']]);
+    check('its own was set aside', live('library').filter(x => x.appProperties.aside).length, 1);
+    await mac.sync();
+    check('one set aside is nobody’s newest', (await mac.state()).songs, ['fromMac', 'one', 'sheet']);
+    await mac.song({ id: 'm2' }); await mac.sync(); await pad.song({ id: 'p2' }); await pad.sync(); await pad.choose('here'); await mac.sync();
+    check('kept this device’s', (await mac.state()).songs, ['fromMac', 'one', 'p2', 'sheet']);
+
+    // Not now, and interruptions.
+    await pad.song({ id: 'p3' }); await pad.sync();
+    await mac.may(false); await mac.sync();
+    check('nothing swaps while something is open', (await mac.state()).songs.includes('p3'), false);
+    await mac.may(true); await mac.editOnRead('edited'); await mac.sync();
+    m = await mac.state();
+    check('an edit made while it loads is kept', [m.songs.includes('edited'), m.songs.includes('p3'), m.error], [true, false, null]);
+    await mac.sync();
+    check('and then it asks', (await mac.state()).ask, true);
+    await mac.choose('here'); await pad.sync();
+
+    await mac.pdf({ id: 'new', text: 'PDF-C' }); await mac.sync();
+    ctl.failNext = /GET \/drive\/v3\/files\/f/;
+    await pad.sync();
+    p = await pad.state();
+    check('a failed load changes nothing', [p.error, p.songs.includes('new')], ['failed', false]);
+    await pad.sync();
+    check('and works the next time', (await pad.state()).pdfs.new, 'PDF-C');
+    ctl.failNext = /PUT \/sent/;
+    const before = live('library').length;
+    await pad.song({ id: 'p4' }); await pad.sync();
+    check('a failed save leaves no half backup', [(await pad.state()).error, live('library').length], ['failed', before]);
+    await pad.sync(); await mac.sync();
+    check('and goes the next time', (await mac.state()).songs.includes('p4'), true);
+
+    const whole = (await mac.state()).songs;
+    check('a bad record: refused', await mac.halfway(), 'refused');
+    check('and the library still whole', (await mac.state()).songs, whole);
+
+    // A browser that lost the library, and going back.
+    await pad.wipe(); await pad.sync();
+    check('an emptied library asks', (await pad.state()).ask, true);
+    await pad.choose('drive');
+    check('and comes back', (await pad.state()).songs, whole);
+    ctl.advance(86400000);
+    await mac.del('one'); await mac.sync();
+    await mac.back(1);
+    check('an earlier backup', (await mac.state()).songs.includes('one'), true);
+    await pad.sync();
+    check('reaches the other device', (await pad.state()).songs.includes('one'), true);
+
+    // The folder thrown away, a signed-out answer, another account.
+    for (const x of live('folder-main')) ctl.files.delete(x.id);
+    await mac.song({ id: 'again' }); await mac.sync();
+    check('a deleted folder is made again', [(await mac.state()).error, live('folder-main').length], [null, 1]);
+    await pad.drive({ token: { value: 'bad', until: Date.now() + 1e6 } }); await pad.sync();
+    check('a refused permission', (await pad.state()).error, 'signed-out');
+    ctl.sub = 'someone else';
+    await pad.drive({ token: { value: 'tok', until: Date.now() + 1e6 }, checkWho: true }); await pad.sync();
+    p = await pad.state();
+    check('another account asks first', p.ask || p.error, true);
+  } finally { procs.forEach(x => x.kill()); server.close(); }
+
+  console.log(`${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+}

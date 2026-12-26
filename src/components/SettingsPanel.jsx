@@ -14,6 +14,8 @@ import { setsWithUnsentChanges } from '../utils/storage.js';
 import { useKeepData } from '../utils/keepData.js';
 import { BACKUP_EVERY, agoWords, daysBetween, setBackupEvery, useBackupState } from '../utils/backupReminder.js';
 import { AI_VIDEO } from '../utils/videoLink.js';
+import { driveAvailable } from '../lib/drive.js';
+import DriveSettings from './DriveBackup.jsx';
 
 const CHORD_SCALE_STEPS = [-30, -20, -10, 0, 10, 20, 30];
 
@@ -698,6 +700,10 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, init
                 </div>
               )}
               {keepData === 'at-risk' && (canPickFolder || !hideAccount) && <div className={`border-t ${border} -mx-3`} role="separator" />}
+              {!hideAccount && driveAvailable() && (<>
+                <DriveSettings dark={dark} label={label} muted={muted} btnBorder={btnBorder} />
+                <div className={`border-t ${border} -mx-3`} role="separator" />
+              </>)}
               {/* When the Library reminds you to back up (backupReminder.js).
                   Not on a shared set's page, which has no library to back up. */}
               {!hideAccount && (

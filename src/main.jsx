@@ -1,3 +1,4 @@
+import './lib/driveReply.js';   // first: reads the address before Supabase does
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';

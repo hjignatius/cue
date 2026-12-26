@@ -355,6 +355,9 @@ export async function deleteSong(id) {
 // wherever IndexedDB does work.
 const _pdfMemCache = new Map();
 
+// Tells the Google Drive backup its fingerprint of this PDF is out of date.
+const pdfChanged = (songId) => globalThis.dispatchEvent?.(new CustomEvent('cue:pdf-changed', { detail: songId }));
+
 // Stored as raw bytes ({ songId, bytes, type }), not as the Blob itself: Mac
 // Safari kept the song records of a book import but not their Blobs, so the
 // PDFs opened until the next reload (the memory copy) and then were "not
@@ -371,7 +374,7 @@ export async function savePdfBlob(songId, blob) {
   } catch (err) {
     console.warn('[storage] savePdfBlob: IndexedDB write failed; kept in memory', err);
     return false;
-  }
+  } finally { pdfChanged(songId); }
 }
 export async function loadPdfBlob(songId) {
   try {
@@ -393,6 +396,7 @@ export async function hasPdfBlob(songId) {
 }
 export async function deletePdfBlob(songId) {
   _pdfMemCache.delete(songId);
+  pdfChanged(songId);
   try {
     return await (await getDB()).delete('pdfs', songId);
   } catch { /* ignore — nothing durable to delete */ }
@@ -584,6 +588,44 @@ export async function clearLibrary() {
   await Promise.all([tx.objectStore('songs').clear(), tx.objectStore('sets').clear(), tx.objectStore('books').clear()]);
   await tx.done;
   _usedKnown.clear();
+}
+
+// The ids of the songs whose PDF is on this device, without reading the PDFs.
+export async function listPdfIds() {
+  return (await getDB()).getAllKeys('pdfs');
+}
+
+// The whole library changed for another in ONE step (driveSync.js): either all
+// of it is there afterwards or none of it is, and the old one stands. Records go
+// in exactly as given, dates and all. `pdfs` is a Map of song id to the bytes of
+// each PDF that is new here; one already here for a song that stays is left be,
+// unless it is named in `dropPdfs`.
+export async function replaceLibrary({ songs, sets, books, annotations, pdfs = new Map(), dropPdfs = [] }) {
+  const d = await getDB();
+  const havePdfs = await d.getAllKeys('pdfs');
+  const stay = new Set(songs.map(s => s.id));
+  const drop = new Set(dropPdfs);
+  const tx = d.transaction(['songs', 'sets', 'books', 'annotations', 'pdfs'], 'readwrite');
+  const all = [];
+  try {
+    // Asked for together and waited for once, so nothing can come between them.
+    const asked = { push: (p) => { p.catch(() => {}); all.push(p); } };
+    for (const [name, rows] of [['songs', songs], ['sets', sets], ['books', books], ['annotations', annotations]]) {
+      const store = tx.objectStore(name);
+      asked.push(store.clear());
+      for (const row of rows) asked.push(store.put(row));
+    }
+    const store = tx.objectStore('pdfs');
+    for (const id of havePdfs) if (!stay.has(id) || drop.has(id)) asked.push(store.delete(id));
+    for (const [songId, bytes] of pdfs) asked.push(store.put({ songId, bytes, type: 'application/pdf' }));
+    await Promise.all([...all, tx.done]);
+  } catch (err) {
+    try { tx.abort(); } catch { /* already over */ }
+    await tx.done.catch(() => {});
+    throw err;
+  }
+  _usedKnown.clear();
+  _pdfMemCache.clear();
 }
 
 // ---- Books and shelves -----------------------------------------------------

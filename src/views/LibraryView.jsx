@@ -45,6 +45,7 @@ import PullSetDialog from '../components/PullSetDialog.jsx';
 import { unpublishSet, publishSet, ownedSongIds, cloudSetRollups, describeCloudError } from '../lib/cloud.js';
 import { usePullToRefresh } from '../hooks/usePullToRefresh.js';
 import BackupReminder from '../components/BackupReminder.jsx';
+import { DriveLine } from '../components/DriveBackup.jsx';
 import { useIsPhonePortrait, usePortraitPanels, useTabletPortrait } from '../hooks/useIsPhonePortrait.js';
 import { shouldStack } from '../utils/libraryLayout.js';
 import { useAutoHideOnScroll } from '../hooks/useAutoHideOnScroll.js';
@@ -3034,6 +3035,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
         </div>
       </header>
 
+      <DriveLine dark={dark} />
       <BackupReminder dark={dark} songs={songs} sets={sets} onBackup={handleBackup} />
 
       {/* Body — three columns */}
