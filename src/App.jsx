@@ -18,6 +18,7 @@ import { normalizeTitle } from './utils/contentHash.js';
 import { addToBookPlan, bookName } from './utils/books.js';
 import { asSounding } from './utils/printedCapo.js';
 import { parseCho, titleFromFileName, mergeCustomChords, replaceCustomChords, restoreChordLibraries } from './utils/fileIO.js';
+import { pickFiles } from './utils/pickFiles.js';
 import { restoreAnnotations, importInk, sameSheet, inkFor } from './utils/annotations.js';
 import { restoreSavedShares } from './utils/sharedBookmarks.js';
 import { CHORD_LIBRARIES } from './data/chordLibraries.js';
@@ -757,24 +758,7 @@ export default function App() {
   const toBook = (bookId, book) => (bookId ? ` to the book “${book.name}”` : '');
 
   function handleImport() {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.multiple = true;
-    // No accept filter — iOS doesn't recognise .cho/.chopro MIME types and
-    // grays them out even when listed. Removing the filter lets the Files app
-    // show all files; the import handler validates content after loading.
-    //
-    // The input MUST be attached to the DOM before .click(): a detached input
-    // can be garbage-collected before its change event fires on iOS Safari, so
-    // the import silently no-ops the first time and only "takes" on a retry.
-    input.style.display = 'none';
-    document.body.appendChild(input);
-    input.oncancel = () => input.remove();
-    input.onchange = async () => {
-      input.remove();
-      const files = Array.from(input.files || []);
-      if (!files.length) return;
-
+    pickFiles(async (files) => {
       let lastImportedSong = null;
 
       // The song fields a BUNDLE (.json song/set file) carries. Deliberately not
@@ -1187,8 +1171,7 @@ export default function App() {
         setActiveSong(lastImportedSong);
         setView('editor');
       }
-    };
-    input.click();
+    });
   }
 
   function handleEditFromSetlist(song, idx, allSongs) {
