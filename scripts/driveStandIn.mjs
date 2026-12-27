@@ -59,6 +59,14 @@ export function standIn() {
       if (!f) return send(404, { error: { message: 'gone' } });
       if (req.method === 'PATCH') { Object.assign(f, JSON.parse(body)); return send(200, { id: f.id }); }
       if (q.get('alt') !== 'media') return send(200, { id: f.id, trashed: gone(f) });
+      // Half a file, and then nothing (the device was paused) or a cut connection.
+      if (ctl.half?.(f)) {
+        ctl.halves = (ctl.halves || 0) + 1;
+        res.writeHead(200, { ...cors, 'Content-Type': f.mimeType, 'Content-Length': f.body.length });
+        res.write(f.body.subarray(0, 3));
+        if (ctl.cut) setTimeout(() => res.destroy(), 50);
+        return undefined;
+      }
       return send(200, f.body, f.mimeType);
     });
   });

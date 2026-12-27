@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { driveState, setDrive, signedIn, driveAvailable, goToGoogle, googleReachable, DRIVE_KEY } from '../lib/drive.js';
+import { driveState, setDrive, signedIn, driveAvailable, goToGoogle, googleReachable, dropPaused, DRIVE_KEY } from '../lib/drive.js';
 import { sync, unsaved, newerInDrive, libraryHeld, lookOver, setDriveHost, setStatus } from '../lib/driveSync.js';
 import { lastWriteAt } from '../utils/storage.js';
 import { onChordLibraryChange } from '../utils/chordStorage.js';
@@ -21,6 +21,7 @@ const AGAIN_MS = 20000;
 // with the permission run out, how long untouched before renewing it to ask.
 const ASK_EVERY_MS = 30000;
 const QUIET_MS = 5 * 60000;
+const PAUSED_MS = 3000;    // no tick for this long in the background: Cue was paused
 const IMPORT_MS = 10000;   // songs written this lately: an import may be going
 
 let lastTouch = 0;
@@ -66,6 +67,9 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
     let hiddenAt = 0;
     // Opened or reloaded in the background: coming to it is when it opens.
     let unseen = document.visibilityState !== 'visible';
+    let tick = Date.now(), paused = false;
+    const beat = () => { if (hiddenAt && Date.now() - tick > PAUSED_MS) paused = true; tick = Date.now(); };
+    const beating = setInterval(beat, 1000);
     async function look(mayLeave) {
       const s = driveState();
       if (!s.on || now.current.presenting) return;
@@ -74,12 +78,16 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
     }
     const onShow = () => {
       if (document.visibilityState !== 'visible') {
-        hiddenAt = Date.now();
+        hiddenAt = tick = Date.now();
+        paused = false;
         // On the way out, anything not yet saved. The device may stop it part
         // way; then it goes the next time Cue opens.
         if (!now.current.presenting) sync({ look: false });
         return;
       }
+      beat();
+      if (paused) dropPaused();
+      paused = false;
       look(unseen || (hiddenAt && Date.now() - hiddenAt > AWAY_MS));
       unseen = false;
     };
@@ -99,7 +107,7 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
       if (id !== base) { base = id; now.current.onLoaded(); }
     };
     window.addEventListener('storage', onOther);
-    return () => { clearInterval(ask); document.removeEventListener('visibilitychange', onShow); window.removeEventListener('storage', onOther); };
+    return () => { clearInterval(ask); clearInterval(beating); document.removeEventListener('visibilitychange', onShow); window.removeEventListener('storage', onOther); };
   }, [ready]);
 
   // A little after the last change. Leaving the editor or Present counts, for ink.

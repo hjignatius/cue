@@ -53,6 +53,7 @@ async function device(name, drive) {
     deleteWhileLooking: async (id) => { const l = s.sync(); while (!driveState().base) await 0; await new Promise(d => setTimeout(d, 5)); await st.deleteSong(id); await l; },
     reconnect: async () => { const { token } = driveState(); (await import('../src/lib/drive.js')).disconnect(); await st.dropHeldPdfs(); setDrive({ on: true, token }); },
     dropBook: async ({ id, after }) => { const p = st.removeBook(id); if (after) await new Promise(d => setTimeout(d, after)); const l = s.sync({ look: false }); await p; await l; },
+    comeBack: async () => { (await import('../src/lib/drive.js')).dropPaused(); return s.sync(); },
     pdfsHeld: async () => (await st.heldPdfs()).size,
     newer: () => s.newerInDrive(),
     first: () => driveState().firstSaved ?? null,
@@ -464,6 +465,21 @@ async function main() {
         await new Promise(done => setTimeout(done, 1500));
         check('changed during a long save: saved after it', await a.unsaved(), false);
       }),
+      ...[false, true].map(cut => pair(async ({ a, b, ctl }) => {
+        for (let i = 0; i < 6; i++) await a.pdf({ id: `p${i}`, text: `pdf ${i}` });
+        await a.sync();
+        ctl.cut = cut; ctl.half = (f) => f.body.toString() === 'pdf 4';
+        const load = b.sync();
+        while (!ctl.halves) await new Promise(done => setTimeout(done, 10));
+        await new Promise(done => setTimeout(done, 150));
+        ctl.half = null;
+        if (cut) { await load; check('cut off part way through a PDF: said as offline', (await b.state()).error, 'offline'); }
+        // Coming back to Cue, with nothing pressed.
+        const t = Date.now(); await b.comeBack(); await load;
+        while (Object.keys((await b.state()).pdfs).length < 6 && Date.now() - t < 4000) await new Promise(done => setTimeout(done, 50));
+        const x = await b.state();
+        check(`${cut ? 'cut off' : 'paused'} part way through a PDF: carries on by itself`, [Object.keys(x.pdfs).length, x.pdfs.p4, x.error], [6, 'pdf 4', null]);
+      })),
       pair(async ({ a, b, ctl }) => {
         for (let i = 0; i < 6; i++) await a.pdf({ id: `p${i}`, text: `pdf ${i}` });
         await a.sync();

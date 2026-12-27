@@ -286,10 +286,12 @@ async function run(job, { wait = false, look = false } = {}) {
     try { await locked(); return true; } catch (err) {
       // Changed or busy: the next look settles it. The rest is worth saying.
       if (['changed', 'busy'].includes(err?.code)) lookAgain();
+      // Cut off by the device pausing Cue: straight on from there.
+      else if (err?.code === 'paused' && !wait) lookAgain(500);
       else {
         if (!(err instanceof DriveError)) console.error('[drive]', err);
         // A dropped connection is retried, but not so often as to be felt.
-        if (err?.code === 'offline') lookAgain(120000);
+        if (['offline', 'paused'].includes(err?.code)) lookAgain(120000);
         setStatus({ error: err instanceof DriveError ? err : new DriveError(`Something went wrong: ${err?.message || err}`, 'failed') });
       }
       return false;

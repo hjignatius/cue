@@ -120,17 +120,29 @@ export class DriveError extends Error {
 // ends, and everything after it waiting. Files get longer than questions.
 const ASK_MS = 30000, FILE_MS = 10 * 60000;
 
-async function call(url, options = {}) {
+// So whatever was on its way when the device paused Cue is dropped as Cue comes
+// back, and asked for again, rather than waited for: a PDF part way down kept
+// the iPad waiting until Cue was reloaded (2026-12-27).
+const going = new Set();
+export function dropPaused() { for (const g of going) { g.paused = true; g.stop.abort(); } }
+
+// `as` reads the answer too ('json', 'arrayBuffer'): the connection can go in
+// the middle of a file as easily as before it.
+async function call(url, options = {}, as = null) {
   const value = token();
   if (!value) throw new DriveError('Google Drive needs to reconnect.', 'signed-out');
   let res;
+  const g = { stop: new AbortController(), paused: false };
+  const timer = setTimeout(() => g.stop.abort(), options.method === 'PUT' || url.includes('alt=media') ? FILE_MS : ASK_MS);
+  going.add(g);
   try {
-    res = await fetch(url.startsWith('http') ? url : API + url, { signal: AbortSignal.timeout?.(options.method === 'PUT' || url.includes('alt=media') ? FILE_MS : ASK_MS), ...options, headers: { ...options.headers, Authorization: `Bearer ${value}` } });
+    res = await fetch(url.startsWith('http') ? url : API + url, { ...options, signal: g.stop.signal, headers: { ...options.headers, Authorization: `Bearer ${value}` } });
+    if (res.ok) return as ? await res[as]() : res;
   } catch (err) {
     console.warn('[drive] no answer', err);
+    if (g.paused) throw new DriveError('That was interrupted when you left Cue. Please try again.', 'paused');
     throw new DriveError('Google Drive couldn’t be reached.', 'offline');
-  }
-  if (res.ok) return res;
+  } finally { clearTimeout(timer); going.delete(g); }
   const body = await res.json().catch(() => null);
   const reason = body?.error?.errors?.[0]?.reason || '';
   console.warn('[drive]', res.status, reason, body?.error?.message);
@@ -144,18 +156,18 @@ async function call(url, options = {}) {
 }
 
 export async function whoAmI() {
-  return (await (await call('/oauth2/v3/userinfo')).json()).sub;
+  return (await call('/oauth2/v3/userinfo', {}, 'json')).sub;
 }
 
 async function listAll(kind, fields, trashed = false) {
   const files = [];
   let pageToken = '';
   do {
-    const page = await (await call(`/drive/v3/files?${new URLSearchParams({
+    const page = await call(`/drive/v3/files?${new URLSearchParams({
       q: `appProperties has { key='cue' and value='${kind}' }${trashed ? '' : ' and trashed = false'}`,
       orderBy: 'createdTime desc', pageSize: '1000', fields: `nextPageToken,files(${fields})`,
       ...(pageToken ? { pageToken } : {}),
-    })}`)).json();
+    })}`, {}, 'json');
     files.push(...page.files);
     pageToken = page.nextPageToken;
   } while (pageToken);
@@ -197,13 +209,13 @@ async function findFolder(which) {
   const oldest = async () => (await listAll(`folder-${which}`, 'id')).at(-1)?.id;
   let id = await oldest();
   if (!id) {
-    const mine = (await (await call('/drive/v3/files?fields=id', {
+    const mine = (await call('/drive/v3/files?fields=id', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: which === 'main' ? 'Cue' : 'PDFs', mimeType: 'application/vnd.google-apps.folder', appProperties: { cue: `folder-${which}` },
         ...(which === 'main' ? {} : { parents: [await folder('main')] }),
       }),
-    })).json()).id;
+    }, 'json')).id;
     // Another device may have made one at the same moment. Mine is still empty.
     id = await oldest() || mine;
     if (id !== mine) await trash(mine).catch(() => {});
@@ -217,7 +229,7 @@ async function findFolder(which) {
 export async function checkFolders() {
   const ids = Object.values(driveState().folders || {});
   const fine = await Promise.all(ids.map(async (id) => {
-    try { return !(await (await call(`/drive/v3/files/${id}?fields=trashed`)).json()).trashed; } catch (err) {
+    try { return !(await call(`/drive/v3/files/${id}?fields=trashed`, {}, 'json')).trashed; } catch (err) {
       if (err.code === 'gone') return false;
       throw err;
     }
@@ -243,7 +255,7 @@ async function create(where, name, type, appProperties, body) {
   }
   const to = begun.headers.get('Location');
   if (!to) throw new DriveError('Google Drive didn’t say where to send the file.', 'failed');
-  return (await call(to, { method: 'PUT', headers: { 'Content-Type': type }, body })).json();
+  return call(to, { method: 'PUT', headers: { 'Content-Type': type }, body }, 'json');
 }
 
 export async function createBackup(name, props, json) {
@@ -252,7 +264,7 @@ export async function createBackup(name, props, json) {
 export async function createPdf(name, print, bytes) {
   return (await create('pdfs', name, 'application/pdf', { cue: 'pdf', print }, bytes)).id;
 }
-export const readJson = async (id) => (await call(`/drive/v3/files/${id}?alt=media`)).json();
-export const readBytes = async (id) => (await call(`/drive/v3/files/${id}?alt=media`)).arrayBuffer();
+export const readJson = (id) => call(`/drive/v3/files/${id}?alt=media`, {}, 'json');
+export const readBytes = (id) => call(`/drive/v3/files/${id}?alt=media`, {}, 'arrayBuffer');
 // To Drive's trash, where it can be got back for 30 days; never deleted outright.
 export const trash = (id) => call(`/drive/v3/files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"trashed":true}' });
