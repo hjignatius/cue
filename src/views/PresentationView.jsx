@@ -190,6 +190,9 @@ function SongBody({ text, semitones, useFlats, fontPx, dark, chordColor, chordLa
 // panel already uses; the time bound rejects a slow drag that ends near where it
 // started, which distance alone lets through.
 const TAP_SLOP = 8;
+// The blank space under a chart's last line in Present (pb-32 and py-6), less a
+// little, so the last line itself is always on screen.
+const BELOW_LAST_LINE_PX = 148;
 // How long a ◀/▶ press waits for a Full Page PDF to open before moving on anyway.
 const PDF_OPEN_WAIT_MS = 2000;
 const TAP_MS   = 500;
@@ -959,20 +962,27 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     if (!el) return;
     const maxScroll = el.scrollHeight - el.clientHeight;
     const overlap   = Math.round(fontPx * 2.5); // ~2 lines kept on screen
+    // On a Full Page song the last line on screen is the end: the blank space
+    // below it isn't a page, so a song that fits goes straight to the next.
+    const end = mode === 'page' ? maxScroll - BELOW_LAST_LINE_PX : maxScroll - 1;
+    const back = () => {
+      goTo(index - 1);
+      if (mode === 'page' && previousToLast) pdfLastPageOf.current = songs[index - 1]?.id ?? null;
+    };
     // Full page keeps a ~2-line overlap; a fractional page moves that share of
     // the viewport (its larger overlap already keeps plenty of context).
-    const amount    = pageFraction == null
+    const amount    = pageFraction == null || mode === 'page'
       ? Math.max(1, el.clientHeight - overlap)
       : Math.max(1, Math.round(el.clientHeight * pageFraction));
 
     if (glideMs <= 0) {
       // Instant path — byte-for-byte the original behavior.
       if (dir > 0) {
-        if (el.scrollTop < maxScroll - 1) el.scrollTop = Math.min(maxScroll, el.scrollTop + amount);
+        if (el.scrollTop < end) el.scrollTop = Math.min(maxScroll, el.scrollTop + amount);
         else if (index < total - 1) goTo(index + 1);
       } else {
         if (el.scrollTop > 0) el.scrollTop = Math.max(0, el.scrollTop - amount);
-        else if (index > 0) goTo(index - 1);
+        else if (index > 0) back();
       }
       return;
     }
@@ -982,7 +992,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     // native smooth scroll. Song crossings stay an instant cut.
     const base = pagingTargetRef.current ?? el.scrollTop;
     if (dir > 0) {
-      if (base >= maxScroll - 1) {
+      if (base >= end) {
         if (index < total - 1) { cancelAnimationFrame(pageAnimRef.current); pagingTargetRef.current = null; goTo(index + 1); }
       } else {
         const target = Math.min(maxScroll, base + amount);
@@ -992,7 +1002,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       }
     } else {
       if (base <= 0) {
-        if (index > 0) { cancelAnimationFrame(pageAnimRef.current); pagingTargetRef.current = null; goTo(index - 1); }
+        if (index > 0) { cancelAnimationFrame(pageAnimRef.current); pagingTargetRef.current = null; back(); }
       } else {
         const target = Math.max(0, base - amount);
         pagingTargetRef.current = target;
@@ -1000,7 +1010,21 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
         armPagingIdleReset();
       }
     }
-  }, [glideMs, pageFraction, fontPx, index, total, goTo, animatePageTo, armPagingIdleReset]);
+  }, [glideMs, pageFraction, fontPx, index, total, songs, mode, previousToLast, goTo, animatePageTo, armPagingIdleReset]);
+
+  // Back into a Full Page chart with Previous set to the last page: its last
+  // screen. A PDF does this once it knows its pages (pdfReady), and a scrolling
+  // song always starts at the top.
+  useEffect(() => {
+    if (songIsPdf || pdfLastPageOf.current !== song?.id) return undefined;
+    pdfLastPageOf.current = null;
+    if (mode !== 'page') return undefined;
+    const raf = requestAnimationFrame(() => {
+      const el = scrollRef.current;
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const crossTo = useCallback((turn) => {
     goTo(turn.index);
@@ -1048,13 +1072,14 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   }, [pdfCount]);
 
   // The single within-song advance seam, driven by advanceMode (Full Page flag),
-  // not by type. Full Page → discrete page turns (pdfAdvance; a single-page text
-  // song rolls straight to the next song). Scroll → screenful paging (pageStep).
-  // Both the renderer and this handler consult advanceMode — no scattered checks.
+  // not by type. A Full Page PDF turns its pages (pdfAdvance). Everything else
+  // moves a screenful at a time (pageStep): a chart has no pages of its own, so
+  // on Full Page a screenful is its page. (It used to count as one page however
+  // long it was, and Next skipped the rest of the song — fixed 2026-12-27.)
   const withinSongAdvance = useCallback((dir) => {
-    if (mode === 'page') pdfAdvance(dir);
+    if (mode === 'page' && songIsPdf) pdfAdvance(dir);
     else pageStep(dir);
-  }, [mode, pdfAdvance, pageStep]);
+  }, [mode, songIsPdf, pdfAdvance, pageStep]);
 
   // Shared navigation, reused by the keyboard/pedal and the on-screen ◀/▶. The
   // advancesWithinSong decides the meaning: WITHIN the song (via the
@@ -2072,8 +2097,8 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
         }
         onPrev={prev}
         onNext={next}
-        canPrev={mode === 'page' ? pdfPage > 1 || index > 0 : advancesWithinSong || index > 0}
-        canNext={mode === 'page' ? pdfCount === null || pdfPage < pdfCount || index < total - 1 : advancesWithinSong || index < total - 1}
+        canPrev={mode === 'page' && songIsPdf ? pdfPage > 1 || index > 0 : advancesWithinSong || index > 0}
+        canNext={mode === 'page' && songIsPdf ? pdfCount === null || pdfPage < pdfCount || index < total - 1 : advancesWithinSong || index < total - 1}
         onFaster={fasterScroll}
         onSlower={slowerScroll}
         canFaster={speedMult < MAX_SPEED}

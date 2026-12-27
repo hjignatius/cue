@@ -28,6 +28,12 @@ All notable user-facing changes to Cue. The running version is shown under the
 - **All songs shows which book each song is from**, under the title, in search
   results too. So does a shelf.
 
+### Fixed
+
+- **Full Page on a long chord song.** Next, the pedal and the arrow keys now go
+  down the song a screen at a time and move on after its last line. They used to
+  skip straight to the next song.
+
 ## v2.1.25 — 2026-12-25
 
 ### Books from OnSong

@@ -6,8 +6,8 @@
 // for reading back through a book.
 //
 // Returns { page } to turn within the song, { index, lastPage } to change song,
-// or null when there is nowhere to go. `count` is the song's page count, and a
-// text song is one page. No wrap at either end of the list.
+// or null when there is nowhere to go. `count` is the PDF's page count (a chart
+// moves by the screenful instead: pageStep in PresentationView). No wrap at either end of the list.
 export function pdfTurn({ dir, page, count, index, total, previousToLast = false }) {
   if (dir > 0) {
     if (page < count) return { page: page + 1 };
