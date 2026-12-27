@@ -217,13 +217,16 @@ function lookAgain() {
   retry.unref?.();
 }
 
-let running = null;
-async function run(job, { wait = false } = {}) {
-  // What you pressed waits its turn; a routine look needn't, one is under way.
-  while (running) { if (!wait) return running; await running; }
+let running = null, looking = false;
+async function run(job, { wait = false, look = false } = {}) {
+  // What you pressed waits its turn; a routine look needn't if one is under way.
+  // The save made as you leave Cue isn't one: an iPad freezes it, and coming
+  // back used to find it "busy" and never look (2026-12-27).
+  while (running) { if (!wait && (looking || !look)) return running; await running; }
+  looking = look;
   const locked = () => (navigator.locks
     // One tab at a time: two would each save the same change.
-    ? navigator.locks.request('cue-drive', { ifAvailable: true }, (lock) => (lock ? job() : null))
+    ? navigator.locks.request('cue-drive', { ifAvailable: true }, (lock) => (lock ? job() : lookAgain()))
     : job());
   running = (async () => {
     setStatus({ doing: 'checking', error: null });
@@ -278,7 +281,15 @@ export function sync({ look = true, asked = false } = {}) {
       setDrive({ savedAt: newest.at });
       setStatus({ loaded: newest });
     }
-  }, { wait: asked });
+  }, { wait: asked, look });
+}
+
+/** Whether another device has saved since: one small question to Drive, without
+ *  reading the library here. Any trouble is left for the next real look. */
+export async function newerInDrive() {
+  if (running || status.ask || !driveState().on || !signedIn()) return false;
+  const newest = (await listBackups().catch(() => [])).find(b => !b.aside);
+  return !!newest && newest.id !== driveState().base?.id;
 }
 
 /** Both changed, and you chose. Whichever loses is still in Drive: theirs is

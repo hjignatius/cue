@@ -114,12 +114,16 @@ export class DriveError extends Error {
   constructor(message, code) { super(message); this.code = code; }
 }
 
+// A device that freezes Cue in the background can leave a request that never
+// ends, and everything after it waiting. Files get longer than questions.
+const ASK_MS = 30000, FILE_MS = 10 * 60000;
+
 async function call(url, options = {}) {
   const value = token();
   if (!value) throw new DriveError('Google Drive needs to reconnect.', 'signed-out');
   let res;
   try {
-    res = await fetch(url.startsWith('http') ? url : API + url, { ...options, headers: { ...options.headers, Authorization: `Bearer ${value}` } });
+    res = await fetch(url.startsWith('http') ? url : API + url, { signal: AbortSignal.timeout?.(options.method === 'PUT' || url.includes('alt=media') ? FILE_MS : ASK_MS), ...options, headers: { ...options.headers, Authorization: `Bearer ${value}` } });
   } catch (err) {
     console.warn('[drive] no answer', err);
     throw new DriveError('Google Drive couldn’t be reached.', 'offline');

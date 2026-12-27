@@ -39,6 +39,8 @@ async function device(name, drive) {
     sync: (o) => s.sync(o), choose: (w) => s.choose(w), combine: (picks) => s.combineBoth(picks),
     lost: async (i) => { const b = (await listBackups())[i]; return (await s.lostSince(b)).songs.map(x => x.id); },
     getBack: async ({ i, ids }) => { const b = (await listBackups())[i]; return s.getSongsBack((await s.lostSince(b)).then, ids); },
+    leaveAndReturn: async () => { const out = s.sync({ look: false }), back = s.sync(); await Promise.all([out, back]); },
+    newer: () => s.newerInDrive(),
     first: () => driveState().firstSaved ?? null,
     back: async (i) => s.bringBack((await listBackups())[i]),
     song: (o) => st.saveSong({ metadata: { title: o.id }, text: '[G]la', type: 'text', ...o }),
@@ -299,6 +301,13 @@ async function main() {
         await two.sync();
         const t = await two.state();
         check('and on the other device', [t.songs, t.sets, t.pdfs.p1, t.ink], [o.songs, o.sets, 'pdf 1', ['p1']]);
+        // Left and come back to while the check made on leaving is still going.
+        await one.song({ id: 'while-away' }); await one.sync();
+        await two.leaveAndReturn();
+        check('coming back looks, even while leaving is being dealt with', (await two.state()).songs.includes('while-away'), true);
+        check('nothing newer once it has it', await two.newer(), false);
+        await one.song({ id: 'and-again' }); await one.sync();
+        check('told of a newer one', [await two.newer(), await one.newer()], [true, false]);
         // Put in the trash by hand: a new save must not follow it in there.
         const old = live('folder-main')[0].id;
         live('folder-main')[0].trashed = true;

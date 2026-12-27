@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { driveState, setDrive, signedIn, driveAvailable, goToGoogle, googleReachable, DRIVE_KEY } from '../lib/drive.js';
-import { sync, unsaved, setDriveHost, setStatus } from '../lib/driveSync.js';
+import { sync, unsaved, newerInDrive, setDriveHost, setStatus } from '../lib/driveSync.js';
 import { onChordLibraryChange } from '../utils/chordStorage.js';
 
 // WHEN Cue looks at Google Drive (driveSync.js is what it does there): as Cue
@@ -8,14 +8,18 @@ import { onChordLibraryChange } from '../utils/chordStorage.js';
 // Never while presenting.
 
 const AFTER_CHANGE_MS = 15000;
-// Going to Google reloads Cue. As it opens, or back after a good while, nothing
-// is lost by that; after a glance at another app, your place in the Library is.
-const AWAY_MS = 30 * 60000;
+// Going to Google reloads Cue, which takes a moment: not after a mere glance at
+// another app.
+const AWAY_MS = 2 * 60000;
 const RETRY_MS = 120000;   // so a refusal can't send the page round in circles
 // With something to save and the permission run out, once you've left Cue alone
 // this long. The set, search and scroll you were at come back with it.
 const IDLE_MS = 60000;
 const AGAIN_MS = 20000;
+// While the Library is open, how often to ask if another device has saved; and,
+// with the permission run out, how long untouched before renewing it to ask.
+const ASK_EVERY_MS = 30000;
+const QUIET_MS = 5 * 60000;
 
 let lastTouch = 0;
 if (typeof window !== 'undefined') {
@@ -78,6 +82,12 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
       unseen = false;
     };
     look(true);
+    const ask = setInterval(async () => {
+      const s = driveState(), calm = () => now.current.inLibrary && !now.current.presenting && document.visibilityState === 'visible';
+      if (!s.on || s.needTap || !calm()) return;
+      if (signedIn()) { if (await newerInDrive() && calm()) sync(); }
+      else await reconnect(() => calm() && Date.now() - lastTouch >= QUIET_MS && nothingTicked());
+    }, ASK_EVERY_MS);
     document.addEventListener('visibilitychange', onShow);
     // Another tab loaded or saved: this one's list may be out of date.
     let base = driveState().base?.id;
@@ -87,7 +97,7 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
       if (id !== base) { base = id; now.current.onLoaded(); }
     };
     window.addEventListener('storage', onOther);
-    return () => { document.removeEventListener('visibilitychange', onShow); window.removeEventListener('storage', onOther); };
+    return () => { clearInterval(ask); document.removeEventListener('visibilitychange', onShow); window.removeEventListener('storage', onOther); };
   }, [ready]);
 
   // A little after the last change. Leaving the editor or Present counts, for ink.
