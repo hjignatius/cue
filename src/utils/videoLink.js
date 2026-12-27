@@ -42,7 +42,7 @@ export const BOOKS_VIDEO = 'https://youtu.be/429haHwE3q0';
 export const EDITING_VIDEO = 'https://youtu.be/744-pcqZCDY';
 export const AI_VIDEO = 'https://youtu.be/UX-wsav1NCE';
 export const INSTALL_VIDEO = 'https://youtu.be/zomANhzXZcA';
-export const EXPORT_VIDEO = 'https://youtu.be/2yUMwHGaBsM';
+export const EXPORT_VIDEO = 'https://youtu.be/uJnKSFpM7qI';
 export const DRIVE_VIDEO = 'https://youtu.be/c37FrQGYqpM';
 
 // All of them, in the order a new player needs them, for the graduation-cap
