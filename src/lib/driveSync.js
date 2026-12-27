@@ -5,7 +5,7 @@
 // separate files beside it, named in `drivePdfs` by fingerprint: a PDF goes up
 // once however many backups mention it.
 import { APP_VERSION, isNewerVersion } from '../utils/appVersion.js';
-import { loadSongs, loadSets, loadBooks, loadPdfBlob, listPdfIds, holdPdf, heldPdfs, replaceLibrary, SCHEMA_VERSION } from '../utils/storage.js';
+import { loadSongs, loadSets, loadBooks, loadPdfBlob, listPdfIds, holdPdf, heldPdfs, loadHeldPdf, placePdf, placedPdfs, replaceLibrary, SCHEMA_VERSION } from '../utils/storage.js';
 import { loadAllAnnotations, flushAllAnnotationQueues } from '../utils/annotations.js';
 import { chordLibrarySnapshot, TRANSFER_INSTRUMENTS } from '../utils/fileIO.js';
 import { loadCustomChords, saveCustomChords, saveHiddenChords } from '../utils/chordStorage.js';
@@ -226,22 +226,32 @@ async function putInPlace(data, expect, asked) {
   const wanted = data.drivePdfs || {};
   const known = driveState().pdfPrints || {};
   const here = new Set(await listPdfIds());
-  const need = Object.entries(wanted).filter(([id, print]) => !here.has(id) || known[id] !== print);
+  // Already in place for a song still to come, from a load cut short.
+  const songsHere = new Set((await loadSongs()).map(x => x.id));
+  const placed = await placedPdfs();
+  const inPlace = ([id, print]) => !songsHere.has(id) && here.has(id) && placed.get(id) === print;
+  const need = Object.entries(wanted).filter(([id, print]) => !inPlace([id, print]) && (!here.has(id) || known[id] !== print));
   const got = await heldPdfs();
-  if (need.some(([, print]) => !got.has(print))) {
-    const there = await listPdfs();
-    const wantedNow = new Set(need.map(([, print]) => print).filter(print => !got.has(print) && there.has(print)));
+  const users = new Map();         // fingerprint: the songs to put it in place for
+  for (const [id, print] of need) users.set(print, [...(users.get(print) || []), ...(songsHere.has(id) ? [] : [id])]);
+  const done = new Set();          // songs whose PDF is in place now
+  const fetching = [...users].filter(([print, ids]) => ids.length || !got.has(print));
+  if (fetching.length) {
+    const there = fetching.some(([print]) => !got.has(print)) ? await listPdfs() : new Map();
     // One deleted from Drive by hand can't be had; the song still comes.
-    await eachOf([...wantedNow], async (print) => {
-      const bytes = await readBytes(there.get(print));
-      if (await sha256(bytes) !== print) throw new DriveError('A PDF didn’t arrive whole. Nothing here was changed.', 'failed');
-      await holdPdf(print, bytes);
-      got.add(print);
+    await eachOf(fetching.filter(([print]) => got.has(print) || there.has(print)), async ([print, ids]) => {
+      let bytes = got.has(print) ? await loadHeldPdf(print) : null;
+      if (!bytes) {
+        bytes = await readBytes(there.get(print));
+        if (await sha256(bytes) !== print) throw new DriveError('A PDF didn’t arrive whole. Nothing here was changed.', 'failed');
+      }
+      if (ids.length) { await placePdf(ids, print, bytes); ids.forEach(id => done.add(id)); }
+      if (!got.has(print) && need.some(([id, p]) => p === print && songsHere.has(id))) { await holdPdf(print, bytes); got.add(print); }
     });
   }
-  const arrived = new Map(need.filter(([, print]) => got.has(print)));
+  const arrived = new Map(need.filter(([id, print]) => songsHere.has(id) && got.has(print)));
   // A PDF here that isn't the one the backup means, and couldn't be had.
-  const stale = need.map(([id]) => id).filter(id => here.has(id) && !arrived.has(id));
+  const stale = need.map(([id]) => id).filter(id => here.has(id) && !arrived.has(id) && !done.has(id));
 
   await flushAllAnnotationQueues();
   if ((await snapshot()).print !== expect) throw new DriveError('Your library changed while the other was loading.', 'changed');

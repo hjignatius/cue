@@ -1,4 +1,4 @@
-import { GETTING_STARTED_VIDEO, SHARED_SET_VIDEO, IMPORTING_VIDEO, BOOKS_VIDEO, EDITING_VIDEO, AI_VIDEO, INSTALL_VIDEO, EXPORT_VIDEO } from './videoLink.js';
+import { GETTING_STARTED_VIDEO, SHARED_SET_VIDEO, IMPORTING_VIDEO, BOOKS_VIDEO, EDITING_VIDEO, AI_VIDEO, INSTALL_VIDEO, EXPORT_VIDEO, DRIVE_VIDEO } from './videoLink.js';
 
 function manualHTML() {
   return `<!DOCTYPE html>
@@ -353,6 +353,7 @@ function manualHTML() {
 
 <h2>Google Drive Backup &amp; Sync</h2>
 <p>Cue can keep a copy of your library in <strong>your own Google Drive</strong>, and keep it the same on every device where you turn this on. It is off until you connect it, and you don't need a Cue account. It covers your whole library: songs, PDFs, ink, sets, books, custom chord shapes and your <strong>Shared with me</strong> list. Your Cue settings and your AI key stay on each device.</p>
+<p><strong>Watch it:</strong> a 2-minute <a href="${DRIVE_VIDEO}" target="_blank" rel="noopener noreferrer">video on Google Drive backup and sync</a> (${DRIVE_VIDEO.replace(/^https:\/\//, '')}) shows connecting, adding a second device, and getting back a song you deleted.</p>
 <p><strong>To turn it on:</strong></p>
 <ol>
   <li>Go to <strong>Settings → Data &amp; Account</strong> and tap <strong>Connect Google Drive</strong>.</li>

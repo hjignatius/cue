@@ -603,25 +603,61 @@ export async function clearLibrary() {
   _usedKnown.clear();
 }
 
-// PDFs coming from Google Drive, kept under their fingerprint until the library
-// they belong to is swapped in: a load cut short carries on from there, and a
-// big library's needn't all be in memory at once.
-const HELD = 'held:';
+// PDFs coming from Google Drive, before the library they belong to is swapped in.
+// One for a song that isn't here yet goes straight to its place, where nothing
+// looks until its song comes, with a mark beside it saying which PDF it is: a
+// load cut short carries on from there. One that would replace a PDF in use is
+// held under its fingerprint instead, and copied over in the swap.
+//
+// They were all held at first, and all copied in the swap: hundreds of MB read
+// and written in one step, with no count to show, and an iPad with a big
+// library sat at a moving bar until Cue was reopened (2026-12-27).
+const HELD = 'held:', PLACED = 'placed:';
+const isSong = (key) => !String(key).startsWith(HELD) && !String(key).startsWith(PLACED);
 export async function holdPdf(print, bytes) {
   await (await getDB()).put('pdfs', { songId: HELD + print, bytes, type: 'application/pdf' });
 }
 export async function heldPdfs() {
   return new Set((await (await getDB()).getAllKeys('pdfs')).filter(k => String(k).startsWith(HELD)).map(k => k.slice(HELD.length)));
 }
+export const loadHeldPdf = async (print) => (await (await getDB()).get('pdfs', HELD + print))?.bytes;
 
+// Each PDF and its mark in one step, so a mark is never without its PDF.
+export async function placePdf(songIds, print, bytes) {
+  const tx = (await getDB()).transaction('pdfs', 'readwrite');
+  for (const songId of songIds) {
+    tx.store.put({ songId, bytes, type: 'application/pdf' });
+    tx.store.put({ songId: `${PLACED}${print}:${songId}` });
+  }
+  await tx.done;
+}
+// Song id to fingerprint. One with two marks (replaced between two loads cut
+// short) can't be told, so it isn't counted and comes again.
+export async function placedPdfs() {
+  const out = new Map(), twice = new Set();
+  for (const k of await (await getDB()).getAllKeys('pdfs')) {
+    if (!String(k).startsWith(PLACED)) continue;
+    const [print, ...rest] = k.slice(PLACED.length).split(':'), id = rest.join(':');
+    if (out.has(id)) twice.add(id);
+    out.set(id, print);
+  }
+  for (const id of twice) out.set(id, null);
+  return out;
+}
+
+// The load they came for isn't going to happen.
 export async function dropHeldPdfs() {
-  const d = await getDB();
-  for (const k of await d.getAllKeys('pdfs')) if (String(k).startsWith(HELD)) await d.delete('pdfs', k);
+  const placed = [...(await placedPdfs()).keys()];
+  const tx = (await getDB()).transaction(['songs', 'pdfs'], 'readwrite');
+  const store = tx.objectStore('pdfs');
+  for (const id of placed) if (!(await tx.objectStore('songs').getKey(id))) store.delete(id);
+  for (const k of await store.getAllKeys()) if (!isSong(k)) store.delete(k);
+  await tx.done;
 }
 
 // The ids of the songs whose PDF is on this device, without reading the PDFs.
 export async function listPdfIds() {
-  return (await (await getDB()).getAllKeys('pdfs')).filter(k => !String(k).startsWith(HELD));
+  return (await (await getDB()).getAllKeys('pdfs')).filter(isSong);
 }
 
 // The whole library changed for another in ONE step (driveSync.js): either all
@@ -649,7 +685,7 @@ export async function replaceLibrary({ songs, sets, books, annotations, pdfs = n
     for (const [songId, print] of held) {
       const rec = await store.get(HELD + print);
       if (!rec) throw new Error('A PDF that had arrived is missing.');
-      asked.push(store.put({ ...rec, songId }));
+      await store.put({ ...rec, songId });
     }
     for (const id of havePdfs) if (!stay.has(id) || drop.has(id)) asked.push(store.delete(id));
     for (const [songId, bytes] of pdfs) asked.push(store.put({ songId, bytes, type: 'application/pdf' }));

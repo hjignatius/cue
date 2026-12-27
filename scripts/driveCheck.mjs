@@ -54,7 +54,10 @@ async function device(name, drive) {
     reconnect: async () => { const { token } = driveState(); (await import('../src/lib/drive.js')).disconnect(); await st.dropHeldPdfs(); setDrive({ on: true, token }); },
     dropBook: async ({ id, after }) => { const p = st.removeBook(id); if (after) await new Promise(d => setTimeout(d, after)); const l = s.sync({ look: false }); await p; await l; },
     comeBack: async () => { (await import('../src/lib/drive.js')).dropPaused(); return s.sync(); },
-    pdfsHeld: async () => (await st.heldPdfs()).size,
+    pdfsHeld: async () => (await st.heldPdfs()).size + (await st.placedPdfs()).size,
+    hold: async (texts) => { for (const t of texts) { const b = new TextEncoder().encode(t); await st.holdPdf([...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join(''), b.buffer); } },
+    dropHeld: () => st.dropHeldPdfs(),
+    placeTwice: async () => { for (const p of ['bb', 'aa']) await st.placePdf(['x', 'y'].slice(0, p === 'aa' ? 1 : 2), p, new ArrayBuffer(2)); return [...await st.placedPdfs()]; },
     newer: () => s.newerInDrive(),
     first: () => driveState().firstSaved ?? null,
     back: async (i) => s.bringBack((await listBackups())[i]),
@@ -492,6 +495,30 @@ async function main() {
         const before = ctl.calls.length; await b.sync();
         const x = await b.state();
         check('and carries on from there', [ctl.calls.slice(before).filter(c => c.startsWith('GET /drive/v3/files/f')).length < 7 + 1, x.pdfs.p5, Object.keys(x.pdfs).length, await b.pdfsHeld()], [true, 'pdf 5', 6, 0]);
+      }),
+      // Two songs with one PDF, one PDF replaced, and one left held by 2.2.0.
+      pair(async ({ a, b, ctl }) => {
+        await a.pdf({ id: 'old', text: 'first' }); await a.sync(); await b.sync();
+        await a.pdf({ id: 'old', text: 'second' });
+        for (const id of ['t1', 't2']) await a.pdf({ id, text: 'twin' });
+        await a.pdf({ id: 'h', text: 'was held' }); await a.sync();
+        await b.hold(['was held']);
+        const before = ctl.calls.length; await b.sync();
+        const media = ctl.calls.slice(before).filter(c => /^GET \/drive\/v3\/files\/f/.test(c)).length;
+        const x = await b.state();
+        check('new, twin, replaced and held PDFs all arrive, each fetched once', [x.pdfs, media, await b.pdfsHeld(), await b.unsaved()],
+          [{ h: 'was held', old: 'second', t1: 'twin', t2: 'twin' }, 3, 0, false]);
+      }),
+      pair(async ({ b }) => { check('placed twice: which one is there can’t be told', await b.placeTwice(), [['x', null], ['y', 'bb']]); }),
+      // Disconnected part way: nothing left behind, and nothing of yours taken.
+      pair(async ({ a, b, ctl }) => {
+        for (let i = 0; i < 6; i++) await a.pdf({ id: `p${i}`, text: `pdf ${i}` });
+        await a.sync();
+        const last = [...ctl.files.values()].filter(x => x.appProperties?.cue === 'pdf').at(-1);
+        last.body = Buffer.from('cut'); await b.sync();
+        const some = await b.pdfsHeld();
+        await b.pdf({ id: 'mine', text: 'mine' }); await b.dropHeld();
+        check('a load given up leaves only your own PDFs', [some > 0, (await b.state()).pdfs, await b.pdfsHeld()], [true, { mine: 'mine' }, 0]);
       }),
     ]);
 

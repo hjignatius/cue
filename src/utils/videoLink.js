@@ -29,6 +29,9 @@
 // JSON, ChordPro, Setlist, with your ink or without), where the file goes on each device, a save folder,
 // Backup, its reminder and restoring it, and saving chord shapes. Linked from the manual.
 //
+// The Google Drive video: 2 minutes on connecting, a second device, Combine
+// them, and getting a deleted song back. Linked from the manual.
+//
 // Hosted there rather than shipped with Cue: Cue keeps a copy of itself on
 // every device for offline use, and a 19 MB video in that copy would ride
 // along with every install and update.
@@ -40,6 +43,7 @@ export const EDITING_VIDEO = 'https://youtu.be/744-pcqZCDY';
 export const AI_VIDEO = 'https://youtu.be/UX-wsav1NCE';
 export const INSTALL_VIDEO = 'https://youtu.be/zomANhzXZcA';
 export const EXPORT_VIDEO = 'https://youtu.be/2yUMwHGaBsM';
+export const DRIVE_VIDEO = 'https://youtu.be/c37FrQGYqpM';
 
 // All of them, in the order a new player needs them, for the graduation-cap
 // button in the Library header (VideosDialog.jsx). A new video goes here too.
@@ -51,5 +55,6 @@ export const VIDEOS = [
   { title: 'Books, Shelves and My Songs', minutes: 4, about: 'Keeping a big library in order', url: BOOKS_VIDEO },
   { title: 'Playing from a Shared Set', minutes: 4, about: 'Copy its songs, follow or lead the band', url: SHARED_SET_VIDEO },
   { title: 'Exporting and Backups', minutes: 6, about: 'PDFs, files to send, and keeping your library safe', url: EXPORT_VIDEO },
+  { title: 'Google Drive Backup & Sync', minutes: 2, about: 'Your library backed up, and the same on every device', url: DRIVE_VIDEO },
   { title: 'Using the AI Tools', minutes: 10, about: 'Getting a key, and what each tool does', url: AI_VIDEO },
 ];
