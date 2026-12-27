@@ -241,6 +241,9 @@ const remember = (backup, print) => {
   noteBackup(new Date(backup.at).toISOString());
 };
 
+/** Whether anything here isn't in Drive yet. */
+export const unsaved = async () => (await snapshot()).print !== driveState().base?.print;
+
 /** Look, and save or load as needed. `look: false` asks Drive nothing when
  *  nothing has changed here. */
 export function sync({ look = true, asked = false } = {}) {

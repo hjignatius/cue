@@ -59,7 +59,7 @@ export default function DriveSettings({ label, muted, btnBorder }) {
       <span className={`text-sm ${label}`}>Google Drive backup</span>
       <p role="status" className={small}>
         {working(status) || (status.ask ? 'Backups are waiting for you to choose which library to keep.' : last)}
-        {!status.doing && !ready && !drive.needTap && ' Cue reconnects by itself the next time it opens.'}
+        {!status.doing && !ready && !drive.needTap && ' Cue reconnects by itself while you’re in the Library.'}
       </p>
       {!status.doing && status.error && <p className="text-xs text-red-600 dark:text-red-400">{status.error.message}</p>}
       {drive.needTap && <p className="text-xs text-amber-700 dark:text-amber-300">Google needs you to sign in again.</p>}

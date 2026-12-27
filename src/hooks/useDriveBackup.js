@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { driveState, setDrive, signedIn, driveAvailable, goToGoogle, googleReachable, DRIVE_KEY } from '../lib/drive.js';
-import { sync, setDriveHost, setStatus } from '../lib/driveSync.js';
+import { sync, unsaved, setDriveHost, setStatus } from '../lib/driveSync.js';
 import { onChordLibraryChange } from '../utils/chordStorage.js';
 
 // WHEN Cue looks at Google Drive (driveSync.js is what it does there): as Cue
@@ -12,6 +12,10 @@ const AFTER_CHANGE_MS = 15000;
 // is lost by that; after a glance at another app, your place in the Library is.
 const AWAY_MS = 30 * 60000;
 const RETRY_MS = 120000;   // so a refusal can't send the page round in circles
+// With something to save and the permission run out, once you've left Cue alone
+// this long. The set, search and scroll you were at come back with it.
+const IDLE_MS = 60000;
+const AGAIN_MS = 20000;
 
 let lastTouch = 0;
 if (typeof window !== 'undefined') {
@@ -22,6 +26,20 @@ if (typeof window !== 'undefined') {
 const nothingOpen = () => !document.querySelector('.fixed.inset-0, [role="dialog"], iframe[src*="youtube"]')
   && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')
   && !document.activeElement?.isContentEditable;
+// Songs or sets ticked: a reload would untick them.
+const nothingTicked = () => !document.querySelector('input[type="checkbox"][aria-label^="Select "]:checked');
+
+// Goes to Google and straight back, if this is a moment for it.
+async function reconnect(okNow) {
+  // Only from the front page: a link you followed keeps its address.
+  const canGo = () => okNow() && !signedIn() && !driveState().needTap && Date.now() - (driveState().tried || 0) >= RETRY_MS
+    && nothingOpen() && document.visibilityState === 'visible' && location.pathname === '/' && !location.search && !location.hash;
+  const since = Date.now();
+  if (!canGo() || !(await googleReachable())) return;
+  // You had started on something while it was finding out: leave you to it.
+  if (lastTouch >= since || !canGo()) return;
+  goToGoogle({ quiet: true });
+}
 
 export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded }) {
   const now = useRef({});
@@ -40,19 +58,13 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
   useEffect(() => {
     if (!ready || !driveAvailable()) return;
     let hiddenAt = 0;
+    // Opened or reloaded in the background: coming to it is when it opens.
+    let unseen = document.visibilityState !== 'visible';
     async function look(mayLeave) {
       const s = driveState();
       if (!s.on || now.current.presenting) return;
       if (signedIn()) { sync(); return; }
-      if (!mayLeave || s.needTap || Date.now() - (s.tried || 0) < RETRY_MS) return;
-      // Only from the front page: a link you followed keeps its address.
-      const canGo = () => now.current.inLibrary && !now.current.presenting && nothingOpen()
-        && document.visibilityState === 'visible' && location.pathname === '/' && !location.search && !location.hash;
-      const since = Date.now();
-      if (!canGo() || !(await googleReachable())) return;
-      // You had started on something while it was finding out: leave you to it.
-      if (lastTouch >= since || !canGo() || Date.now() - (driveState().tried || 0) < RETRY_MS) return;
-      goToGoogle({ quiet: true });
+      if (mayLeave) await reconnect(() => now.current.inLibrary && !now.current.presenting);
     }
     const onShow = () => {
       if (document.visibilityState !== 'visible') {
@@ -62,7 +74,8 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
         if (!now.current.presenting) sync({ look: false });
         return;
       }
-      look(hiddenAt && Date.now() - hiddenAt > AWAY_MS);
+      look(unseen || (hiddenAt && Date.now() - hiddenAt > AWAY_MS));
+      unseen = false;
     };
     look(true);
     document.addEventListener('visibilitychange', onShow);
@@ -80,11 +93,21 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
   // A little after the last change. Leaving the editor or Present counts, for ink.
   useEffect(() => {
     if (!ready || presenting || !driveAvailable()) return;
-    let timer = null;
-    const soon = () => { clearTimeout(timer); timer = setTimeout(() => sync({ look: false }), AFTER_CHANGE_MS); };
+    let timer = null, turn = 0;
+    async function save(mine, waiting = false) {
+      if (!driveState().on) return;
+      if (signedIn()) { sync({ look: false }); return; }
+      const idle = () => Date.now() - lastTouch >= IDLE_MS && nothingTicked();
+      if (!waiting && idle()) waiting = await unsaved().catch(() => true);
+      else if (!waiting) { if (mine === turn) timer = setTimeout(() => save(mine), AGAIN_MS); return; }
+      if (!waiting || mine !== turn) return;
+      await reconnect(() => mine === turn && now.current.inLibrary && idle());
+      if (mine === turn) timer = setTimeout(() => save(mine, true), AGAIN_MS);
+    }
+    const soon = () => { clearTimeout(timer); const mine = ++turn; timer = setTimeout(() => save(mine), AFTER_CHANGE_MS); };
     soon();
     const off = onChordLibraryChange(soon);
-    return () => { clearTimeout(timer); off(); };
+    return () => { turn++; clearTimeout(timer); off(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, presenting, ...changed]);
 }
