@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Search, XCircle, Plus, Upload, Trash2, Merge, ChevronRight, Music, Download, GripVertical, Pencil, DownloadCloud, Link2, Settings, Archive, SquarePen, Tv, Copy, UploadCloud, CloudOff, Share, ListPlus, Sparkles, Loader2, Library, FileStack, FileText, Scissors, ArrowDownAZ, Columns2, QrCode as QrCodeIcon, ScanQrCode, UserPlus, UserMinus, BookPlus, PlayCircle, ListMusic, PenLine, GraduationCap } from 'lucide-react';
+import { Search, XCircle, Plus, Upload, Trash2, Merge, ChevronRight, Music, Download, GripVertical, Pencil, DownloadCloud, Link2, Settings, Archive, SquarePen, Tv, Copy, UploadCloud, CloudOff, Share, ListPlus, Sparkles, Loader2, Library, FileStack, FileText, Scissors, ArrowDownAZ, Columns2, QrCode as QrCodeIcon, ScanQrCode, UserPlus, UserMinus, BookPlus, PlayCircle, ListMusic, PenLine, GraduationCap, BookOpen } from 'lucide-react';
 import { CloseCircle } from '../components/CornerClose.jsx';
 import { hasApiKey, suggestSetOrder, estimateSetTime, suggestSongsToLearn, findDuplicateSongs, suggestSongsForSet, escalatedTierLabel } from '../lib/ai.js';
 import { AiCaution, AiProgress } from '../components/AiCaution.jsx';
@@ -60,7 +60,7 @@ import { mergedSongIds, mergeCounts } from '../utils/mergeSets.js';
 import BooksMenu from '../components/BooksMenu.jsx';
 import BookDialog from '../components/BookDialog.jsx';
 import AddToBookDialog from '../components/AddToBookDialog.jsx';
-import { songsInView, isMine, normalizeView, MY_SONGS, selectionBook, wholeBookDelete, viewName, removeFromBookPlan } from '../utils/books.js';
+import { songsInView, booksOf, isMine, normalizeView, MY_SONGS, selectionBook, wholeBookDelete, viewName, removeFromBookPlan } from '../utils/books.js';
 import { shortDuration } from '../utils/duration.js';
 import { IMPORTING_VIDEO } from '../utils/videoLink.js';
 
@@ -237,7 +237,7 @@ function openOnDoubleClick(e, open) {
   open();
 }
 
-function SongRow({ song, dark, onOpen, onPresent, onDuplicate, onMine, onRetryPdf, selected, onToggleCheck, onRowClick, highlighted, hasAnnotation, shared }) {
+function SongRow({ song, dark, onOpen, onPresent, onDuplicate, onMine, onRetryPdf, selected, onToggleCheck, onRowClick, highlighted, hasAnnotation, shared, bookNames = '' }) {
   const { title, artist, key } = song.metadata || {};
 
   return (
@@ -253,7 +253,19 @@ function SongRow({ song, dark, onOpen, onPresent, onDuplicate, onMine, onRetryPd
       <SelectCheckbox checked={selected} onToggle={() => onToggleCheck(song.id)} ariaLabel={`Select ${title || 'Untitled'}`} />
       <div className="flex-1 min-w-0">
         <p className={`font-medium truncate ${selected ? 'text-indigo-700 dark:text-indigo-300' : highlighted ? 'text-indigo-700 dark:text-indigo-300' : 'text-gray-900 dark:text-white'}`}>{title || 'Untitled'}</p>
-        {artist && <p className="text-sm text-gray-500 dark:text-gray-400 truncate">{artist}</p>}
+        {(artist || bookNames) && (
+          <p className="flex items-center gap-1.5 min-w-0 text-sm text-gray-500 dark:text-gray-400">
+            {artist && <span className={`truncate ${bookNames ? 'shrink-0 max-w-[50%]' : ''}`}>{artist}</span>}
+            {/* Which book it is from, where the list mixes several. */}
+            {bookNames && (
+              <span className="flex items-center gap-1 min-w-0" title={`In ${bookNames}`}>
+                {artist && <span aria-hidden="true">·</span>}
+                <BookOpen size={13} className="shrink-0" aria-label="Book" />
+                <span className="truncate">{bookNames}</span>
+              </span>
+            )}
+          </p>
+        )}
       </div>
       <div className="flex items-center gap-2 shrink-0">
         {/* Link dot: this song was copied in from a set someone shared. Green
@@ -2573,6 +2585,10 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
   const shelfSongs = useMemo(() => songsInView(songs, shownView, books),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [songs, books, shownView.kind, shownView.id]);
+  // Inside one book, or in My songs, a row needn't say which book it is from.
+  const mixed = shownView.kind === 'all' || shownView.kind === 'shelf';
+  const bookNameOf = useMemo(() => new Map(books.map(b => [b.id, b.name])), [books]);
+  const bookNamesOf = (song) => (mixed ? booksOf(song).map(id => bookNameOf.get(id)).filter(Boolean).join(', ') : '');
   const [booksOpen, setBooksOpen] = useState(false);
   const [bookEdit, setBookEdit] = useState(null);   // a book or shelf in BookDialog
   async function saveBookEdit({ name, shelfId, newShelf }) {
@@ -3328,13 +3344,14 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
                 count={sorted.length}
                 scrollRef={songListRef}
                 keyOf={i => sorted[i].id}
-                estimate={i => (sorted[i].metadata?.artist ? 69 : 61)}
+                estimate={i => (sorted[i].metadata?.artist || bookNamesOf(sorted[i]) ? 69 : 61)}
                 renderRow={idx => { const song = sorted[idx]; return (
                 <SongRow
                   key={song.id}
                   song={song}
                   dark={dark}
                   shared={sharedSongs.get(song.id)}
+                  bookNames={bookNamesOf(song)}
                   onOpen={() => {
                     setSelected(new Set());
                     setHighlightedSongId(null);
@@ -3467,7 +3484,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
           onAllLessons={() => { closeWelcome(); setVideosOpen(true); }} />
       )}
 
-      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} initialSection={settingsSection} />
+      <SettingsPanel showDrive open={settingsOpen} onClose={() => setSettingsOpen(false)} initialSection={settingsSection} />
       {getCueOpen && <GetCueDialog onClose={() => setGetCueOpen(false)} />}
       {videosOpen && <VideosDialog onClose={() => setVideosOpen(false)} />}
 

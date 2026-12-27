@@ -121,7 +121,7 @@ function Section({ title, badge, summary, open, onToggle, dark, children }) {
   );
 }
 
-export default function SettingsPanel({ open, onClose, hideAccount = false, initialSection = null }) {
+export default function SettingsPanel({ open, onClose, hideAccount = false, showDrive = false, initialSection = null }) {
   const { theme, chordColor, chordLabelScale, accidentals, instrument, aiLevel, aiTier, genres, favoriteArtists, personalizeFromLibrary, libraryColumnsOnTablet, uiScale, updatePref } = usePrefs();
   // Shown on a tablet in EITHER orientation, so it can be set in landscape and
   // take effect on the next rotate. Hidden on a phone and on a desktop, where it
@@ -702,7 +702,9 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, init
                 </div>
               )}
               {keepData === 'at-risk' && (canPickFolder || !hideAccount) && <div className={`border-t ${border} -mx-3`} role="separator" />}
-              {!hideAccount && driveAvailable() && (<>
+              {/* From the Library only: connecting leaves the page, and an edit not yet
+                  saved in the editor would go with it. */}
+              {showDrive && driveAvailable() && (<>
                 <DriveSettings dark={dark} label={label} muted={muted} btnBorder={btnBorder} />
                 <div className={`border-t ${border} -mx-3`} role="separator" />
               </>)}

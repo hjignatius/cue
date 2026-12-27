@@ -20,7 +20,7 @@ export function standIn() {
   const gone = (f) => !!f && (f.trashed || (f.parents || []).some(id => gone(files.get(id))));
   const server = createServer((req, res) => {
     const chunks = [];
-    req.on('data', c => chunks.push(c)).on('end', () => {
+    req.on('data', c => chunks.push(c)).on('end', async () => {
       const body = Buffer.concat(chunks);
       const url = new URL(req.url, `http://${req.headers.host}`);
       const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*, Authorization, Content-Type, X-Upload-Content-Type', 'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH', 'Access-Control-Expose-Headers': 'Location' };
@@ -41,11 +41,13 @@ export function standIn() {
       if (p === '/oauth2/v3/userinfo') return send(200, { sub: ctl.sub });
       if (p === '/drive/v3/files' && req.method === 'GET') {
         const kind = /value='([^']+)'/.exec(q.get('q'))[1];
-        return send(200, { files: [...files.values()].filter(f => !gone(f) && f.appProperties?.cue === kind).reverse().map(({ body: _b, ...f }) => f) });
+        return send(200, { files: [...files.values()].filter(f => (!gone(f) || !q.get('q').includes('trashed')) && f.appProperties?.cue === kind).reverse().map(({ body: _b, ...f }) => f) });
       }
       if (p === '/drive/v3/files') return send(200, add(JSON.parse(body)));
       if (p === '/upload/drive/v3/files') {
         const meta = JSON.parse(body);
+        // Held up on the way, for two devices saving at once.
+        if (ctl.hold?.(meta)) await ctl.held;
         if (!files.get(meta.parents?.[0])) return send(404, { error: { message: 'no such folder' } });
         const id = `u${++n}`;
         uploads.set(id, meta);

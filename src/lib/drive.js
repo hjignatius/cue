@@ -30,8 +30,10 @@ export const driveAvailable = () => !!CLIENT_ID && !!globalThis.crypto?.subtle;
 // { on, who, token: { value, until }, going, tried, needTap, base, device,
 //   deviceId, savedAt, folders, pdfPrints, checkWho, firstSaved: songs in the
 //   first backup until its message is OK'd, offerDone: the Library's one-time
-//   line about all this isn't wanted, deleted: set when songs have been
-//   since the last save }
+//   line about all this isn't wanted, gone: songs deleted here since the
+//   last save, seen: { deviceId: seq }, the latest of each device's backups
+//   that this library has in it, doubt: songs went missing by themselves or a
+//   Replace library was cut short, until you choose }
 export const DRIVE_KEY = 'cue:drive';
 const KEY = DRIVE_KEY;
 let state = null;
@@ -105,7 +107,7 @@ export async function googleReachable(ms = 3000) {
 
 export function disconnect() {
   const { device, deviceId, pdfPrints } = driveState();
-  setDrive({ on: false, who: null, token: null, going: null, tried: 0, needTap: null, base: null, savedAt: null, folders: null, firstSaved: null, deleted: null, offerDone: true, device, deviceId, pdfPrints });
+  setDrive({ on: false, who: null, token: null, going: null, tried: 0, needTap: null, base: null, savedAt: null, folders: null, firstSaved: null, gone: 0, seen: null, doubt: null, offerDone: true, device, deviceId, pdfPrints });
 }
 
 // ---- Calls --------------------------------------------------------------------
@@ -145,12 +147,12 @@ export async function whoAmI() {
   return (await (await call('/oauth2/v3/userinfo')).json()).sub;
 }
 
-async function listAll(kind, fields) {
+async function listAll(kind, fields, trashed = false) {
   const files = [];
   let pageToken = '';
   do {
     const page = await (await call(`/drive/v3/files?${new URLSearchParams({
-      q: `appProperties has { key='cue' and value='${kind}' } and trashed = false`,
+      q: `appProperties has { key='cue' and value='${kind}' }${trashed ? '' : ' and trashed = false'}`,
       orderBy: 'createdTime desc', pageSize: '1000', fields: `nextPageToken,files(${fields})`,
       ...(pageToken ? { pageToken } : {}),
     })}`)).json();
@@ -169,9 +171,9 @@ const asBackup = (f) => {
   };
 };
 
-/** Every backup in Drive, newest first. */
-export async function listBackups() {
-  return (await listAll('library', 'id,createdTime,appProperties')).map(asBackup).sort((a, b) => b.at - a.at);
+/** Every backup in Drive, newest first; with `trashed`, those tidied away too. */
+export async function listBackups({ trashed = false } = {}) {
+  return (await listAll('library', 'id,createdTime,appProperties', trashed)).map(asBackup).sort((a, b) => b.at - a.at);
 }
 
 /** The PDFs in Drive: a Map of fingerprint to file id. */

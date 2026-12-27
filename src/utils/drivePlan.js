@@ -17,10 +17,13 @@
  *   'none' nothing to do      'same' already matches: just remember it
  *   'save' put this one up    'load' take that one     'ask' both have changed
  */
-export function decide({ base, here, empty, newest }) {
+export function decide({ base, here, empty, newest, suspect = false }) {
   if (!newest) return empty ? 'none' : 'save';
   if (newest.print === here) return 'same';
   if (!base) return empty ? 'load' : 'ask';
+  // Fewer songs than were last saved, and none deleted in Cue: the browser lost
+  // them, or a restore was cut short. Never saved over the full one unasked.
+  if (suspect) return 'ask';
   const changed = here !== base.print;
   const theirs = newest.id !== base.id && newest.at > base.at;
   if (theirs) {

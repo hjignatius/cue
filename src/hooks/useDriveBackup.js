@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { driveState, setDrive, signedIn, driveAvailable, goToGoogle, googleReachable, DRIVE_KEY } from '../lib/drive.js';
-import { sync, unsaved, newerInDrive, setDriveHost, setStatus } from '../lib/driveSync.js';
+import { sync, unsaved, newerInDrive, libraryHeld, lookOver, setDriveHost, setStatus } from '../lib/driveSync.js';
+import { lastWriteAt } from '../utils/storage.js';
 import { onChordLibraryChange } from '../utils/chordStorage.js';
 
 // WHEN Cue looks at Google Drive (driveSync.js is what it does there): as Cue
@@ -20,6 +21,7 @@ const AGAIN_MS = 20000;
 // with the permission run out, how long untouched before renewing it to ask.
 const ASK_EVERY_MS = 30000;
 const QUIET_MS = 5 * 60000;
+const IMPORT_MS = 10000;   // songs written this lately: an import may be going
 
 let lastTouch = 0;
 if (typeof window !== 'undefined') {
@@ -36,7 +38,7 @@ const nothingTicked = () => !document.querySelector('input[type="checkbox"][aria
 // Goes to Google and straight back, if this is a moment for it.
 async function reconnect(okNow) {
   // Only from the front page: a link you followed keeps its address.
-  const canGo = () => okNow() && !signedIn() && !driveState().needTap && Date.now() - (driveState().tried || 0) >= RETRY_MS
+  const canGo = () => okNow() && !libraryHeld() && Date.now() - lastWriteAt() > IMPORT_MS && !signedIn() && !driveState().needTap && Date.now() - (driveState().tried || 0) >= RETRY_MS
     && nothingOpen() && document.visibilityState === 'visible' && location.pathname === '/' && !location.search && !location.hash;
   const since = Date.now();
   if (!canGo() || !(await googleReachable())) return;
@@ -81,7 +83,7 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
       look(unseen || (hiddenAt && Date.now() - hiddenAt > AWAY_MS));
       unseen = false;
     };
-    look(true);
+    lookOver().catch(() => {}).then(() => look(true));
     const ask = setInterval(async () => {
       const s = driveState(), calm = () => now.current.inLibrary && !now.current.presenting && document.visibilityState === 'visible';
       if (!s.on || s.needTap || !calm()) return;

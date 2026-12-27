@@ -263,8 +263,14 @@ const KNOWN_SONG_FIELDS = new Set([
   'copiedFrom', 'type', 'pedalActive', 'pdf', 'fullPage', 'embed', 'condensed',
 ]);
 
+// When a song or PDF was last written: an import in progress mustn't be cut
+// short by the reload that renews Google's permission.
+let _lastWrite = 0;
+export const lastWriteAt = () => _lastWrite;
+
 export async function saveSong({ id, metadata, text, chordStyle, previewMode, diagramScale, chordPrefs, displayKey, createdAt: givenCreatedAt, updatedAt: givenUpdatedAt, copiedFrom, type, pedalActive, pdf, fullPage, embed, condensed, source, bookId, moreBooks, mine, pdfRotate, pdfPageTurns }) {
   const d = await getDB();
+  _lastWrite = Date.now();
   const songId = id || crypto.randomUUID();
   const now = new Date().toISOString();
   const existing = id ? await d.get('songs', id) : null;
@@ -334,7 +340,8 @@ export async function saveSong({ id, metadata, text, chordStyle, previewMode, di
 }
 
 // Tells the Google Drive backup to keep the copy from just before this.
-const songsDeleted = () => globalThis.dispatchEvent?.(new Event('cue:songs-deleted'));
+// `n` is how many: more missing than that, and the browser lost them.
+const songsDeleted = (n) => globalThis.dispatchEvent?.(new CustomEvent('cue:songs-deleted', { detail: n }));
 
 export async function deleteSong(id) {
   const d = await getDB();
@@ -342,7 +349,7 @@ export async function deleteSong(id) {
   tx.objectStore('songs').delete(id);
   tx.objectStore('pdfs').delete(id); // no-op if the song has no stored PDF
   await tx.done;
-  songsDeleted();
+  songsDeleted(1);
 }
 
 // ---- PDF blobs (local-only; keyed by songId) --------------------------------
@@ -370,6 +377,7 @@ const pdfChanged = (songId) => globalThis.dispatchEvent?.(new CustomEvent('cue:p
 // convertOldPdfs rewrites the old ones.
 // Returns true when the PDF is stored for good, false when only in memory.
 export async function savePdfBlob(songId, blob) {
+  _lastWrite = Date.now();
   _pdfMemCache.set(songId, blob);
   try {
     const bytes = await blob.arrayBuffer();
@@ -591,13 +599,29 @@ export async function clearLibrary() {
   const tx = d.transaction(['songs', 'sets', 'books'], 'readwrite');
   await Promise.all([tx.objectStore('songs').clear(), tx.objectStore('sets').clear(), tx.objectStore('books').clear()]);
   await tx.done;
-  songsDeleted();
+  songsDeleted(1e9);
   _usedKnown.clear();
+}
+
+// PDFs coming from Google Drive, kept under their fingerprint until the library
+// they belong to is swapped in: a load cut short carries on from there, and a
+// big library's needn't all be in memory at once.
+const HELD = 'held:';
+export async function holdPdf(print, bytes) {
+  await (await getDB()).put('pdfs', { songId: HELD + print, bytes, type: 'application/pdf' });
+}
+export async function heldPdfs() {
+  return new Set((await (await getDB()).getAllKeys('pdfs')).filter(k => String(k).startsWith(HELD)).map(k => k.slice(HELD.length)));
+}
+
+export async function dropHeldPdfs() {
+  const d = await getDB();
+  for (const k of await d.getAllKeys('pdfs')) if (String(k).startsWith(HELD)) await d.delete('pdfs', k);
 }
 
 // The ids of the songs whose PDF is on this device, without reading the PDFs.
 export async function listPdfIds() {
-  return (await getDB()).getAllKeys('pdfs');
+  return (await (await getDB()).getAllKeys('pdfs')).filter(k => !String(k).startsWith(HELD));
 }
 
 // The whole library changed for another in ONE step (driveSync.js): either all
@@ -605,7 +629,7 @@ export async function listPdfIds() {
 // in exactly as given, dates and all. `pdfs` is a Map of song id to the bytes of
 // each PDF that is new here; one already here for a song that stays is left be,
 // unless it is named in `dropPdfs`.
-export async function replaceLibrary({ songs, sets, books, annotations, pdfs = new Map(), dropPdfs = [] }) {
+export async function replaceLibrary({ songs, sets, books, annotations, pdfs = new Map(), held = new Map(), dropPdfs = [] }) {
   const d = await getDB();
   const havePdfs = await d.getAllKeys('pdfs');
   const stay = new Set(songs.map(s => s.id));
@@ -621,6 +645,12 @@ export async function replaceLibrary({ songs, sets, books, annotations, pdfs = n
       for (const row of rows) asked.push(store.put(row));
     }
     const store = tx.objectStore('pdfs');
+    // One at a time, each from its held copy (`held`: song id to fingerprint).
+    for (const [songId, print] of held) {
+      const rec = await store.get(HELD + print);
+      if (!rec) throw new Error('A PDF that had arrived is missing.');
+      asked.push(store.put({ ...rec, songId }));
+    }
     for (const id of havePdfs) if (!stay.has(id) || drop.has(id)) asked.push(store.delete(id));
     for (const [songId, bytes] of pdfs) asked.push(store.put({ songId, bytes, type: 'application/pdf' }));
     await Promise.all([...all, tx.done]);
@@ -747,7 +777,7 @@ export async function removeBook(bookId) {
   }
   tx.objectStore('books').delete(bookId);
   await tx.done;
-  if (remove.length) songsDeleted();
+  if (remove.length) songsDeleted(remove.length);
   for (const id of remove) _pdfMemCache.delete(id);
   return { removed: remove.length, kept: keep.length };
 }

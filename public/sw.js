@@ -4,7 +4,7 @@
 // (a user tap on "Update Cue"), so a live performance is never reloaded — and the
 // old cache is evicted only then, so a running session never loses a lazy chunk.
 
-const CACHE = 'cue-v252';
+const CACHE = 'cue-v253';
 
 // App shell + icons + the startup check (it must load offline, or a failed
 // start is a white screen again). NOT cue-icon-square.svg or
@@ -84,6 +84,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;  // Supabase, YouTube, etc. → network
   if (url.pathname.startsWith('/api/')) return;      // future serverless fns → never cache
+
+  // The privacy and about pages are pages of their own: kept as the shell, one
+  // of them would be what Cue opened to offline.
+  if (/\.html$/.test(url.pathname) && url.pathname !== '/index.html') return;
 
   const isNavigation = request.mode === 'navigate'
     || (request.headers.get('accept') || '').includes('text/html');

@@ -40,6 +40,20 @@ async function device(name, drive) {
     lost: async (i) => { const b = (await listBackups())[i]; return (await s.lostSince(b)).songs.map(x => x.id); },
     getBack: async ({ i, ids }) => { const b = (await listBackups())[i]; return s.getSongsBack((await s.lostSince(b)).then, ids); },
     leaveAndReturn: async () => { const out = s.sync({ look: false }), back = s.sync(); await Promise.all([out, back]); },
+    clear: () => st.clearLibrary(),
+    // A Replace library: `stop` closes Cue part way, `sync` is the look made meanwhile.
+    replace: async ({ ids, stop }) => s.replacing(async () => {
+      await st.clearLibrary();
+      for (const id of ids) { await doIt.song({ id }); if (id === ids[0]) await s.sync({ look: false }); }
+      if (stop) throw new Error('closed');
+    }).catch(() => {}),
+    reopen: () => setDrive({}),
+    unsaved: () => s.unsaved(),
+    lookOver: () => s.lookOver(),
+    deleteWhileLooking: async (id) => { const l = s.sync(); while (!driveState().base) await 0; await new Promise(d => setTimeout(d, 5)); await st.deleteSong(id); await l; },
+    reconnect: async () => { const { token } = driveState(); (await import('../src/lib/drive.js')).disconnect(); await st.dropHeldPdfs(); setDrive({ on: true, token }); },
+    dropBook: async ({ id, after }) => { const p = st.removeBook(id); if (after) await new Promise(d => setTimeout(d, after)); const l = s.sync({ look: false }); await p; await l; },
+    pdfsHeld: async () => (await st.heldPdfs()).size,
     newer: () => s.newerInDrive(),
     first: () => driveState().firstSaved ?? null,
     back: async (i) => s.bringBack((await listBackups())[i]),
@@ -101,6 +115,7 @@ async function main() {
   check('first time, both empty', d({ base: null, newest: null, empty: true }), 'none');
   check('first time, new device', d({ base: null, newest: theirs, empty: true }), 'load');
   check('first time, two libraries', d({ base: null, newest: theirs }), 'ask');
+  check('songs gone by themselves', d({ here: 'X', suspect: true }), 'ask');
   check('mine was deleted in Drive', d({ newest: { id: 'z', print: 'O', seq: 2, at: 50 } }), 'save');
 
   const at = (day, h) => new Date(2026, 11, day, h).getTime();
@@ -323,6 +338,147 @@ async function main() {
         check('two devices at once share one Cue folder', live('folder-main').length, 1);
       } finally { server.close(); }
     }
+
+    // ---- what an independent review found (2026-12-27) ----
+    const pair = async (job, songs = ['s1', 's2', 's3']) => {
+      const { ctl, server } = standIn();
+      await new Promise(done => server.listen(0, '127.0.0.1', done));
+      const to = `http://127.0.0.1:${server.address().port}`;
+      try {
+        const [a, b] = await Promise.all([start('Mac', to), start('iPad', to)]);
+        for (const id of songs) await a.song({ id });
+        await a.sync(); await b.sync();
+        await job({ a, b, ctl });
+      } finally { server.close(); }
+    };
+    // Two devices save beside each other, neither having seen the other's.
+    const beside = async ({ a, b, ctl }) => {
+      await a.song({ id: 's1', text: 'A words' }); await a.song({ id: 'a1' }); await b.song({ id: 'b1' });
+      let go; ctl.held = new Promise(done => { go = done; });
+      let there; const arrived = new Promise(done => { there = done; });
+      ctl.hold = (meta) => { if (meta.appProperties.device !== 'iPad') return false; there(); return true; };
+      const slow = b.sync();
+      await arrived; await a.sync(); go(); await slow; ctl.hold = null;
+    };
+    await Promise.all([
+      pair(async (o) => {
+        await beside(o);
+        await o.a.sync();
+        check('saved beside each other: asked', (await o.a.state()).ask, true);
+        await o.a.combine();
+        const x = await o.a.state();
+        check('combined: nothing of either is lost', [x.songs, x.texts.s1, x.clashes], [['a1', 'b1', 's1', 's2', 's3'], 'A words', []]);
+        await o.b.sync();
+        check('and the other has it all', same(await o.b.state()), same(x));
+      }),
+      pair(async (o) => {
+        await beside(o);
+        await o.b.song({ id: 'b2' }); await o.b.sync();
+        await o.a.sync();
+        const x = await o.a.state();
+        check('a later save made beside mine is not loaded unasked', [x.ask, x.songs.includes('a1'), x.texts.s1], [true, true, 'A words']);
+        await o.a.combine();
+        check('and combines', (await o.a.state()).songs, ['a1', 'b1', 'b2', 's1', 's2', 's3']);
+      }),
+      pair(async ({ a, b }) => {
+        await a.wipe(); await a.sync();
+        check('emptied by the browser: asked', (await a.state()).ask, true);
+        await a.combine();
+        check('combining an emptied library brings it all back', (await a.state()).songs, ['s1', 's2', 's3']);
+        await a.wipe(); await a.sync(); await a.song({ id: 'n1' }); await a.sync();
+        await b.sync();
+        check('decided later, a song added: still asked, the other untouched', [(await a.state()).ask, (await b.state()).songs], [true, ['s1', 's2', 's3']]);
+        await a.choose('drive');
+        await a.del('s1'); await a.sync(); await b.sync();
+        check('songs deleted in Cue go without a question', [(await a.state()).ask, (await b.state()).songs], [false, ['s2', 's3']]);
+      }),
+      pair(async ({ a, b }) => {
+        await a.replace({ ids: ['r1', 'r2'], stop: true }); await a.reopen(); await a.sync(); await b.sync();
+        check('a restore cut short is asked about, not sent out', [(await a.state()).ask, (await b.state()).songs], [true, ['s1', 's2', 's3']]);
+        await a.replace({ ids: ['r1', 'r2'] }); await a.sync({ asked: true }); await b.sync();
+        check('one that finishes goes as it is', [(await a.state()).ask, (await b.state()).songs], [false, ['r1', 'r2']]);
+      }),
+      pair(async ({ a, b }) => {
+        await a.wipe(); await a.sync(); await a.song({ id: 'n1' }); await a.song({ id: 'n2' }); await a.del('n2'); await a.sync(); await b.sync();
+        check('emptied, then one deleted: still asked', [(await a.state()).ask, (await b.state()).songs], [true, ['s1', 's2', 's3']]);
+        for (const id of ['n3', 'n4', 'n5']) await a.song({ id });
+        await a.sync(); await b.sync();
+        check('emptied, then as many added: still asked', [(await a.state()).ask, (await b.state()).songs], [true, ['s1', 's2', 's3']]);
+        await a.combine(); await b.sync();
+        check('and combining has everything', (await b.state()).songs, ['n1', 'n3', 'n4', 'n5', 's1', 's2', 's3']);
+      }),
+      pair(async ({ a, b }) => {
+        await a.wipe(); await a.lookOver();
+        for (const id of ['n1', 'n2', 'n3', 'n4']) await a.song({ id });
+        await a.sync(); await b.sync();
+        check('emptied while signed out, noticed as Cue opens', [(await a.state()).ask, (await b.state()).songs], [true, ['s1', 's2', 's3']]);
+      }),
+      pair(async ({ a, b }) => {
+        await a.deleteWhileLooking('s2'); await a.sync(); await b.sync();
+        check('deleted while Cue was looking: no question', [(await a.state()).ask, (await b.state()).songs], [false, ['s1', 's3']]);
+        // Away while the other saves many times.
+        for (let i = 0; i < 30; i++) { await a.song({ id: 'x', text: `v${i}` }); await a.sync(); }
+        await a.del('s1'); await a.sync(); await a.reconnect(); await a.sync(); await a.song({ id: 'y' }); await a.sync();
+        await b.sync();
+        check('long away, and the other reconnected: loads without asking', [(await b.state()).ask, (await b.state()).songs], [false, ['s3', 'x', 'y']]);
+      }),
+      pair(async ({ a, b, ctl }) => {
+        // Back to a library with fewer songs (s1, s2) than now (s2, x, y, z).
+        await a.del('s3'); await a.sync(); await a.del('s1'); await a.sync();
+        for (const id of ['x', 'y', 'z']) await a.song({ id });
+        await a.sync();
+        let n = 0; ctl.hold = (meta) => { if (meta.appProperties.cue === 'library' && !meta.appProperties.aside && !n++) ctl.failNext = /PUT/; return false; };
+        await a.back(1); ctl.hold = null;
+        check('brought back fewer songs, and the save did fail', [(await a.state()).songs, await a.unsaved(), n > 0], [['s1', 's2'], true, true]);
+        await a.sync();
+        const x = await a.state(); await b.sync();
+        check('brought back, the save failed: saved next time, no question', [x.ask, x.songs, (await b.state()).songs], [false, ['s1', 's2'], ['s1', 's2']]);
+      }),
+      ...[0, 2, 5, 9, 14].map(after => pair(async ({ a, b }) => {
+        await a.book({ id: 'big', kind: 'book', name: 'Big' });
+        await Promise.all(Array.from({ length: 400 }, (_, i) => a.song({ id: `k${i}`, bookId: 'big' })));
+        await a.sync(); await a.song({ id: 'e' });
+        await a.dropBook({ id: 'big', after }); await a.sync(); await b.sync();
+        check(`a book removed as Cue looks (${after} ms): no question`, [(await a.state()).ask, (await b.state()).songs], [false, ['e', 's1', 's2', 's3']]);
+      })),
+      pair(async (o) => {
+        const { a, b, ctl } = o;
+        for (let i = 0; i < 6; i++) { await a.song({ id: 'x', text: `v${i}` }); await a.sync(); }
+        await b.sync();
+        // Both sign in to another Google account, with nothing in it yet.
+        ctl.files.clear(); ctl.sub = 'other';
+        await a.drive({ checkWho: true }); await b.drive({ checkWho: true });
+        await a.sync(); await b.sync();
+        await beside(o); await b.song({ id: 'b2' }); await b.sync(); await a.sync();
+        const x = await a.state();
+        check('another account, then saved beside each other: asked', [x.ask, x.songs.includes('a1')], [true, true]);
+      }),
+      pair(async ({ a, ctl }) => {
+        for (let i = 0; i < 5; i++) await a.pdf({ id: `p${i}`, text: `pdf ${i}` });
+        let go; ctl.held = new Promise(done => { go = done; });
+        let there; const arrived = new Promise(done => { there = done; });
+        ctl.hold = () => { there(); return true; };
+        const slow = a.sync();
+        await arrived; await a.song({ id: 'during' }); const missed = a.sync({ look: false });
+        ctl.hold = null; go(); await slow; await missed;
+        await new Promise(done => setTimeout(done, 1500));
+        check('changed during a long save: saved after it', await a.unsaved(), false);
+      }),
+      pair(async ({ a, b, ctl }) => {
+        for (let i = 0; i < 6; i++) await a.pdf({ id: `p${i}`, text: `pdf ${i}` });
+        await a.sync();
+        const pdfs = [...ctl.files.values()].filter(x => x.appProperties?.cue === 'pdf');
+        const last = pdfs.at(-1), whole = last.body;
+        last.body = Buffer.from('cut'); await b.sync();
+        const some = await b.pdfsHeld();
+        check('a load cut short keeps the PDFs that came, and the old library', [some > 0, (await b.state()).songs.length], [true, 3]);
+        last.body = whole;
+        const before = ctl.calls.length; await b.sync();
+        const x = await b.state();
+        check('and carries on from there', [ctl.calls.slice(before).filter(c => c.startsWith('GET /drive/v3/files/f')).length < 7 + 1, x.pdfs.p5, Object.keys(x.pdfs).length, await b.pdfsHeld()], [true, 'pdf 5', 6, 0]);
+      }),
+    ]);
+
   } finally { procs.forEach(x => x.kill()); server.close(); }
 
   console.log(`${pass} passed, ${fail} failed`);

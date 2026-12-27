@@ -3,6 +3,31 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.2.0 — 2026-12-27
+
+### Google Drive backup & sync
+
+- **Cue can back up your library to your own Google Drive, and keep it the same
+  on all your devices.** Turn it on in Settings → Data & Account. It is off
+  until you do, and you don't need a Cue account.
+- It saves shortly after you change something, and loads what another device
+  saved. It never does either in the middle of presenting or editing.
+- **If two devices both changed, Cue can combine them.** It asks only about a
+  song that was changed on both.
+- **Get single songs back.** Earlier backups → Get songs back… lists the songs a
+  backup has and your library doesn't. They return with their ink and PDFs, to
+  the books and sets they were in.
+- Backups are kept from recent days, from just before recent deletions, and one
+  from each of the last six months.
+- Cue sees only the files it puts in your Google Drive, nothing else there.
+- The backup reminder's button now says **Save a backup file**, and the reminder
+  stays quiet while Google Drive is working.
+
+### Also new
+
+- **All songs shows which book each song is from**, under the title, in search
+  results too. So does a shelf.
+
 ## v2.1.25 — 2026-12-25
 
 ### Books from OnSong

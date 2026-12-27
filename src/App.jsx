@@ -23,6 +23,7 @@ import { restoreSavedShares } from './utils/sharedBookmarks.js';
 import { CHORD_LIBRARIES } from './data/chordLibraries.js';
 import { usePrefs } from './context/PrefsContext.jsx';
 import { useDriveBackup } from './hooks/useDriveBackup.js';
+import { replacing } from './lib/driveSync.js';
 import { DriveChoice } from './components/DriveBackup.jsx';
 import { useSwUpdate, applyUpdate, dismissUpdate } from './swUpdate.js';
 import './index.css';
@@ -1028,6 +1029,8 @@ export default function App() {
             if (mode === 'cancel') continue;
 
             if (mode === 'replace') {
+              let inked = 0;
+              await replacing(async () => {
               await clearLibrary();
               // Preserve original UUIDs and timestamps from the backup.
               // Build an idMap for the rare case of old files where a song has no id.
@@ -1046,7 +1049,8 @@ export default function App() {
                 const resolvedSongIds = set.songIds.map(id => idMap[id] ?? id).filter(Boolean);
                 await saveSet({ markUsed: false, id: set.id || null, name: set.name, songIds: resolvedSongIds, sortMode: set.sortMode || 'custom', createdAt: set.createdAt, updatedAt: set.updatedAt, preserveTimestamps: true });
               }
-              const inked = await restoreAnnotations(data.annotations, 'replace');
+              inked = await restoreAnnotations(data.annotations, 'replace');
+              });
               const shares = restoreSavedShares(data.sharedWithMe);
               // The library is now what that file holds, so it is backed up.
               if (data.exportedAt) noteBackup(data.exportedAt);

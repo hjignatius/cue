@@ -4,6 +4,7 @@ import CornerClose from './CornerClose.jsx';
 import GetSongsBack from './GetSongsBack.jsx';
 import { driveAvailable, driveState, onDriveState, setDrive, signedIn, disconnect, listBackups } from '../lib/drive.js';
 import { driveStatus, onDriveStatus, setStatus, sync, choose, combineBoth, bringBack, deviceName } from '../lib/driveSync.js';
+import { dropHeldPdfs } from '../utils/storage.js';
 import { connectDrive } from '../hooks/useDriveBackup.js';
 import { whenWords } from '../utils/drivePlan.js';
 import { FIRST_SONGS } from '../utils/backupReminder.js';
@@ -102,7 +103,7 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
             {earlier === 'reading' ? 'Looking…' : earlier ? 'Hide backups' : 'Earlier backups'}
           </button>
         )}
-        <button type="button" disabled={!!status.doing} onClick={() => { disconnect(); setStatus({ ask: null, error: null, loaded: null }); setEarlier(null); }} className={plain}>Disconnect</button>
+        <button type="button" disabled={!!status.doing} onClick={() => { disconnect(); dropHeldPdfs().catch(() => {}); setStatus({ ask: null, error: null, loaded: null }); setEarlier(null); }} className={plain}>Disconnect</button>
       </div>
       {Array.isArray(earlier) && (
         <ul className="flex flex-col gap-2">
