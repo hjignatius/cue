@@ -133,8 +133,8 @@ async function main() {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}`;
   const procs = [];
-  const start = async (name) => {
-    const p = fork(ME, ['device', name, url]);
+  const start = async (name, to = url) => {
+    const p = fork(ME, ['device', name, to]);
     procs.push(p);
     let n = 0; const waiting = new Map();
     await new Promise((resolve) => p.on('message', m => {
@@ -264,6 +264,33 @@ async function main() {
     await pad.drive({ token: { value: 'tok', until: Date.now() + 1e6 }, checkWho: true }); await pad.sync();
     p = await pad.state();
     check('another account asks first', p.ask || p.error, true);
+
+    // ---- the folders: one Cue, one PDFs in it ----
+    {
+      const { ctl, server } = standIn();
+      await new Promise(done => server.listen(0, '127.0.0.1', done));
+      const url = `http://127.0.0.1:${server.address().port}`;
+      const live = (kind) => [...ctl.files.values()].filter(x => !x.trashed && x.appProperties?.cue === kind);
+      try {
+        const [one, two] = await Promise.all([start('Mac', url), start('iPad', url)]);
+        for (let i = 0; i < 6; i++) await one.pdf({ id: `p${i}`, text: `pdf ${i}` });
+        await one.sync();
+        check('a first save with PDFs makes one of each folder', [live('folder-main').length, live('folder-pdfs').length, live('pdf').length, live('library').length], [1, 1, 6, 1]);
+        // Put in the trash by hand: a new save must not follow it in there.
+        const old = live('folder-main')[0].id;
+        live('folder-main')[0].trashed = true;
+        await one.song({ id: 'after' }); await one.sync();
+        const main = live('folder-main');
+        const kept = live('library').filter(x => main.some(m => x.parents[0] === m.id));
+        check('a folder in the trash is made again', [main.length, main[0]?.id !== old, kept.length, live('pdf').filter(x => live('folder-pdfs').some(m => x.parents[0] === m.id && m.parents[0] === main[0]?.id)).length], [1, true, 1, 6]);
+        // Two devices connected at the same moment.
+        ctl.files.clear();
+        await Promise.all([one.drive({ folders: null, base: null }), two.drive({ folders: null, base: null })]);
+        for (let i = 0; i < 3; i++) await two.pdf({ id: `q${i}`, text: `q ${i}` });
+        await Promise.all([one.sync(), two.sync()]);
+        check('two devices at once share one Cue folder', live('folder-main').length, 1);
+      } finally { server.close(); }
+    }
   } finally { procs.forEach(x => x.kill()); server.close(); }
 
   console.log(`${pass} passed, ${fail} failed`);

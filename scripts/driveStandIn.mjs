@@ -16,6 +16,8 @@ export function standIn() {
     files.set(f.id, f);
     return f;
   };
+  // As Google has it: whatever is in a trashed folder is trashed with it.
+  const gone = (f) => !!f && (f.trashed || (f.parents || []).some(id => gone(files.get(id))));
   const server = createServer((req, res) => {
     const chunks = [];
     req.on('data', c => chunks.push(c)).on('end', () => {
@@ -39,7 +41,7 @@ export function standIn() {
       if (p === '/oauth2/v3/userinfo') return send(200, { sub: ctl.sub });
       if (p === '/drive/v3/files' && req.method === 'GET') {
         const kind = /value='([^']+)'/.exec(q.get('q'))[1];
-        return send(200, { files: [...files.values()].filter(f => !f.trashed && f.appProperties?.cue === kind).reverse().map(({ body: _b, ...f }) => f) });
+        return send(200, { files: [...files.values()].filter(f => !gone(f) && f.appProperties?.cue === kind).reverse().map(({ body: _b, ...f }) => f) });
       }
       if (p === '/drive/v3/files') return send(200, add(JSON.parse(body)));
       if (p === '/upload/drive/v3/files') {
@@ -54,6 +56,7 @@ export function standIn() {
       const f = files.get(p.split('/').pop());
       if (!f) return send(404, { error: { message: 'gone' } });
       if (req.method === 'PATCH') { Object.assign(f, JSON.parse(body)); return send(200, { id: f.id }); }
+      if (q.get('alt') !== 'media') return send(200, { id: f.id, trashed: gone(f) });
       return send(200, f.body, f.mimeType);
     });
   });

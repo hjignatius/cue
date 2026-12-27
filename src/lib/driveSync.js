@@ -13,7 +13,7 @@ import { loadSavedShares, persistSavedShares } from '../utils/sharedBookmarks.js
 import { noteBackup } from '../utils/backupReminder.js';
 import { combine } from '../utils/combine.js';
 import { decide, toPrune, guessDevice, shortName } from '../utils/drivePlan.js';
-import { driveState, setDrive, signedIn, whoAmI, listBackups, listPdfs, createBackup, createPdf, readJson, readBytes, trash, DriveError } from './drive.js';
+import { driveState, setDrive, signedIn, whoAmI, listBackups, listPdfs, checkFolders, createBackup, createPdf, readJson, readBytes, trash, DriveError } from './drive.js';
 
 // ---- What is going on, for the screen -------------------------------------------
 // { doing: null|'checking'|'saving'|'loading', progress: {done,total}|null,
@@ -107,6 +107,7 @@ async function eachOf(items, work) {
 
 async function save(snap, backups, { aside = false } = {}) {
   setStatus({ doing: 'saving' });
+  await checkFolders();
   const wanted = Object.entries(snap.data.drivePdfs);
   if (wanted.length) {
     const there = await listPdfs();

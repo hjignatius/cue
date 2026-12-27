@@ -174,33 +174,62 @@ export async function listPdfs() {
 
 // "Cue" in your Drive, with "PDFs" inside it. Found again by their marks, so
 // renaming or moving them breaks nothing.
-async function folder(which) {
+//
+// One look at a time: four PDFs go up at once, and each used to find no folder
+// and make its own, so a first backup left four called Cue (2026-12-27).
+const finding = {};
+function folder(which) {
   const known = driveState().folders?.[which];
-  if (known) return known;
-  const found = (await listAll(`folder-${which}`, 'id'))[0]?.id;
-  const id = found || (await (await call('/drive/v3/files?fields=id', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name: which === 'main' ? 'Cue' : 'PDFs', mimeType: 'application/vnd.google-apps.folder', appProperties: { cue: `folder-${which}` },
-      ...(which === 'main' ? {} : { parents: [await folder('main')] }),
-    }),
-  })).json()).id;
+  if (known) return Promise.resolve(known);
+  return (finding[which] ||= findFolder(which).finally(() => { delete finding[which]; }));
+}
+async function findFolder(which) {
+  // The oldest, so that devices which find two settle on the same one.
+  const oldest = async () => (await listAll(`folder-${which}`, 'id')).at(-1)?.id;
+  let id = await oldest();
+  if (!id) {
+    const mine = (await (await call('/drive/v3/files?fields=id', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: which === 'main' ? 'Cue' : 'PDFs', mimeType: 'application/vnd.google-apps.folder', appProperties: { cue: `folder-${which}` },
+        ...(which === 'main' ? {} : { parents: [await folder('main')] }),
+      }),
+    })).json()).id;
+    // Another device may have made one at the same moment. Mine is still empty.
+    id = await oldest() || mine;
+    if (id !== mine) await trash(mine).catch(() => {});
+  }
   setDrive({ folders: { ...driveState().folders, [which]: id } });
   return id;
+}
+
+/** Before a save: a remembered folder that has been put in Drive's trash takes
+ *  files without complaint, and they are in the trash too. Forget it. */
+export async function checkFolders() {
+  const ids = Object.values(driveState().folders || {});
+  const fine = await Promise.all(ids.map(async (id) => {
+    try { return !(await (await call(`/drive/v3/files/${id}?fields=trashed`)).json()).trashed; } catch (err) {
+      if (err.code === 'gone') return false;
+      throw err;
+    }
+  }));
+  if (fine.includes(false)) setDrive({ folders: null });
 }
 
 // In two steps: say what is coming, then send it. The file doesn't exist until
 // the last byte arrives, so no other device can see half a backup.
 async function create(where, name, type, appProperties, body) {
+  let used;
   const start = async () => call('/upload/drive/v3/files?uploadType=resumable&fields=id,createdTime,appProperties', {
     method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type },
-    body: JSON.stringify({ name, mimeType: type, parents: [await folder(where)], appProperties }),
+    body: JSON.stringify({ name, mimeType: type, parents: [used = await folder(where)], appProperties }),
   });
   let begun;
   try { begun = await start(); } catch (err) {
-    // The folder was deleted in Drive: make another.
+    // The folder was deleted in Drive meanwhile: make another, once between
+    // the files going up together.
     if (err.code !== 'gone') throw err;
-    setDrive({ folders: null });
+    if (driveState().folders?.[where] === used) setDrive({ folders: null });
     begun = await start();
   }
   const to = begun.headers.get('Location');
