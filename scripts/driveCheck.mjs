@@ -37,6 +37,9 @@ async function device(name, drive) {
 
   const doIt = {
     sync: (o) => s.sync(o), choose: (w) => s.choose(w), combine: (picks) => s.combineBoth(picks),
+    lost: async (i) => { const b = (await listBackups())[i]; return (await s.lostSince(b)).songs.map(x => x.id); },
+    getBack: async ({ i, ids }) => { const b = (await listBackups())[i]; return s.getSongsBack((await s.lostSince(b)).then, ids); },
+    first: () => driveState().firstSaved ?? null,
     back: async (i) => s.bringBack((await listBackups())[i]),
     song: (o) => st.saveSong({ metadata: { title: o.id }, text: '[G]la', type: 'text', ...o }),
     del: async (id) => { await st.deleteSong(id); await st.removeSongFromAllSets(id); },
@@ -103,6 +106,12 @@ async function main() {
   check('keeps the last of each day', toPrune([f('1', 1, 9), f('2', 1, 10), f('3', 2, 9)]), ['1']);
   check('and of each device', toPrune([f('1', 1, 9), f('2', 1, 10, 'i'), f('3', 1, 11, 'm', true)]), []);
   check('five days, not in a row', toPrune([1, 3, 5, 7, 9, 11].map(x => f(`${x}`, x, 9))), ['1']);
+  const on = (id, month, day, o = {}) => ({ id, at: new Date(2026, month, day, 9).getTime(), deviceId: 'm', aside: false, ...o });
+  const year = [0, 1, 2, 3, 4, 5, 6, 7].flatMap(m => [on(`${m}a`, m, 5), on(`${m}b`, m, 25)]);
+  const daily = [1, 2, 3, 4, 5, 6].map(x => on(`9-${x}`, 8, x));
+  check('and the last of each of six months', [...year, ...daily].map(x => x.id).filter(id => !toPrune([...year, ...daily]).includes(id)), ['2b', '3b', '4b', '5b', '6b', '7b', '9-2', '9-3', '9-4', '9-5', '9-6']);
+  check('one set aside is no month’s backup', toPrune([on('x', 1, 20), on('y', 1, 25, { aside: true }), ...daily]).sort(), ['9-1', 'y']);
+  check('and the one before songs were deleted', toPrune([f('1', 1, 9), f('2', 1, 10), { ...f('3', 1, 11), lost: true }, f('4', 1, 12)]), ['3', '1']);
   check('iPad says it is a Mac', guessDevice('Mozilla/5.0 (Macintosh; Intel', 5), 'iPad');
   check('a Mac', guessDevice('Mozilla/5.0 (Macintosh; Intel', 0), 'Mac');
   check('a long name in emoji', new TextEncoder().encode(shortName('🎸'.repeat(40))).length <= 90, true);
@@ -275,7 +284,21 @@ async function main() {
         const [one, two] = await Promise.all([start('Mac', url), start('iPad', url)]);
         for (let i = 0; i < 6; i++) await one.pdf({ id: `p${i}`, text: `pdf ${i}` });
         await one.sync();
+        check('a first save says so, with how many', await one.first(), 6);
         check('a first save with PDFs makes one of each folder', [live('folder-main').length, live('folder-pdfs').length, live('pdf').length, live('library').length], [1, 1, 6, 1]);
+        // One song deleted, and got back from the backup before.
+        await one.set({ id: 'gig', name: 'Gig', songIds: ['p0', 'p1', 'p2'] }); await one.ink('p1'); await one.sync();
+        await two.sync();
+        check('a second device isn’t told it was the first', [(await two.state()).songs.length, await two.first()], [6, null]);
+        await one.del('p1'); await one.song({ id: 'later' }); await one.sync();
+        const all = await one.lost(1);
+        const was = await one.getBack({ i: 1, ids: ['p1'] });
+        await one.sync({ asked: true });
+        const o = await one.state();
+        check('one song back, with its set, PDF and ink, and the rest as it was', [all, was, o.songs, o.sets, o.pdfs.p1, o.ink, o.error], [['p1'], true, ['later', 'p0', 'p1', 'p2', 'p3', 'p4', 'p5'], ['Gig:p0,p1,p2'], 'pdf 1', ['p1'], null]);
+        await two.sync();
+        const t = await two.state();
+        check('and on the other device', [t.songs, t.sets, t.pdfs.p1, t.ink], [o.songs, o.sets, 'pdf 1', ['p1']]);
         // Put in the trash by hand: a new save must not follow it in there.
         const old = live('folder-main')[0].id;
         live('folder-main')[0].trashed = true;

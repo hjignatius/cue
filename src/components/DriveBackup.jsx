@@ -1,12 +1,16 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { CloudUpload } from 'lucide-react';
 import CornerClose from './CornerClose.jsx';
-import { driveState, onDriveState, setDrive, signedIn, disconnect, listBackups } from '../lib/drive.js';
+import GetSongsBack from './GetSongsBack.jsx';
+import { driveAvailable, driveState, onDriveState, setDrive, signedIn, disconnect, listBackups } from '../lib/drive.js';
 import { driveStatus, onDriveStatus, setStatus, sync, choose, combineBoth, bringBack, deviceName } from '../lib/driveSync.js';
 import { connectDrive } from '../hooks/useDriveBackup.js';
 import { whenWords } from '../utils/drivePlan.js';
+import { FIRST_SONGS } from '../utils/backupReminder.js';
 
-const useDrive = () => useSyncExternalStore(onDriveState, driveState);
+const NAME = 'Google Drive backup & sync';
+
+export const useDrive = () => useSyncExternalStore(onDriveState, driveState);
 const useStatus = () => useSyncExternalStore(onDriveStatus, driveStatus);
 const count = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 const holds = (b) => `${count(b.songs, 'song')}, ${count(b.sets, 'set')}`;
@@ -34,18 +38,19 @@ function Bar({ progress, dark }) {
 
 // ---- Settings → Data & Account -------------------------------------------------
 
-export default function DriveSettings({ label, muted, btnBorder }) {
+export default function DriveSettings({ dark, label, muted, btnBorder }) {
   const drive = useDrive();
   const status = useStatus();
   const [earlier, setEarlier] = useState(null);      // null | 'reading' | backups
   const [sure, setSure] = useState(null);            // the one about to be brought back
+  const [from, setFrom] = useState(null);            // the one songs are being got back from
   const small = `text-[0.6875rem] ${muted}`;
   const plain = `${pill} border ${btnBorder}`;
 
   if (!drive.on) {
     return (
       <div className="flex flex-col gap-2">
-        <span className={`text-sm ${label}`}>Google Drive backup</span>
+        <span className={`text-sm ${label}`}>{NAME}</span>
         <p className={small}>
           Keeps your library backed up in your own Google Drive, and the same on every device where you turn this on
           with the same Google account. Cue can see only the files it puts there.
@@ -69,7 +74,7 @@ export default function DriveSettings({ label, muted, btnBorder }) {
   const last = drive.savedAt ? `Last backed up ${whenWords(drive.savedAt)}.` : 'Nothing backed up from here yet.';
   return (
     <div className="flex flex-col gap-2">
-      <span className={`text-sm ${label}`}>Google Drive backup</span>
+      <span className={`text-sm ${label}`}>{NAME}</span>
       <p role="status" className={small}>
         {working(status) || (status.ask ? 'Backups are waiting for you to choose which library to keep.' : last)}
         {!status.doing && !ready && !drive.needTap && ' Cue reconnects by itself while you’re in the Library.'}
@@ -108,15 +113,20 @@ export default function DriveSettings({ label, muted, btnBorder }) {
                   <p className={`text-sm break-words ${label}`}>{b.device}, {whenWords(b.at)}</p>
                   <p className={small}>{holds(b)}{b.aside ? ' · set aside' : ''}{b.id === drive.base?.id ? ' · in use here' : ''}</p>
                 </div>
-                {sure !== b.id && b.id !== drive.base?.id && <button type="button" disabled={!!status.doing} onClick={() => setSure(b.id)} className={plain}>Bring back</button>}
               </div>
+              {sure !== b.id && b.id !== drive.base?.id && (
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={!!status.doing} onClick={() => setFrom(b)} className={plain}>Get songs back…</button>
+                  <button type="button" disabled={!!status.doing} onClick={() => setSure(b.id)} className={plain}>Bring back all</button>
+                </div>
+              )}
               {sure === b.id && (<>
                 <p className={`text-xs ${label}`}>
                   This replaces the library on this device, and on your others when they next open. The library here now is kept in Drive.
                 </p>
                 <div className="flex gap-2">
                   <button type="button" className={`${pill} bg-indigo-600 hover:bg-indigo-500 text-white`}
-                    onClick={async () => { setSure(null); setEarlier(null); await bringBack(b); }}>Bring back</button>
+                    onClick={async () => { setSure(null); setEarlier(null); await bringBack(b); }}>Bring back all</button>
                   <button type="button" className={plain} onClick={() => setSure(null)}>Not now</button>
                 </div>
               </>)}
@@ -127,8 +137,9 @@ export default function DriveSettings({ label, muted, btnBorder }) {
       )}
       <p className={small}>
         Cue saves shortly after you change something, and loads the newest when it opens. Never while you’re presenting.
-        Backups are in the Cue folder in your Drive, up to five days’ worth.
+        Backups are in the Cue folder in your Drive: up to five days’ worth, the one from before each recent deletion, and one from each of the last six months.
       </p>
+      {from && <GetSongsBack backup={from} dark={dark} onClose={() => { setFrom(null); setEarlier(null); }} />}
     </div>
   );
 }
@@ -154,6 +165,10 @@ export function DriveLine({ dark }) {
   else if (drive.needTap) { text = 'Google Drive backup has stopped until you sign in to Google again.'; button = ['Sign in', connectDrive]; }
   else if (status.ask && status.askLater) { text = 'Google Drive backup is waiting for you to choose which library to keep.'; button = ['Choose…', () => setStatus({ askLater: false })]; }
   else if (status.error && !quietError) { text = status.error.message; button = ['Try again', () => sync({ asked: true })]; close = () => setStatus({ error: null }); }
+  else if (drive.firstSaved != null) {
+    text = `Your library is backed up to Google Drive: ${count(drive.firstSaved, 'song')}. To have it on another device too, connect Google Drive there with the same Google account.`;
+    close = () => setDrive({ firstSaved: null });
+  }
   else if (status.loaded?.combined) { text = `Combined this library with the one from ${status.loaded.device}. ${status.loaded.fromTheirs ? `${count(status.loaded.fromTheirs, 'song')} came from there.` : ''}`; close = () => setStatus({ loaded: null }); }
   else if (status.loaded) { text = `Loaded your library as ${status.loaded.device} saved it, ${whenWords(status.loaded.at)}.`; close = () => setStatus({ loaded: null }); }
   if (!text) return null;
@@ -165,6 +180,22 @@ export function DriveLine({ dark }) {
         {close && <button type="button" onClick={close} className={`${pill} border ${dark ? 'border-gray-600 hover:bg-gray-800' : 'border-gray-300 hover:bg-white'}`}>OK</button>}
       </div>
       {bar && <Bar progress={status.progress} dark={dark} />}
+    </div>
+  );
+}
+
+// One time, for a library worth keeping, until you say either way. Connecting
+// answers it too, so disconnecting later doesn't bring it back.
+export function DriveOffer({ dark, songs, onSetUp }) {
+  const drive = useDrive();
+  if (!driveAvailable() || drive.on || drive.offerDone || songs.length < FIRST_SONGS) return null;
+  return (
+    <div role="status" className={`shrink-0 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 sm:px-6 py-2 border-b ${dark ? 'border-gray-700 bg-indigo-950/40 text-gray-200' : 'border-gray-200 bg-indigo-50 text-gray-700'}`}>
+      <p className="flex-1 min-w-[14rem] text-sm">New: Cue can back up your library to your own Google Drive, and keep it the same on all your devices.</p>
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={onSetUp} className={`${pill} bg-indigo-600 hover:bg-indigo-500 text-white`}>Set up</button>
+        <button type="button" onClick={() => setDrive({ offerDone: true })} className={`${pill} border ${dark ? 'border-gray-600 hover:bg-gray-800' : 'border-gray-300 hover:bg-white'}`}>No thanks</button>
+      </div>
     </div>
   );
 }

@@ -28,7 +28,10 @@ export const driveAvailable = () => !!CLIENT_ID && !!globalThis.crypto?.subtle;
 
 // ---- What this device remembers ---------------------------------------------
 // { on, who, token: { value, until }, going, tried, needTap, base, device,
-//   deviceId, savedAt, folders, pdfPrints, checkWho }
+//   deviceId, savedAt, folders, pdfPrints, checkWho, firstSaved: songs in the
+//   first backup until its message is OK'd, offerDone: the Library's one-time
+//   line about all this isn't wanted, deleted: set when songs have been
+//   since the last save }
 export const DRIVE_KEY = 'cue:drive';
 const KEY = DRIVE_KEY;
 let state = null;
@@ -102,7 +105,7 @@ export async function googleReachable(ms = 3000) {
 
 export function disconnect() {
   const { device, deviceId, pdfPrints } = driveState();
-  setDrive({ on: false, who: null, token: null, going: null, tried: 0, needTap: null, base: null, savedAt: null, folders: null, device, deviceId, pdfPrints });
+  setDrive({ on: false, who: null, token: null, going: null, tried: 0, needTap: null, base: null, savedAt: null, folders: null, firstSaved: null, deleted: null, offerDone: true, device, deviceId, pdfPrints });
 }
 
 // ---- Calls --------------------------------------------------------------------
@@ -158,7 +161,7 @@ const asBackup = (f) => {
   return {
     id: f.id, at: Date.parse(f.createdTime), print: p.print || '', seq: Number(p.seq) || 0,
     device: p.device || 'another device', deviceId: p.deviceId || '', app: p.app || '',
-    aside: p.aside === '1', songs: Number(p.songs) || 0, sets: Number(p.sets) || 0,
+    aside: p.aside === '1', lost: p.lost === '1', songs: Number(p.songs) || 0, sets: Number(p.sets) || 0,
   };
 };
 

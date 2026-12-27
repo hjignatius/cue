@@ -333,12 +333,16 @@ export async function saveSong({ id, metadata, text, chordStyle, previewMode, di
   return songId;
 }
 
+// Tells the Google Drive backup to keep the copy from just before this.
+const songsDeleted = () => globalThis.dispatchEvent?.(new Event('cue:songs-deleted'));
+
 export async function deleteSong(id) {
   const d = await getDB();
   const tx = d.transaction(['songs', 'pdfs'], 'readwrite');
   tx.objectStore('songs').delete(id);
   tx.objectStore('pdfs').delete(id); // no-op if the song has no stored PDF
   await tx.done;
+  songsDeleted();
 }
 
 // ---- PDF blobs (local-only; keyed by songId) --------------------------------
@@ -587,6 +591,7 @@ export async function clearLibrary() {
   const tx = d.transaction(['songs', 'sets', 'books'], 'readwrite');
   await Promise.all([tx.objectStore('songs').clear(), tx.objectStore('sets').clear(), tx.objectStore('books').clear()]);
   await tx.done;
+  songsDeleted();
   _usedKnown.clear();
 }
 
@@ -742,6 +747,7 @@ export async function removeBook(bookId) {
   }
   tx.objectStore('books').delete(bookId);
   await tx.done;
+  if (remove.length) songsDeleted();
   for (const id of remove) _pdfMemCache.delete(id);
   return { removed: remove.length, kept: keep.length };
 }

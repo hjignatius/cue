@@ -12,6 +12,7 @@ import { loadCustomChords, saveCustomChords, saveHiddenChords } from '../utils/c
 import { loadSavedShares, persistSavedShares } from '../utils/sharedBookmarks.js';
 import { noteBackup } from '../utils/backupReminder.js';
 import { combine } from '../utils/combine.js';
+import { lostSongs, putBack } from '../utils/getBack.js';
 import { decide, toPrune, guessDevice, shortName } from '../utils/drivePlan.js';
 import { driveState, setDrive, signedIn, whoAmI, listBackups, listPdfs, checkFolders, createBackup, createPdf, readJson, readBytes, trash, DriveError } from './drive.js';
 
@@ -45,6 +46,9 @@ globalThis.addEventListener?.('cue:pdf-changed', (e) => {
   if (known?.[e.detail]) { const next = { ...known }; delete next[e.detail]; setDrive({ pdfPrints: next }); }
 });
 
+// Songs deleted since the last save, so toPrune keeps the backup before it.
+globalThis.addEventListener?.('cue:songs-deleted', () => { if (driveState().on) setDrive({ deleted: crypto.randomUUID() }); });
+
 async function pdfPrintsOf(songs) {
   const known = driveState().pdfPrints || {};
   const here = new Set(await listPdfIds());
@@ -66,6 +70,7 @@ async function pdfPrintsOf(songs) {
 }
 
 export async function snapshot() {
+  const deleted = driveState().deleted || null;
   const [songs, sets, books, annotations] = await Promise.all([loadSongs(), loadSets(), loadBooks(), loadAllAnnotations()]);
   const exportedAt = new Date().toISOString();
   const chords = chordLibrarySnapshot();
@@ -75,7 +80,7 @@ export async function snapshot() {
   const shares = sharedWithMe.map(s => [s.token, s.setName]);
   const print = `v1:${await sha256(JSON.stringify([songs, sets, books, annotations, chords, shares, drivePdfs]))}`;
   return {
-    print, empty: !songs.length && !sets.length, songs: songs.length, sets: sets.length,
+    print, deleted, empty: !songs.length && !sets.length, songs: songs.length, sets: sets.length,
     data: { type: 'cue-backup', version: 3, appVersion: APP_VERSION, schemaVersion: SCHEMA_VERSION, exportedAt, songs, sets, books, customChords: loadCustomChords(), ...chords, annotations, sharedWithMe, drivePdfs },
   };
 }
@@ -128,10 +133,14 @@ async function save(snap, backups, { aside = false } = {}) {
   const seq = Math.max(0, driveState().base?.seq || 0, ...backups.filter(b => !b.aside).map(b => b.seq)) + 1;
   const made = await createBackup(name, {
     print: snap.print, seq: String(seq), device, deviceId: deviceId(), app: APP_VERSION,
-    songs: String(snap.songs), sets: String(snap.sets), ...(aside ? { aside: '1' } : {}),
+    songs: String(snap.songs), sets: String(snap.sets), ...(aside ? { aside: '1' } : snap.deleted ? { lost: '1' } : {}),
   }, JSON.stringify(snap.data));
   if (!aside) {
+    // The very first, from the first device: said until OK, since it is also
+    // where to learn that other devices can have the library too.
+    if (!backups.length && !driveState().savedAt) setDrive({ firstSaved: snap.songs });
     setDrive({ base: { id: made.id, print: snap.print, seq, at: made.at }, savedAt: Date.now() });
+    if (driveState().deleted === snap.deleted) setDrive({ deleted: null });
     noteBackup(snap.data.exportedAt);
   }
   // Tidying up can wait for next time if it fails.
@@ -142,8 +151,11 @@ async function save(snap, backups, { aside = false } = {}) {
 // ---- Loading ------------------------------------------------------------------------
 
 // A backup's contents, checked.
-async function read(backup) {
+const fits = (backup) => {
   if (isNewerVersion(backup.app, APP_VERSION)) throw new DriveError(`The library in Google Drive was saved by a newer Cue (${backup.app}). Update Cue on this device first.`, 'old-cue');
+};
+async function read(backup) {
+  fits(backup);
   setStatus({ doing: 'loading' });
   return checked(await readJson(backup.id));
 }
@@ -323,4 +335,25 @@ export function bringBack(backup) {
     setStatus({ loaded: backup, ask: null, askLater: false, clashes: null });
     await save(await snapshot(), await listBackups());
   }, { wait: true });
+}
+
+/** What an earlier backup has that isn't here now: { then, songs }. Changes
+ *  nothing, and throws a DriveError if it can't be read. */
+export async function lostSince(backup) {
+  fits(backup);
+  const then = checked(await readJson(backup.id));
+  return { then, songs: lostSongs((await snapshot()).data, then) };
+}
+
+/** Some of those songs, put back into the library as it is now. The run after
+ *  sends the result to Drive in the ordinary way, so if another device saved
+ *  meanwhile, Cue asks rather than saving over it. */
+export async function getSongsBack(then, ids) {
+  const ok = await run(async () => {
+    setStatus({ doing: 'loading' });
+    const snap = await snapshot();
+    await putInPlace(putBack(snap.data, then, ids), snap.print, true);
+  }, { wait: true });
+  if (ok) sync();
+  return ok;
 }

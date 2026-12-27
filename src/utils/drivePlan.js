@@ -36,6 +36,8 @@ export function decide({ base, here, empty, newest }) {
 }
 
 export const KEEP_DAYS = 5;
+export const KEEP_MONTHS = 6;
+export const KEEP_BEFORE = 10;
 const dayOf = (at) => { const d = new Date(at); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 
 /**
@@ -43,15 +45,30 @@ const dayOf = (at) => { const d = new Date(at); return `${d.getFullYear()}-${d.g
  * from each of the five most recent days with any. Keeping simply the last five
  * would leave five copies of one evening's edits. One set aside when you chose
  * between two libraries is kept beside its device's own.
+ *
+ * The one from just before songs were deleted (`lost` marks the save after it),
+ * for the ten latest of those: the day's last would no longer have them.
+ *
+ * And the last one of each of the six months before this one, whichever device
+ * made it: a song deleted by mistake may not be missed for a while.
  */
-export function toPrune(files, keepDays = KEEP_DAYS) {
+export function toPrune(files, keepDays = KEEP_DAYS, keepMonths = KEEP_MONTHS) {
   const sorted = [...files].sort((a, b) => b.at - a.at);
   const days = new Set(), kept = new Set(), out = [];
+  const monthOf = (f) => { const d = new Date(f.at); return `${d.getFullYear()}-${d.getMonth()}`; };
+  const months = new Map();
+  for (const f of sorted) {
+    if (f.aside || months.has(monthOf(f)) || monthOf(f) === monthOf(sorted[0])) continue;
+    if (months.size < keepMonths) months.set(monthOf(f), f.id);
+  }
+  const before = new Set();
+  const line = sorted.filter(f => !f.aside);
+  line.forEach((f, i) => { if (f.lost && line[i + 1] && before.size < KEEP_BEFORE) before.add(line[i + 1].id); });
   for (const f of sorted) {
     const day = dayOf(f.at);
     if (!days.has(day) && days.size < keepDays) days.add(day);
     const slot = `${day}|${f.deviceId}|${f.aside ? 'aside' : ''}`;
-    if (!days.has(day) || kept.has(slot)) out.push(f.id);
+    if (!days.has(day) || kept.has(slot)) { if (months.get(monthOf(f)) !== f.id && !before.has(f.id)) out.push(f.id); }
     else kept.add(slot);
   }
   return out;

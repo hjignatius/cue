@@ -15,7 +15,7 @@ import { useKeepData } from '../utils/keepData.js';
 import { BACKUP_EVERY, agoWords, daysBetween, setBackupEvery, useBackupState } from '../utils/backupReminder.js';
 import { AI_VIDEO } from '../utils/videoLink.js';
 import { driveAvailable } from '../lib/drive.js';
-import DriveSettings from './DriveBackup.jsx';
+import DriveSettings, { useDrive } from './DriveBackup.jsx';
 
 const CHORD_SCALE_STEPS = [-30, -20, -10, 0, 10, 20, 30];
 
@@ -202,6 +202,8 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, init
   const canPickFolder = supportsExportFolder();
   const keepData = useKeepData();
   const backup = useBackupState();
+  const drive = useDrive();
+  const driveWorks = drive.on && !drive.needTap;
   const [exportFolder, setExportFolder] = useState(null);
   const [folderBusy, setFolderBusy]     = useState(false);
   useEffect(() => {
@@ -722,7 +724,8 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, init
                 </div>
                 <p className={`text-[0.6875rem] ${muted}`}>
                   {backup.last ? `Last backup ${agoWords(daysBetween(Date.parse(backup.last), Date.now()))}.` : 'No backup made on this device yet.'}
-                  {backup.every === 'off' ? ' Cue won’t remind you.' : ' Cue reminds you at the top of the Library, and only if something has changed since your last backup.'}
+                  {driveWorks ? ` Google Drive is backing this up.${backup.every === 'off' ? '' : ' Cue reminds you only if that stops.'}`
+                    : backup.every === 'off' ? ' Cue won’t remind you.' : ' Cue reminds you at the top of the Library, and only if something has changed since your last backup.'}
                 </p>
               </div>
               )}

@@ -58,12 +58,16 @@ export function mergeList(base, first, second, key = (x) => x) {
   return out;
 }
 
+// What makes two songs, or two books, the same one under different ids.
+export const songMark = (s, lib) => `${normalizeTitle(s.metadata?.title)}|${contentHash(s)}|${lib.drivePdfs?.[s.id] || ''}`;
+export const bookMark = (r) => `${r.kind}|${String(r.name || '').trim().replace(/\s+/g, ' ').toLowerCase()}`;
+
 // The same song brought into two devices separately has two ids; so has a book
 // of the same name. Theirs takes ours, so there is one of it and not two.
 function matchUp(base, mine, theirs) {
   const known = byId(base?.songs), ours = byId(mine.songs), others = byId(theirs.songs);
   const songIds = new Map();
-  const mark = (s, lib) => `${normalizeTitle(s.metadata?.title)}|${contentHash(s)}|${lib.drivePdfs?.[s.id] || ''}`;
+  const mark = songMark;
   // A PDF that isn't there can't be said to be the same one.
   const sure = (s, lib) => s.type !== 'pdf' || lib.drivePdfs?.[s.id];
   const free = new Map();
@@ -73,7 +77,7 @@ function matchUp(base, mine, theirs) {
     const k = mark(s, theirs);
     if (free.has(k)) { songIds.set(s.id, free.get(k)); free.delete(k); }
   }
-  const nameOf = (r) => `${r.kind}|${String(r.name || '').trim().replace(/\s+/g, ' ').toLowerCase()}`;
+  const nameOf = bookMark;
   const theirBooks = byId(theirs.books), knownBooks = byId(base?.books), ourBooks = byId(mine.books);
   const named = new Map(mine.books.filter(r => !theirBooks.has(r.id)).map(r => [nameOf(r), r.id]));
   const bookIds = new Map();
