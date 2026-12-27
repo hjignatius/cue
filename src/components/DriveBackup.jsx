@@ -19,6 +19,19 @@ function working(status) {
   return status.doing ? 'Checking Google Drive…' : null;
 }
 
+// How far along: by PDFs when there are some to send or fetch. The library itself
+// is one file, with no telling how much has gone, so then the bar just moves.
+function Bar({ progress, dark }) {
+  const part = progress ? progress.done / progress.total : null;
+  return (
+    <div role="progressbar" aria-label="Google Drive" aria-valuemin={0} aria-valuemax={100} aria-valuenow={part === null ? undefined : Math.round(part * 100)}
+      className={`w-full h-1.5 rounded-full overflow-hidden ${dark ? 'bg-gray-700' : 'bg-indigo-100'}`}>
+      <div className={`h-full rounded-full bg-indigo-600 ${part === null ? 'ai-sweep' : 'transition-[width] duration-300'}`}
+        style={part === null ? undefined : { width: `${part * 100}%` }} />
+    </div>
+  );
+}
+
 // ---- Settings → Data & Account -------------------------------------------------
 
 export default function DriveSettings({ label, muted, btnBorder }) {
@@ -134,10 +147,10 @@ export function DriveLine({ dark }) {
   }, [status.loaded]);
   if (!drive.on) return null;
 
-  let text = null, button = null, close = null;
+  let text = null, button = null, close = null, bar = false;
   const quietError = status.error && ['offline', 'signed-out'].includes(status.error.code);
   // Big enough to wait for, so worth showing.
-  if (status.progress || status.doing === 'loading' || (status.doing === 'saving' && status.ask)) text = working(status);
+  if (status.progress || status.doing === 'loading' || (status.doing === 'saving' && status.ask)) { text = working(status); bar = true; }
   else if (drive.needTap) { text = 'Google Drive backup has stopped until you sign in to Google again.'; button = ['Sign in', connectDrive]; }
   else if (status.ask && status.askLater) { text = 'Google Drive backup is waiting for you to choose which library to keep.'; button = ['Choose…', () => setStatus({ askLater: false })]; }
   else if (status.error && !quietError) { text = status.error.message; button = ['Try again', () => sync({ asked: true })]; close = () => setStatus({ error: null }); }
@@ -151,6 +164,7 @@ export function DriveLine({ dark }) {
         {button && <button type="button" onClick={button[1]} className={`${pill} bg-indigo-600 hover:bg-indigo-500 text-white`}>{button[0]}</button>}
         {close && <button type="button" onClick={close} className={`${pill} border ${dark ? 'border-gray-600 hover:bg-gray-800' : 'border-gray-300 hover:bg-white'}`}>OK</button>}
       </div>
+      {bar && <Bar progress={status.progress} dark={dark} />}
     </div>
   );
 }
