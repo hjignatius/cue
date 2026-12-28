@@ -4,6 +4,7 @@ import { pageRotation } from '../utils/pdfjs.js';
 import { pageLinks } from '../utils/pdfLinks.js';
 import PdfLinkLayer from './PdfLinkLayer.jsx';
 import { pageTurn } from '../utils/pageTurns.js';
+import { readBands, forgetBands } from '../utils/pdfStops.js';
 import { loadPdfBlob } from '../utils/storage.js';
 import { paintTransposed, printedChords, openSongPdf } from '../utils/pdfChordPaint.js';
 import { downloadPdfBlob } from '../lib/pdfSync.js';
@@ -124,6 +125,7 @@ export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pag
           const drawing = `${cssWidth}|${dpr}|${rotation}|${semitones}|${useFlats}|${chordShapes?.key ?? ''}`;
           if (drawnRef.current.get(n) === drawing) continue;
           drawnRef.current.delete(n);
+          forgetBands(canvas);
           const base = page.getViewport({ scale: 1, rotation });
           const viewport = page.getViewport({ scale: (cssWidth / base.width) * dpr, rotation });
           canvas.width  = Math.floor(viewport.width);
@@ -137,6 +139,7 @@ export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pag
           if (cancelled) return;
           await paintTransposed(page, ctx, viewport, semitones, useFlats, chordShapes);
           drawnRef.current.set(n, drawing);
+          readBands(canvas);     // where the pedal may stop
           const found = await pageLinks(doc, page, viewport);
           if (!cancelled) setLinks(prev => (found.length || prev[n] ? { ...prev, [n]: found } : prev));
         } catch (err) {

@@ -34,6 +34,7 @@ import { usePrefs, PRESENT_NO_FADE } from '../context/PrefsContext.jsx';
 import { useIsNarrow } from '../hooks/useIsNarrow.js';
 import { isPdfSong } from '../utils/songType.js';
 import { pdfTurn } from '../utils/pdfTurn.js';
+import { bandsIn, nextStop, previousStop } from '../utils/pdfStops.js';
 import { songBodyWidthChars, songHeaderWidthChars } from '../utils/songWidth.js';
 import { mmss } from '../utils/duration.js';
 
@@ -957,6 +958,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   // Single-song context (total === 1) can never cross, since index stays 0. No
   // wrap at the ends. The target/overlap math is identical on both paths — only
   // HOW we move to that target differs (instant assign vs smooth glide).
+  // A PDF's target is a gap between lines of music instead (down/up, below).
   const pageStep = useCallback((dir) => {
     const el = scrollRef.current;
     if (!el) return;
@@ -974,14 +976,25 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     const amount    = pageFraction == null || mode === 'page'
       ? Math.max(1, el.clientHeight - overlap)
       : Math.max(1, Math.round(el.clientHeight * pageFraction));
+    // Where the press goes from `from`. A PDF stops between two lines of music
+    // (pdfStops.js), and is at its end once its last line shows. Everything else,
+    // and a PDF still being drawn or with no clear gap, moves the usual amount.
+    const bands = songIsPdf ? bandsIn(el) : null;
+    const where = (from) => ({ at: from, view: el.clientHeight, reach: el.clientHeight * (pageFraction ?? 1), max: maxScroll, step: amount });
+    const down = (from) => {
+      const stop = nextStop(bands, where(from));
+      return stop === 'end' || from >= end ? null : stop ?? Math.min(maxScroll, from + amount);
+    };
+    const up = (from) => previousStop(bands, where(from)) ?? Math.max(0, from - amount);
 
     if (glideMs <= 0) {
-      // Instant path — byte-for-byte the original behavior.
+      // Instant path.
       if (dir > 0) {
-        if (el.scrollTop < end) el.scrollTop = Math.min(maxScroll, el.scrollTop + amount);
+        const target = down(el.scrollTop);
+        if (target !== null) el.scrollTop = target;
         else if (index < total - 1) goTo(index + 1);
       } else {
-        if (el.scrollTop > 0) el.scrollTop = Math.max(0, el.scrollTop - amount);
+        if (el.scrollTop > 0) el.scrollTop = up(el.scrollTop);
         else if (index > 0) back();
       }
       return;
@@ -992,10 +1005,10 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     // native smooth scroll. Song crossings stay an instant cut.
     const base = pagingTargetRef.current ?? el.scrollTop;
     if (dir > 0) {
-      if (base >= end) {
+      const target = down(base);
+      if (target === null) {
         if (index < total - 1) { cancelAnimationFrame(pageAnimRef.current); pagingTargetRef.current = null; goTo(index + 1); }
       } else {
-        const target = Math.min(maxScroll, base + amount);
         pagingTargetRef.current = target;
         animatePageTo(el, target);
         armPagingIdleReset();
@@ -1004,13 +1017,13 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       if (base <= 0) {
         if (index > 0) { cancelAnimationFrame(pageAnimRef.current); pagingTargetRef.current = null; back(); }
       } else {
-        const target = Math.max(0, base - amount);
+        const target = up(base);
         pagingTargetRef.current = target;
         animatePageTo(el, target);
         armPagingIdleReset();
       }
     }
-  }, [glideMs, pageFraction, fontPx, index, total, songs, mode, previousToLast, goTo, animatePageTo, armPagingIdleReset]);
+  }, [glideMs, pageFraction, fontPx, index, total, songs, songIsPdf, mode, previousToLast, goTo, animatePageTo, armPagingIdleReset]);
 
   // Back into a Full Page chart with Previous set to the last page: its last
   // screen. A PDF does this once it knows its pages (pdfReady), and a scrolling
