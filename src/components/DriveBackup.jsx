@@ -41,7 +41,7 @@ const STUCK = 'Cue can’t save to the library on this device just now, and keep
 export function driveLine(drive, status) {
   const now = 'Sync with Google Drive now';
   if (status.doing) return { action: now, note: working(status), busy: true };
-  if (status.stuck) return { action: 'Reload Cue', note: STUCK, warn: true, run: startAgain };
+  if (status.stuck) return { action: 'Reload Cue', note: STUCK, warn: true, run: () => startAgain() };
   if (drive.needTap) return { action: 'Sign in to Google', note: 'Google Drive Sync has stopped until you sign in again.', warn: true, run: connectDrive };
   if (status.ask) return { action: 'Choose a library…', note: status.chosen && status.error ? `That didn’t finish: ${status.error.message}` : 'Google Drive Sync is waiting for you to choose which library to keep.', warn: true, run: () => setStatus({ askLater: false }) };
   if (!signedIn()) return { action: 'Reconnect to Google Drive', note: status.error?.message || lastSynced(drive), warn: !!status.error, run: connectDrive, stays: true };
@@ -100,7 +100,7 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
   const reloaded = drive.restarted >= drive.stuckAt;
   const stuckEnd = drive.stuckFreed ? ', and Cue freed it.'
     : drive.stuckFor ? `, and was free again ${longWords(drive.stuckFor)} later${drive.stuckEnd === 'waited' ? ', without a reload' : drive.stuckEnd ? ', once Cue was reloaded' : ''}.`
-      : drive.stuckOpen ? ', and Cue is still trying.' : reloaded ? ', and Cue reloaded to clear it.' : ', and Cue couldn’t free it.';
+      : drive.stuckOpen ? `, and Cue is still trying.${drive.waitingFor ? ` It didn’t restart itself because ${drive.waitingFor}.` : ''}` : reloaded ? ', and Cue reloaded to clear it.' : ', and Cue couldn’t free it.';
   const stuckOn = drive.stuckAt ? ` The library on this device got stuck ${whenWords(drive.stuckAt)}${drive.stuckWhy ? ` (${drive.stuckWhy})` : ''}${stuckEnd}` : '';
   return (
     <div className="flex flex-col gap-2">
@@ -205,7 +205,7 @@ export function DriveLine({ dark }) {
     text = working(status); bar = true;
     if (stuck) { text += ' This is taking longer than it should. You can reload Cue to start again; your songs are safe.'; button = ['Reload', () => location.reload()]; }
   }
-  else if (status.stuck) { text = STUCK; button = ['Reload', startAgain]; }
+  else if (status.stuck) { text = STUCK; button = ['Reload', () => startAgain()]; }
   else if (drive.needTap) { text = 'Google Drive Sync has stopped until you sign in to Google again.'; button = ['Sign in', connectDrive]; }
   else if (status.ask && status.askLater && status.chosen && status.error) { text = `That didn’t finish, and nothing here was changed. ${status.error.message}`; button = ['Choose…', () => setStatus({ askLater: false, error: null })]; }
   else if (status.ask && status.askLater) { text = 'Google Drive Sync is waiting for you to choose which library to keep.'; button = ['Choose…', () => setStatus({ askLater: false })]; }

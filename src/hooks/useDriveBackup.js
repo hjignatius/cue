@@ -49,16 +49,19 @@ async function reconnect(okNow) {
   goToGoogle({ quiet: true });
 }
 
-const lately = () => (driveState().restarts || []).filter(t => Date.now() - t < RESTART_MS);
+// Every fresh start lately, and those Cue made by itself. Both are forgotten once
+// a load gets through (driveSync.js, through), so one bad spell doesn't use up
+// the next one's.
+const lately = (which = 'restarts') => (driveState()[which] || []).filter(t => Date.now() - t < RESTART_MS);
 
 /** Start Cue again to free the library. A reload first. If that was tried
  *  lately, to Google and straight back instead: Safari can take Cue for a page
  *  that is asleep and let it at nothing, and it keeps thinking so through any
  *  number of reloads, until Cue comes back from another site and is given a
  *  fresh start (WebKit bug 324058, tried in its own engine 2026-12-28). */
-export async function startAgain() {
+export async function startAgain({ itself = false } = {}) {
   const again = lately().length > 0 && !driveState().needTap;
-  setDrive({ restarted: Date.now(), restarts: [...lately(), Date.now()] });
+  setDrive({ restarted: Date.now(), restarts: [...lately(), Date.now()], ...(itself ? { itself: [...lately('itself'), Date.now()] } : {}), waitingFor: null });
   if (again && location.pathname === '/' && !location.search && await googleReachable()) goToGoogle({ quiet: true });
   else location.reload();
 }
@@ -77,10 +80,16 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
       // library can stick again as the rest of it goes in, and starting again is
       // what clears it (2026-12-28), but it mustn't go round for ever.
       reload: () => {
-        if (!now.current.inLibrary || now.current.presenting || libraryHeld() || !nothingOpen() || !nothingTicked()
-          || document.visibilityState !== 'visible' || Date.now() - lastTouch < TOUCHED_MS || Date.now() - lastWriteAt() < IMPORT_MS
-          || lately().length >= RESTARTS) return false;
-        startAgain();
+        // What it is waiting for goes in Settings.
+        const not = !now.current.inLibrary || now.current.presenting ? 'you weren’t in the Library'
+          : libraryHeld() || Date.now() - lastWriteAt() < IMPORT_MS ? 'songs were being saved'
+            : !nothingOpen() ? 'a window or a box was open'
+              : !nothingTicked() ? 'songs or sets were ticked'
+                : document.visibilityState !== 'visible' ? 'Cue wasn’t on screen'
+                  : Date.now() - lastTouch < TOUCHED_MS ? 'you were using it'
+                    : lately('itself').length >= RESTARTS ? `it had already done so ${RESTARTS} times` : null;
+        if (not) { if (driveState().waitingFor !== not) setDrive({ waitingFor: not }); return false; }
+        startAgain({ itself: true });
         return true;
       },
     });

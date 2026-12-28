@@ -252,7 +252,7 @@ export function libraryFree() {
     failed = !ok;
     if (ok) jammed = false;
     else {
-      again = setTimeout(async () => { if (await libraryFree()) sync(); }, retrying.ms);
+      again = setTimeout(async () => { if (await libraryFree()) sync(); else if (host.reload()) clearTimeout(again); }, retrying.ms);
       again.unref?.();
     }
     return ok;
@@ -450,9 +450,12 @@ export function sync({ look = true, asked = false } = {}) {
       setStatus({ loaded: newest });
     }
     // Looked, and the two are the same now, whether or not anything had to move.
-    if (what !== 'ask') setDrive({ syncedAt: Date.now() });
+    if (what !== 'ask') through();
   }, { wait: asked, look });
 }
+
+// The two are the same now. Whatever fresh starts it took are done with.
+const through = () => setDrive({ syncedAt: Date.now(), restarts: null, itself: null, waitingFor: null });
 
 /** Whether another device has saved since: one small question to Drive, without
  *  reading the library here. Any trouble is left for the next real look. */
@@ -498,7 +501,8 @@ async function oneOf(which) {
     setStatus({ loaded: newest });
     setDrive({ savedAt: newest.at });
   }
-  setDrive({ syncedAt: Date.now(), choice: null });
+  setDrive({ choice: null });
+  through();
   setStatus({ ask: null, askLater: false, clashes: null });
 }
 
@@ -534,7 +538,7 @@ async function bothOf(picks) {
   setStatus({ loaded: { ...newest, combined: true, fromTheirs }, ask: null, askLater: false, clashes: null });
   forget();
   await save(await snapshot(), await listBackups(), { keep: true });
-  setDrive({ syncedAt: Date.now() });
+  through();
 }
 
 /** An earlier backup, brought back. What is here now is set aside first unless
