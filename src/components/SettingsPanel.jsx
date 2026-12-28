@@ -387,7 +387,7 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, show
                   </button>
                 ))}
               </div>
-              <p className={`text-[0.6875rem] ${muted}`}>Spelling of transposed C♯/D♭, D♯/E♭, F♯/G♭, G♯/A♭, A♯/B♭. Auto follows the View Key.</p>
+              <p className={`text-[0.6875rem] ${muted}`}>Spelling of transposed C♯/D♭, D♯/E♭, F♯/G♭, G♯/A♭, A♯/B♭. Auto names each chord to suit the View Key.</p>
             </div>
 
             {/* Text size. The browser's root font size, so type and the spacing

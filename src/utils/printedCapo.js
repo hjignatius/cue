@@ -68,12 +68,13 @@ export function asSounding({ metadata, text }) {
   const up = transposeText(text, frets, flatsForKey('auto', key));
   const sounding = key ? { ...metadata, key } : { ...metadata };
   const printed = text.match(CHORDS) || [];
-  const wrong = (flats) => {
-    const drawn = transposeText(up, -frets, flats).match(CHORDS) || [];
+  const wrong = (spelling) => {
+    const drawn = transposeText(up, -frets, spelling).match(CHORDS) || [];
     return printed.filter((c, i) => c !== drawn[i]).length;
   };
   const guess = flatsForKey('auto', spellingKey(sounding, ''));
-  if (wrong(!guess) < wrong(guess)) sounding.capoSpelling = `${frets}${guess ? '#' : 'b'}`;
+  const best = [[guess, ''], ['F', 'b'], [false, '#']].reduce((a, b) => (wrong(b[0]) < wrong(a[0]) ? b : a));
+  if (best[1]) sounding.capoSpelling = `${frets}${best[1]}`;
   return { metadata: sounding, text: up };
 }
 const CHORDS = /\[[^\]]+\]/g;

@@ -2,48 +2,74 @@ import { isBracketWord } from './chordWord.js';
 const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLATS  = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
-const ENHARMONIC = {
-  'Db': 'C#', 'Eb': 'D#', 'Gb': 'F#', 'Ab': 'G#', 'Bb': 'A#',
-  'C#': 'Db', 'D#': 'Eb', 'F#': 'Gb', 'G#': 'Ab', 'A#': 'Bb',
-};
+const LETTERS = 'CDEFGAB', LETTER_AT = [0, 2, 4, 5, 7, 9, 11];
 
+// Any note as a pitch, 0 to 11: C♭ is B, and "B♭" is "Bb". -1 for no note.
 function noteIndex(note) {
-  const i = SHARPS.indexOf(note);
-  if (i !== -1) return i;
-  const j = FLATS.indexOf(note);
-  return j;
+  const m = /^([A-G])([#♯b♭]?)$/u.exec(note || '');
+  if (!m) return -1;
+  return (LETTER_AT[LETTERS.indexOf(m[1])] + (m[2] ? (/[#♯]/u.test(m[2]) ? 1 : -1) : 0) + 12) % 12;
 }
 
-function transposeNote(note, semitones, useFlats = false) {
-  const scale = useFlats ? FLATS : SHARPS;
-  const idx = noteIndex(note);
-  if (idx === -1) return note;
-  return scale[((idx + semitones) % 12 + 12) % 12];
+// The note at pitch `pc`, written with the letter `steps` above `from`'s: a third
+// above A is some kind of C, so C# and never Db. The seven naturals keep their
+// own names whatever the theory (E# is written F).
+function byLetter(pc, from, steps) {
+  if (SHARPS[pc].length === 1) return SHARPS[pc];
+  const at = LETTER_AT[(LETTERS.indexOf(from[0]) + steps) % 7];
+  if ((at + 1) % 12 === pc) return SHARPS[pc];
+  if ((at + 11) % 12 === pc) return FLATS[pc];
+  return from[1] === 'b' ? FLATS[pc] : SHARPS[pc];
+}
+
+// Letters up for each semitone up. In a key: ♭2, ♭3, ♯4, ♭6, ♭7, so F's place in
+// G is taken by B♭ in C, not A♯. Over a chord's root it is the same, but the
+// fifth below a minor chord's is flat (Dm/A♭).
+const STEPS = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6];
+
+// A chord's root, in a key. Diminished and minor chords just above the first and
+// fifth of a major key lead upwards: C, C#dim, Dm.
+function rootInKey(pc, key, suffix) {
+  const minorKey = /m$/.test(key), tonic = key.replace(/m$/, '').replace('♯', '#').replace('♭', 'b');
+  const up = (pc - noteIndex(tonic) + 12) % 12;
+  const small = /^(?:m(?!aj)|dim|°|ø|o(?!m))/.test(suffix);
+  const steps = !minorKey && small && (up === 1 || up === 8) ? STEPS[up] - 1 : STEPS[up];
+  return byLetter(pc, tonic, steps);
+}
+function bassUnder(pc, root, suffix) {
+  const up = (pc - noteIndex(root) + 12) % 12;
+  return byLetter(pc, root, up === 6 && /^(?:m(?!aj)|dim|°|ø)/.test(suffix) ? 4 : STEPS[up]);
 }
 
 /**
  * Transpose a full chord symbol by `semitones`.
  * Handles: G, Gm, G7, Gmaj7, G/B, Gsus4, etc.
+ *
+ * `spelling` is what flatsForKey gives: true for flats, false for sharps, or the
+ * key the chord is in, and then it takes the name a musician would write there.
  */
-export function transposeChord(chord, semitones, useFlats = false) {
+export function transposeChord(chord, semitones, spelling = false) {
   if (!chord || semitones === 0) return chord;
   // [Chorus] is a label, not a C chord to move: see chordWord.js.
   if (isBracketWord(chord)) return chord;
 
   // Match root note (1-2 chars) + optional modifier + optional bass note
-  const match = chord.match(/^([A-G][#b]?)(.*)$/);
+  const match = chord.match(/^([A-G][#♯b♭]?)(.*)$/u);
   if (!match) return chord;
-
-  let [, root, suffix] = match;
-  const newRoot = transposeNote(root, semitones, useFlats);
+  const [, root, suffix] = match;
+  const key = typeof spelling === 'string' && noteIndex(spelling.replace(/m$/, '')) !== -1 ? spelling : null;
+  const scale = spelling === true ? FLATS : SHARPS;
+  const moved = (note) => ((noteIndex(note) + semitones) % 12 + 12) % 12;
+  const newRoot = key ? rootInKey(moved(root), key, suffix) : scale[moved(root)];
 
   // Handle slash chords: G/B → transpose the bass too. A bass printed in lower
   // case ("F/c") moves and stays in lower case: "G/d".
-  const slashMatch = suffix.match(/^(.*)\/([A-Ga-g][#b]?)(.*)$/);
+  const slashMatch = suffix.match(/^(.*)\/([A-Ga-g][#♯b♭]?)(.*)$/u);
   if (slashMatch) {
     const bass = slashMatch[2];
     const small = bass[0] !== bass[0].toUpperCase();
-    let newBass = transposeNote(bass[0].toUpperCase() + bass.slice(1), semitones, useFlats);
+    const at = moved(bass[0].toUpperCase() + bass.slice(1));
+    let newBass = key ? bassUnder(at, newRoot, suffix) : scale[at];
     if (small) newBass = newBass[0].toLowerCase() + newBass.slice(1);
     return newRoot + slashMatch[1] + '/' + newBass + slashMatch[3];
   }
@@ -51,47 +77,39 @@ export function transposeChord(chord, semitones, useFlats = false) {
   return newRoot + suffix;
 }
 
+// The same chord however its notes are named: A# and Bb, A/C# and A/Db.
+export function chordId(name) {
+  const m = String(name || '').match(/^([A-G][#♯b♭]?)(.*?)(?:\/([A-G][#♯b♭]?))?$/u);
+  return m ? `${noteIndex(m[1])}|${m[2]}|${m[3] ? noteIndex(m[3]) : ''}` : String(name || '');
+}
+
 /**
  * Transpose all chords in a ChordPro text string.
  */
-export function transposeText(text, semitones, useFlats = false) {
+export function transposeText(text, semitones, spelling = false) {
   if (semitones === 0) return text;
   return text.replace(/\[([^\]]+)\]/g, (_, chord) => {
-    return '[' + transposeChord(chord, semitones, useFlats) + ']';
+    return '[' + transposeChord(chord, semitones, spelling) + ']';
   });
 }
 
 export const NOTE_NAMES = SHARPS;
 
-// Accidental spelling by key signature (only the five ambiguous pitch classes
-// are ever affected; the seven naturals are never rewritten).
-const FLAT_KEYS = new Set([
-  'F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Cb',
-  'Dm', 'Gm', 'Cm', 'Fm', 'Bbm', 'Ebm', 'Abm',
-]);
-const SHARP_KEYS = new Set([
-  'G', 'D', 'A', 'E', 'B', 'F#', 'C#',
-  'Em', 'Bm', 'F#m', 'C#m', 'G#m', 'D#m', 'A#m',
-]);
-
 /**
- * Decide whether transposed accidentals should be spelled as flats.
+ * How transposed chords are to be spelled: transposeChord's third argument.
  * @param {'auto'|'flats'|'sharps'} mode  the Accidentals setting
- * @param {string} targetKey  the View Key being transposed to (used only in auto)
+ * @param {string} targetKey  the key the chords are drawn in (used only in auto)
  *
- * Auto classifies by the target key's signature; a key written with an
- * accidental honours it (F# → sharps, Gb → flats); C major / A minor and any
- * unclassified key default to sharps.
+ * true is flats, false is sharps, and a key is each chord by its place in that
+ * key. It used to be flats or sharps for the whole song in auto as well, which
+ * wrote B♭ in C as A♯, and A/C♯ in Dm as A/D♭ (2026-12-28). With no key to go
+ * by, sharps. Only the five ambiguous notes are ever affected.
  */
 export function flatsForKey(mode, targetKey) {
   if (mode === 'flats')  return true;
   if (mode === 'sharps') return false;
   const k = (targetKey || '').trim();
-  if (FLAT_KEYS.has(k))  return true;
-  if (SHARP_KEYS.has(k)) return false;
-  if (k.includes('b'))   return true;   // enharmonic keys not in the tables (e.g. Dbm)
-  if (k.includes('#'))   return false;
-  return false; // C major / A minor / unknown → sharps
+  return keyPitch(k) ? k : false;
 }
 
 // Full key list: major and minor, including common flat enharmonics.
@@ -115,8 +133,7 @@ export function semitonesBetween(from, to) {
   if (!from || !to || from === to) return 0;
   const fromRoot = from.replace(/m$/, '');
   const toRoot   = to.replace(/m$/, '');
-  const fi = SHARPS.indexOf(fromRoot) !== -1 ? SHARPS.indexOf(fromRoot) : FLATS.indexOf(fromRoot);
-  const ti = SHARPS.indexOf(toRoot)   !== -1 ? SHARPS.indexOf(toRoot)   : FLATS.indexOf(toRoot);
+  const fi = noteIndex(fromRoot), ti = noteIndex(toRoot);
   if (fi === -1 || ti === -1) return 0;
   return ((ti - fi) + 12) % 12;
 }
@@ -164,10 +181,10 @@ export function spellingKey(metadata, displayKey) {
   const capo = capoFrets(metadata);
   // A chart imported with its capo is spelled as its book spells it, B♭ or A♯
   // (asSounding, printedCapo.js): for that capo, and in its own key. F stands
-  // for flats here, G for sharps.
+  // for flats here; 'sharps' is no key, so it is sharps throughout.
   const printed = String(metadata?.capoSpelling || '');
   if (capo && (printed === `${capo}b` || printed === `${capo}#`) && !semitonesBetween(metadata?.key, displayKey)) {
-    return printed.endsWith('b') ? 'F' : 'G';
+    return printed.endsWith('b') ? 'F' : 'sharps';
   }
   const key = (displayKey || metadata?.key || '').trim();
   if (!capo || !key) return displayKey;

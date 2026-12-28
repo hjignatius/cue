@@ -22,7 +22,7 @@ import { songHasChords } from '../utils/chordPanelOpen.js';
 import { nextPageTurns, hasPageTurns } from '../utils/pageTurns.js';
 import PdfAnnotationCanvas from '../components/PdfAnnotationCanvas.jsx';
 import { AiWaiting, AiCaution, AiProgress, AiInlineProgress } from '../components/AiCaution.jsx';
-import { KEY_NAMES, semitonesBetween, flatsForKey, spellingKey, transposeText, transposeChord, displaySemitones } from '../utils/transpose.js';
+import { KEY_NAMES, semitonesBetween, flatsForKey, spellingKey, transposeText, transposeChord, displaySemitones, chordId } from '../utils/transpose.js';
 import { detectChordStyle, convertToOver, convertToBrackets, bracketSourceMap } from '../utils/chordStyle.js';
 import { hasApiKey, findMusicOnline, cleanUpChart, detectStructure, fillSongDetails, readSongDetails, READ_ONLY_FIELDS, askMusic, transposeAdvice, chordShapesFor, alternateVoicings, FILL_FIELDS, escalatedTierLabel } from '../lib/ai.js';
 import { condenseStructure, expandStructure } from '../utils/condense.js';
@@ -1327,8 +1327,8 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   function missingChordNames() {
     if (instrument === 'none') return [];
     const builtin = new Set(getActiveChords(instrument).map(c => c.name));
-    const custom = new Set([...loadCustomChords(instrument), ...addedChords].map(c => c.name));
-    return songChordNames().filter(name => !builtin.has(name) && !custom.has(name));
+    const custom = new Set([...loadCustomChords(instrument), ...addedChords].map(c => chordId(c.name)));
+    return songChordNames().filter(name => !builtin.has(name) && !custom.has(chordId(name)));
   }
 
   // Add missing chord shapes (AI) — find undefined chords, fetch voicings, and
@@ -1923,7 +1923,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
       chordPrefs={chordPrefs}
       onChordPrefsChange={prefs => { setChordPrefs(prefs); setIsDirty(true); }}
       extraCustomChords={addedChords}
-      onCustomRemoved={(name, frets) => setAddedChords(prev => prev.filter(c => !(c.name === name && (c.frets || []).join(',') === frets.join(','))))}
+      onCustomRemoved={(name, frets) => setAddedChords(prev => prev.filter(c => !(chordId(c.name) === chordId(name) && (c.frets || []).join(',') === frets.join(','))))}
       bottomInset={oneAtATime ? PILL_CLEARANCE : undefined}
     />
   );

@@ -1,8 +1,8 @@
 import { getActiveChords, chordPrefKey, DEFAULT_INSTRUMENT } from '../data/chordLibraries.js';
+import { chordId } from './transpose.js';
 import { loadCustomChords, loadHiddenChords } from './chordStorage.js';
 
 const shapeKey  = (shape) => (shape?.frets ? shape.frets.join(',') : '');
-const builtinKey = (c) => `${c.name}:${c.frets.join(',')}`;
 
 // All shapes for a chord name in the ACTIVE instrument: its built-ins (minus any
 // the user hid) first, then that instrument's custom shapes — the same order and
@@ -12,10 +12,18 @@ const builtinKey = (c) => `${c.name}:${c.frets.join(',')}`;
 export function shapesForName(name, instrument = DEFAULT_INSTRUMENT, custom, hidden) {
   const customs   = custom ?? loadCustomChords(instrument);
   const hiddenSet = hidden ?? new Set(loadHiddenChords(instrument));
-  const exact = (n) => [
-    ...getActiveChords(instrument).filter(c => c.name === n && !hiddenSet.has(builtinKey(c))),
-    ...customs.filter(c => c.name === n),
-  ];
+  // A shape you made or hid as A# is yours as Bb too: which of the two a chord is
+  // called depends on the key the song is shown in.
+  const exact = (n) => {
+    const id = chordId(n);
+    const gone = new Set([...hiddenSet].filter(k => chordId(k.slice(0, k.lastIndexOf(':'))) === id).map(k => k.slice(k.lastIndexOf(':') + 1)));
+    const own = customs.filter(c => c.name === n), have = new Set(own.map(shapeKey));
+    return [
+      ...getActiveChords(instrument).filter(c => c.name === n && !gone.has(shapeKey(c))),
+      ...own,
+      ...customs.filter(c => c.name !== n && chordId(c.name) === id && !have.has(shapeKey(c))).map(c => ({ ...c, name: n })),
+    ];
+  };
 
   const hit = exact(name);
   if (hit.length) return hit;
@@ -52,6 +60,16 @@ export function shapesForName(name, instrument = DEFAULT_INSTRUMENT, custom, hid
   return exact(slash).map(shape => ({ ...shape, slashBase: slash, droppedBass: bass }));
 }
 
+// The shape a song remembers for a chord: under the name it has now or, failing
+// that, under its other one, A# for Bb.
+export function chordPref(chordPrefs, instrument, name) {
+  const key = chordPrefKey(instrument, name);
+  if (!chordPrefs || chordPrefs[key] != null) return chordPrefs?.[key];
+  const before = key.slice(0, key.length - name.length), id = chordId(name);
+  const other = Object.keys(chordPrefs).find(k => k.startsWith(before) && chordId(k.slice(before.length)) === id);
+  return other && chordPrefs[other];
+}
+
 // Resolve one chord name to its selected shape for the active instrument.
 // chordPrefs is the per-song map; the voicing key is read via chordPrefKey so
 // ukulele uses the bare name (existing records) and other instruments use the
@@ -60,7 +78,7 @@ export function shapesForName(name, instrument = DEFAULT_INSTRUMENT, custom, hid
 export function resolveChordShape(name, chordPrefs = {}, instrument = DEFAULT_INSTRUMENT, custom, hidden) {
   const shapes = shapesForName(name, instrument, custom, hidden);
   if (!shapes.length) return null;
-  const p = chordPrefs?.[chordPrefKey(instrument, name)];
+  const p = chordPref(chordPrefs, instrument, name);
   let idx = 0;
   if (typeof p === 'number') idx = Math.min(Math.max(0, p), shapes.length - 1);
   else if (typeof p === 'string') { const i = shapes.findIndex(s => shapeKey(s) === p); if (i >= 0) idx = i; }

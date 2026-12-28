@@ -3,6 +3,23 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.2.2 — 2026-12-28
+
+### Sharps and flats
+
+- **Chords get the right names when a song changes key.** With Sharps / Flats on
+  Auto, a song moved to C shows B♭ instead of A♯, and one in Dm shows A/C♯
+  instead of A/D♭. The same goes for a capo, PDFs and printing. Flats and Sharps
+  still force one spelling.
+- C♭, F♭, E♯ and B♯ now move with the rest of the song. They used to stay put.
+- Shapes you made, chose or hid for A♯ are used for B♭ too, and so on.
+
+### Fixed
+
+- **Google Drive: "Cue can't get into the library on this device".** Cue now
+  usually frees the library by itself, without a reload. If it can't, the
+  message says what is in the way.
+
 ## v2.2.1 — 2026-12-27
 
 ### PDFs and the pedal

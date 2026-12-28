@@ -18,6 +18,7 @@
 
 import { isChordLine, isTabLine, CHORD_PREFIX } from './visualImport.js';
 import { transposeChord } from './transpose.js';
+import { isBracketWord } from './chordWord.js';
 import { withChordSigns } from './musicSigns.js';
 
 // Runs this close in height are on one row.
@@ -293,13 +294,14 @@ export function transposePrinted(printed, semitones, useFlats) {
   if (!semitones || !ACCIDENTAL.test(printed)) return printed;
   const glyphs = /[♭♯]/u.test(printed);
   const spell = (note) => (glyphs ? note.replace('b', '♭').replace('#', '♯') : note);
-  const move = (note) => spell(transposeChord(plain(note), semitones, useFlats));
+  // Moved whole, since a chord's name in a key depends on all of it; then only
+  // the root and the bass are taken from that.
+  const whole = plain(printed);
+  const [, root, bass] = transposeChord(isBracketWord(whole) ? whole.slice(0, printed.match(ACCIDENTAL)[0].length) : whole, semitones, useFlats)
+    .match(/^([A-G][b#]?).*?(?:\/([A-Ga-g][b#]?))?$/);
   const [, letter, acc] = printed.match(ACCIDENTAL);
   let rest = printed.slice(letter.length + acc.length);
   // A bass printed small, "F/c", stays small: "G/d".
-  rest = rest.replace(/\/([A-Ga-g][b#♭♯]?)$/u, (_, bass) => {
-    const moved = move(bass[0].toUpperCase() + bass.slice(1));
-    return `/${bass[0] === bass[0].toUpperCase() ? moved : moved[0].toLowerCase() + moved.slice(1)}`;
-  });
-  return move(letter + acc) + rest;
+  if (bass) rest = rest.replace(/\/([A-Ga-g][b#♭♯]?)$/u, `/${spell(bass)}`);
+  return spell(root) + rest;
 }

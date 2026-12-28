@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, X, Download, Upload, SquarePen } from 'lucide-react';
 import { getActiveChords, getActiveTuning, chordPrefKey } from '../data/chordLibraries.js';
-import { shapesForName } from '../utils/chordLookup.js';
+import { shapesForName, chordPref } from '../utils/chordLookup.js';
 import { loadCustomChords, loadHiddenChords, mutateCustomChords, mutateHiddenChords } from '../utils/chordStorage.js';
 import ChordDiagram from './ChordDiagram.jsx';
 import { detectChords, normalizeChordName } from '../utils/chordDetect.js';
 import { convertToBrackets } from '../utils/chordStyle.js';
-import { transposeChord } from '../utils/transpose.js';
+import { transposeChord, chordId } from '../utils/transpose.js';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import { saveFilePicker } from '../utils/filePicker.js';
 import { dismissOnOutside } from '../utils/overlayDismiss.js';
@@ -199,7 +199,7 @@ export default function SongChordPanel({ text, semitones = 0, useFlats = false, 
   // the bare chord name (existing records), other instruments a prefixed key, so
   // a baritone selection never overwrites the ukulele one (finding 6i).
   function prefIndex(name, shapes) {
-    const p = chordPrefs?.[chordPrefKey(instrument, name)];
+    const p = chordPref(chordPrefs, instrument, name);
     if (p == null) return 0;
     if (typeof p === 'number') return Math.min(Math.max(0, p), Math.max(0, shapes.length - 1));
     const i = shapes.findIndex(s => shapeKey(s) === p);
@@ -231,7 +231,7 @@ export default function SongChordPanel({ text, semitones = 0, useFlats = false, 
       const updated = [...cur];
       if (editingChord?.isCustom) {
         const origKey = editingChord.originalFrets.join(',');
-        const idx = updated.findIndex(c => c.name === editingChord.originalName && c.frets.join(',') === origKey);
+        const idx = updated.findIndex(c => chordId(c.name) === chordId(editingChord.originalName) && c.frets.join(',') === origKey);
         if (idx !== -1) updated[idx] = chord; else updated.push(chord);
       } else {
         updated.push(chord);
@@ -242,7 +242,7 @@ export default function SongChordPanel({ text, semitones = 0, useFlats = false, 
     // The shape just edited is the one this song shows, so the song follows it:
     // a song remembers its choice by the frets, and those may have just changed.
     const prefKey = chordPrefKey(instrument, editingChord.originalName);
-    const followsAlready = editingChord.isCustom && chordPrefs?.[prefKey] == null;
+    const followsAlready = editingChord.isCustom && chordPref(chordPrefs, instrument, editingChord.originalName) == null;
     if (chord.name === editingChord.originalName && !followsAlready && chordPrefs?.[prefKey] !== shapeKey(chord)) {
       onChordPrefsChange?.({ ...chordPrefs, [prefKey]: shapeKey(chord) });
     }
@@ -316,14 +316,15 @@ export default function SongChordPanel({ text, semitones = 0, useFlats = false, 
   function handleDeleteCustom(name, frets) {
     const key = frets.join(',');
     setCustomChords(mutateCustomChords(instrument, cur =>
-      cur.filter(c => !(c.name === name && c.frets.join(',') === key))));
+      cur.filter(c => !(chordId(c.name) === chordId(name) && c.frets.join(',') === key))));
     // The editor shows the shapes its AI tools added this session through
     // extraCustomChords as well. Gone from the library but still in that list,
     // a deleted shape stayed on screen until the editor was left (Howard,
     // 2026-11-17), so the editor is told to drop it too.
     onCustomRemoved?.(name, frets);
     const next = { ...chordPrefs };
-    delete next[chordPrefKey(instrument, name)];
+    const before = chordPrefKey(instrument, '');
+    for (const k of Object.keys(next)) if (k.startsWith(before) && chordId(k.slice(before.length)) === chordId(name)) delete next[k];
     onChordPrefsChange?.(next);
   }
 
