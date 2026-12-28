@@ -49,6 +49,20 @@ async function reconnect(okNow) {
   goToGoogle({ quiet: true });
 }
 
+const lately = () => (driveState().restarts || []).filter(t => Date.now() - t < RESTART_MS);
+
+/** Start Cue again to free the library. A reload first. If that was tried
+ *  lately, to Google and straight back instead: Safari can take Cue for a page
+ *  that is asleep and let it at nothing, and it keeps thinking so through any
+ *  number of reloads, until Cue comes back from another site and is given a
+ *  fresh start (WebKit bug 324058, tried in its own engine 2026-12-28). */
+export async function startAgain() {
+  const again = lately().length > 0 && !driveState().needTap;
+  setDrive({ restarted: Date.now(), restarts: [...lately(), Date.now()] });
+  if (again && location.pathname === '/' && !location.search && await googleReachable()) goToGoogle({ quiet: true });
+  else location.reload();
+}
+
 export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded }) {
   const now = useRef({});
   now.current = { ready, inLibrary, presenting, onLoaded };
@@ -63,12 +77,10 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
       // library can stick again as the rest of it goes in, and starting again is
       // what clears it (2026-12-28), but it mustn't go round for ever.
       reload: () => {
-        const lately = (driveState().restarts || []).filter(t => Date.now() - t < RESTART_MS);
         if (!now.current.inLibrary || now.current.presenting || libraryHeld() || !nothingOpen() || !nothingTicked()
           || document.visibilityState !== 'visible' || Date.now() - lastTouch < TOUCHED_MS || Date.now() - lastWriteAt() < IMPORT_MS
-          || lately.length >= RESTARTS) return false;
-        setDrive({ restarted: Date.now(), restarts: [...lately, Date.now()] });
-        location.reload();
+          || lately().length >= RESTARTS) return false;
+        startAgain();
         return true;
       },
     });

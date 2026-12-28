@@ -5,7 +5,7 @@ import GetSongsBack from './GetSongsBack.jsx';
 import { driveAvailable, driveState, onDriveState, setDrive, signedIn, disconnect, listBackups } from '../lib/drive.js';
 import { driveStatus, onDriveStatus, setStatus, sync, choose, combineBoth, bringBack, deviceName } from '../lib/driveSync.js';
 import { dropHeldPdfs } from '../utils/storage.js';
-import { connectDrive } from '../hooks/useDriveBackup.js';
+import { connectDrive, startAgain } from '../hooks/useDriveBackup.js';
 import { whenWords, longWords } from '../utils/drivePlan.js';
 import { FIRST_SONGS } from '../utils/backupReminder.js';
 
@@ -35,13 +35,13 @@ const lastSynced = (drive) => {
   return Date.now() - at < 60000 ? 'Synced just now.' : `Last synced ${whenWords(at)}.`;
 };
 
-const STUCK = 'Cue can’t save to the library on this device just now, and keeps trying. Don’t change anything until this message goes; your songs are safe.';
+const STUCK = 'Cue can’t save to the library on this device just now, and keeps trying. Don’t change anything until this message goes; your songs are safe. If it stays, close Cue fully and open it again.';
 
 /** The Backup menu's Google Drive line: what a tap does now, and how it stands. */
 export function driveLine(drive, status) {
   const now = 'Sync with Google Drive now';
   if (status.doing) return { action: now, note: working(status), busy: true };
-  if (status.stuck) return { action: 'Reload Cue', note: STUCK, warn: true, run: () => location.reload() };
+  if (status.stuck) return { action: 'Reload Cue', note: STUCK, warn: true, run: startAgain };
   if (drive.needTap) return { action: 'Sign in to Google', note: 'Google Drive Sync has stopped until you sign in again.', warn: true, run: connectDrive };
   if (status.ask) return { action: 'Choose a library…', note: status.chosen && status.error ? `That didn’t finish: ${status.error.message}` : 'Google Drive Sync is waiting for you to choose which library to keep.', warn: true, run: () => setStatus({ askLater: false }) };
   if (!signedIn()) return { action: 'Reconnect to Google Drive', note: status.error?.message || lastSynced(drive), warn: !!status.error, run: connectDrive, stays: true };
@@ -205,7 +205,7 @@ export function DriveLine({ dark }) {
     text = working(status); bar = true;
     if (stuck) { text += ' This is taking longer than it should. You can reload Cue to start again; your songs are safe.'; button = ['Reload', () => location.reload()]; }
   }
-  else if (status.stuck) { text = STUCK; button = ['Reload', () => location.reload()]; }
+  else if (status.stuck) { text = STUCK; button = ['Reload', startAgain]; }
   else if (drive.needTap) { text = 'Google Drive Sync has stopped until you sign in to Google again.'; button = ['Sign in', connectDrive]; }
   else if (status.ask && status.askLater && status.chosen && status.error) { text = `That didn’t finish, and nothing here was changed. ${status.error.message}`; button = ['Choose…', () => setStatus({ askLater: false, error: null })]; }
   else if (status.ask && status.askLater) { text = 'Google Drive Sync is waiting for you to choose which library to keep.'; button = ['Choose…', () => setStatus({ askLater: false })]; }
