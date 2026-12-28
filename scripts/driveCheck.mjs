@@ -48,16 +48,19 @@ async function device(name, drive) {
       if (stop) throw new Error('closed');
     }).catch(() => {}),
     // An unfinished read, as Safari can leave one, until let go.
-    jam: async () => {
+    // `other`: in another window, out of this one's reach.
+    jam: async (other) => {
       st.patience.tick = 30;
-      const tx = (await st.getDB()).transaction(['songs', 'pdfs']);
+      const db = other ? await (await import('idb')).openDB('cue-db') : await st.getDB();
+      const tx = db.transaction(['songs', 'pdfs']);
       let on = true;
       s.setDriveHost({ reload: () => { reloads++; return true; } });
-      (async () => { while (on) await tx.objectStore('songs').count(); })();
+      (async () => { while (on) await tx.objectStore('songs').count(); })().catch(() => {});
       setTimeout(() => { on = false; }, 1500);
     },
     reloads: () => reloads,
     canWrite: () => st.canWrite(),
+    stuck: () => driveState(),
     quiet: (ms) => { waits.quiet = ms; },
     reopen: () => setDrive({}),
     unsaved: () => s.unsaved(),
@@ -537,12 +540,19 @@ async function main() {
         ctl.half = null; await b.sync();
         check('and the next look has it', [(await b.state()).songs.includes('one'), (await b.state()).error], [true, null]);
       }),
-      // The library held by a read that never ended: nothing changed, Cue
+      // Held by a read of this window's own: let go, and the change arrives.
+      pair(async ({ a, b }) => {
+        await a.song({ id: 'one' }); await a.sync();
+        await b.jam(); await b.sync();
+        const x = await b.state(), s = await b.stuck();
+        check('a stuck read of ours is let go, with no reload', [x.songs.includes('one'), x.error, await b.reloads(), s.stuckFreed, /^reading .*songs/.test(s.stuckBy)], [true, null, 0, true, true]);
+      }),
+      // The library held from another window: nothing changed, Cue
       // starts again, and further looks only ask for that.
       pair(async ({ a, b }) => {
         await a.song({ id: 'one' }); await a.sync();
         check('a library that can be written to', await b.canWrite(), true);
-        await b.jam(); await b.sync();
+        await b.jam(true); await b.sync();
         const n = await b.reloads(); await b.sync();
         check('one that can’t: Cue starts again', [n, await b.reloads()], [1, 2]);
         await new Promise(done => setTimeout(done, 1700));

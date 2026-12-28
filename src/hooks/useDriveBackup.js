@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { driveState, setDrive, signedIn, driveAvailable, goToGoogle, googleReachable, dropPaused, DRIVE_KEY } from '../lib/drive.js';
-import { sync, unsaved, newerInDrive, libraryHeld, lookOver, setDriveHost, setStatus } from '../lib/driveSync.js';
+import { sync, unsaved, newerInDrive, libraryHeld, libraryFree, lookOver, setDriveHost, setStatus } from '../lib/driveSync.js';
 import { lastWriteAt } from '../utils/storage.js';
 import { onChordLibraryChange } from '../utils/chordStorage.js';
 
@@ -97,9 +97,12 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
         return;
       }
       beat();
-      if (paused) dropPaused();
+      const mayLeave = unseen || (hiddenAt && Date.now() - hiddenAt > AWAY_MS);
+      // A pause is what seems to leave a read unfinished: see to it now, before
+      // a song you save has to wait behind it.
+      if (paused) { dropPaused(); if (driveState().on) libraryFree().catch(() => {}).then(() => look(mayLeave)); }
+      else look(mayLeave);
       paused = false;
-      look(unseen || (hiddenAt && Date.now() - hiddenAt > AWAY_MS));
       unseen = false;
     };
     lookOver().catch(() => {}).then(() => look(true));

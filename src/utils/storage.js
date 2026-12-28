@@ -1,4 +1,4 @@
-import { openDB } from 'idb';
+import { openDB, unwrap, wrap } from 'idb';
 import { sanitizeMetadata } from './songMetadata.js';
 import { bookNamed, booksFromSources, removeBookPlan, booksOf, inBook, placeIn } from './books.js';
 
@@ -32,12 +32,29 @@ function setDbWait(v) {
   window.dispatchEvent(new Event('cue:db-wait'));
 }
 
+// Every read and write under way, oldest first, so that one which never ends can
+// be told apart and let go (canWrite).
+const _going = new Set();
+function watch(database) {
+  const raw = unwrap(database), start = raw.transaction;
+  raw.transaction = (...args) => {
+    const tx = start.apply(raw, args);
+    const since = Date.now(), over = () => _going.delete(entry);
+    const entry = { tx, since };
+    _going.add(entry);
+    tx.addEventListener('complete', over);
+    tx.addEventListener('abort', over);
+    return tx;
+  };
+  return database;
+}
+
 // Exported so that annotation utilities (annotations.js) can share the same
 // connection rather than opening a competing one at a different version.
 export async function getDB() {
   if (!_db) {
     const slow = setTimeout(() => setDbWait('blocked'), SLOW_OPEN_MS);
-    _db = await openDB(DB_NAME, DB_VERSION, {
+    _db = watch(await openDB(DB_NAME, DB_VERSION, {
       upgrade(database) {
         if (!database.objectStoreNames.contains('songs')) {
           database.createObjectStore('songs', { keyPath: 'id' });
@@ -70,7 +87,9 @@ export async function getDB() {
       },
       blocked() { setDbWait('blocked'); },
       blocking() { setDbWait('blocking'); },
-    }).finally(() => clearTimeout(slow));
+      // The browser dropped the connection: the next use opens another.
+      terminated() { _db = null; _going.clear(); },
+    }).finally(() => clearTimeout(slow)));
     if (_dbWait === 'blocked') setDbWait(null);
     await migrateFromLocalStorage(_db);
     await runMigrations(_db);
@@ -665,8 +684,32 @@ export async function listPdfIds() {
 // (Cue paused in the background, it seems), and every write after it then waits
 // for ever, with nothing said: "Putting your library in place…" until Cue was
 // reloaded (Howard's Mac, 2026-12-27). Counted in ticks, so time asleep is one.
+//
+// A read of ours that is in the way is let go, and then it can be. Only reads:
+// a write given up is something lost. `stuck.by` says what was in the way, or
+// null if it was nothing of this window's: another Cue tab, then.
 export const patience = { tick: 1000, ticks: 6 };
+export const stuck = { at: null, by: null, freed: false };
 export async function canWrite() {
+  await getDB();
+  const before = [..._going];
+  if (await tryWrite()) return true;
+  const still = before.filter(g => _going.has(g));
+  const what = ({ tx, since }) => `${tx.mode === 'readonly' ? 'reading' : 'writing'} ${[...tx.objectStoreNames].join(', ')} for ${Math.round((Date.now() - since) / 1000)} s`;
+  Object.assign(stuck, { at: Date.now(), by: still.length ? what(still[0]) : null, freed: false });
+  // As far as the first write: what comes after that is only waiting for it.
+  const write = still.findIndex(g => g.tx.mode !== 'readonly');
+  const reads = write < 0 ? still : still.slice(0, write);
+  if (!reads.length) return false;
+  for (const g of reads) {
+    _going.delete(g);
+    wrap(g.tx).done.catch(() => {});
+    try { g.tx.abort(); } catch { /* already over */ }
+  }
+  stuck.freed = await tryWrite();
+  return stuck.freed;
+}
+async function tryWrite() {
   const tx = (await getDB()).transaction(LIBRARY, 'readwrite');
   tx.objectStore('songs').count().catch(() => {});
   let timer = null;

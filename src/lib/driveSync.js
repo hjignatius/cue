@@ -5,7 +5,7 @@
 // separate files beside it, named in `drivePdfs` by fingerprint: a PDF goes up
 // once however many backups mention it.
 import { APP_VERSION, isNewerVersion } from '../utils/appVersion.js';
-import { loadSongs, loadSets, loadBooks, loadPdfBlob, listPdfIds, holdPdf, heldPdfs, loadHeldPdf, placePdf, placedPdfs, canWrite, replaceLibrary, SCHEMA_VERSION } from '../utils/storage.js';
+import { loadSongs, loadSets, loadBooks, loadPdfBlob, listPdfIds, holdPdf, heldPdfs, loadHeldPdf, placePdf, placedPdfs, canWrite, stuck, replaceLibrary, SCHEMA_VERSION } from '../utils/storage.js';
 import { loadAllAnnotations, flushAllAnnotationQueues } from '../utils/annotations.js';
 import { chordLibrarySnapshot, TRANSFER_INSTRUMENTS } from '../utils/fileIO.js';
 import { loadCustomChords, saveCustomChords, saveHiddenChords } from '../utils/chordStorage.js';
@@ -220,6 +220,14 @@ function checked(data) {
   return data;
 }
 
+// Whether the library can be written to, freeing it if need be. What was in the
+// way is remembered for Settings.
+export async function libraryFree() {
+  const was = stuck.at, ok = await canWrite();
+  if (stuck.at !== was) setDrive({ stuckAt: stuck.at, stuckBy: stuck.by, stuckFreed: ok });
+  return ok;
+}
+
 // All or nothing. Everything, PDFs included, is on this device before anything
 // here changes, and then it changes in one step (storage.js, replaceLibrary).
 // `expect` is this library's print when loading was decided: if you changed
@@ -256,8 +264,8 @@ async function putInPlace(data, expect, asked) {
   const stale = need.map(([id]) => id).filter(id => here.has(id) && !arrived.has(id) && !done.has(id));
 
   setStatus({ placing: true });
-  // Before anything is changed: starting Cue again is the only cure.
-  if (!(await canWrite())) throw new DriveError('Cue can’t get into the library on this device. Reload Cue to carry on; your songs are safe. If it happens again, close any other Cue tabs or windows.', 'stuck');
+  // Before anything is changed: if Cue can't free it, starting again is the cure.
+  if (!(await libraryFree())) throw new DriveError('Cue can’t get into the library on this device. Reload Cue to carry on; your songs are safe. If it happens again, close any other Cue tabs or windows.', 'stuck');
   await flushAllAnnotationQueues();
   if ((await snapshot()).print !== expect) throw new DriveError('Your library changed while the other was loading.', 'changed');
   if (held || !host.mayLoad(asked)) throw new DriveError('Waiting until you’re back in the Library.', 'busy');
@@ -289,7 +297,8 @@ let running = null, looking = false, missed = false;
 // The library can't be written to until Cue starts again (canWrite).
 let jammed = false;
 async function run(job, { wait = false, look = false } = {}) {
-  if (jammed) { host.reload(); return false; }
+  // If it isn't the moment, carry on: saving only reads the library.
+  if (jammed) { if (host.reload()) return false; jammed = false; }
   // What you pressed waits its turn; a routine look needn't if one is under way.
   // The save made as you leave Cue isn't one: an iPad freezes it, and coming
   // back used to find it "busy" and never look (2026-12-27).
@@ -312,7 +321,6 @@ async function run(job, { wait = false, look = false } = {}) {
         if (['offline', 'paused'].includes(err?.code)) lookAgain(120000);
         if (err?.code === 'stuck') {
           jammed = true;
-          setDrive({ stuckAt: Date.now() });
           // Not the moment: it asks again, and the line has a button meanwhile.
           if (host.reload()) return false;
           lookAgain();
