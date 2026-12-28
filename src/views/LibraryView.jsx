@@ -398,15 +398,14 @@ function SharedWithMeRow({ share, dark, border, subtitle, onOpen, onPassOn, onRe
       >
         <Share size={17} />
       </button>
-      {onRemove && (
-        <button
-          onClick={onRemove}
-          className="opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 p-1 rounded text-gray-400 hover:text-red-500 dark:hover:text-red-400 transition-all"
-          title="Remove from Shared with me"
-        >
-          <Trash2 size={19} />
-        </button>
-      )}
+      <button
+        onClick={onRemove}
+        className="opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 p-1 rounded text-gray-400 hover:text-red-500 dark:hover:text-red-400 transition-all"
+        title="Remove from Shared with me"
+        aria-label="Remove from Shared with me"
+      >
+        <Trash2 size={19} />
+      </button>
     </div>
   );
 }
@@ -1393,6 +1392,7 @@ function SetsColumn({ sets, songs, annotatedIds, books = [], activeSetId, onSele
                 subtitle="Shared with me"
                 onOpen={() => navigate(`/shared/${share.token}`)}
                 onPassOn={() => setPassOnShare(share)}
+                onRemove={() => removeShare(share.token)}
               />
             ))}
           </>
