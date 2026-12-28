@@ -2,8 +2,8 @@
 //
 // WHY separate from AnnotationCanvas: a text song is one continuous column, so
 // that canvas anchors ink to the column (nx + absolute y). A PDF is drawn TWO
-// different ways — fit-to-width in scroll mode, fit-whole-page (centred) in Full
-// Page mode — so screen-anchored ink drifts when you switch. Here every stroke is
+// different ways — fit-to-width in scroll mode, whole or fit-to-width and centred
+// in Full Page mode — so screen-anchored ink drifts when you switch. Here every stroke is
 // tied to a PAGE and stored normalised (0..1) within that page's box, then mapped
 // back to wherever that page is currently drawn. Same ink, both layouts.
 //

@@ -15,7 +15,8 @@ let scratch = null;
  * The strips of a page that have something on them, top to bottom, as
  * [{ top, bottom }] from 0 to 1. `data` is RGBA pixels. A row is blank when
  * almost nothing on it differs from the paper; the outer edges don't count,
- * where a scan has shadows and a page its border.
+ * where a scan has shadows and a page its border. A page number alone at the
+ * foot is left out.
  */
 export function inkBands(data, w, h) {
   const lum = (i) => (data[i] * 3 + data[i + 1] * 6 + data[i + 2]) / 10;
@@ -28,13 +29,25 @@ export function inkBands(data, w, h) {
   const least = Math.max(2, Math.round(h * 0.003));   // a thinner gap is inside a line
   const bands = [];
   for (let y = 0; y < h; y++) {
-    let ink = 0;
-    for (let x = from; x < to && ink <= allowed; x++) if (Math.abs(lum((y * w + x) * 4) - paper) > 56) ink++;
+    let ink = 0, left = w, right = 0;
+    for (let x = from; x < to; x++) {
+      if (Math.abs(lum((y * w + x) * 4) - paper) <= 56) continue;
+      ink++;
+      if (x < left) left = x;
+      right = x;
+    }
     if (ink <= allowed) continue;
     const last = bands[bands.length - 1];
-    if (last && y - last.bottom < least) last.bottom = y + 1;
-    else bands.push({ top: y, bottom: y + 1 });
+    if (last && y - last.bottom < least) {
+      last.bottom = y + 1;
+      last.left = Math.min(last.left, left);
+      last.right = Math.max(last.right, right);
+    } else bands.push({ top: y, bottom: y + 1, left, right });
   }
+  // A page number by itself at the foot of the page isn't worth a press: a
+  // short mark, right at the bottom, with a clear space above it.
+  const foot = bands[bands.length - 1], above = bands[bands.length - 2];
+  if (above && foot.right - foot.left < w * 0.08 && foot.top > h * 0.88 && foot.top - above.bottom > h * 0.03) bands.pop();
   return bands.map(b => ({ top: b.top / h, bottom: b.bottom / h }));
 }
 

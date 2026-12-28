@@ -14,11 +14,12 @@ function check(label, got, want) {
 
 // --- Telling ink from paper
 const W = 200, H = 400;
-function picture(paper, ink, rows, { edge = false, specks = false } = {}) {
+function picture(paper, ink, rows, { edge = false, specks = false, foot = null } = {}) {
   const d = new Uint8ClampedArray(W * H * 4).fill(255);
   const put = (x, y, v) => { for (let c = 0; c < 3; c++) d[(y * W + x) * 4 + c] = v; };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) put(x, y, paper);
   for (const [a, b] of rows) for (let y = a; y < b; y++) for (let x = 40; x < 150; x += 3) put(x, y, ink);
+  if (foot) for (let y = foot[0]; y < foot[1]; y++) for (let x = 95; x < 95 + foot[2]; x += 2) put(x, y, ink);
   if (edge) for (let y = 0; y < H; y++) for (let x = 0; x < 6; x++) put(x, y, ink);
   if (specks) for (let y = 0; y < H; y += 9) put(77, y, ink);
   return inkBands(d, W, H).map(b => [Math.round(b.top * H), Math.round(b.bottom * H)]);
@@ -29,6 +30,9 @@ check('white on black', picture(0, 255, rows), rows);
 check('grey paper', picture(190, 40, rows), rows);
 check('a shadow down the edge', picture(240, 20, rows, { edge: true }), rows);
 check('specks from a scanner', picture(240, 20, rows, { specks: true }), rows);
+check('a page number at the foot is left out', picture(255, 0, rows, { foot: [370, 376, 10] }), rows);
+check('a last line of words there is not', picture(255, 0, rows, { foot: [370, 376, 90] }), [...rows, [370, 376]]);
+check('nor a short mark close under the music', picture(255, 0, [[50, 90], [330, 362]], { foot: [368, 374, 10] }), [[50, 90], [330, 362], [368, 374]]);
 check('an empty page', picture(255, 0, []), []);
 
 // --- Stopping. A sheet of systems 200 high, each a staff, a 10 gap, its words;

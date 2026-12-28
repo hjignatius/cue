@@ -700,6 +700,26 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   const pdfOpenedAt   = useRef(0);
   const pdfHeldTurn   = useRef(0);
   const pdfLastPageOf = useRef(null);
+  // A Full Page PDF page too big for the screen is moved down it a screenful at
+  // a time (pdfScreen). pdfBig says this one is. pdfDrawing is when a page began
+  // being drawn, 0 once it's up; pdfPresses are those made meanwhile, answered
+  // then; pdfLandEnd is a page gone back to, which opens at its last screen.
+  const [pdfBig, setPdfBig]     = useState(false);
+  const [pdfDrawn, setPdfDrawn] = useState(0);
+  const pdfDrawing = useRef(0);
+  const pdfPresses = useRef([]);
+  const pdfLandEnd = useRef(false);
+  const pdfPageNow = useRef(1);
+  pdfPageNow.current = pdfPage;
+  const showPdfPage = useCallback((n, atEnd = false) => {
+    if (n === pdfPageNow.current) { if (pdfDrawing.current) pdfLandEnd.current = atEnd; return; }
+    pdfLandEnd.current = atEnd;
+    pdfDrawing.current = performance.now();
+    pagingTargetRef.current = null;
+    cancelAnimationFrame(pageAnimRef.current);
+    pdfPageNow.current = n;
+    setPdfPage(n);
+  }, []);
   const previousToLast = previousLands === 'last';
 
   // The song's own width, in characters — what it actually needs rather than the
@@ -937,6 +957,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   const onSheetWheel = useCallback(() => { if (peekNowRef.current()) return; if (!heldByLeader()) takeOverFromGlide(); }, [heldByLeader, takeOverFromGlide]);
   const onSheetTouchStart = useCallback(() => { if (followingRef.current) peekNowRef.current(); else takeOverFromGlide(); }, [takeOverFromGlide]);
   const onSheetTouchMove = useCallback(() => { if (followingRef.current && !peekNowRef.current()) nudge(); }, [nudge]);
+  const sheetHandlers = { onWheel: onSheetWheel, onTouchStart: onSheetTouchStart, onTouchMove: onSheetTouchMove };
   // A song change resets the destination and cancels any glide — the new song
   // loads at its top (an instant cut). PDF paging resets to page 1.
   useEffect(() => {
@@ -949,6 +970,10 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     setPdfCount(opening ? null : 1);
     pdfOpenedAt.current = performance.now();
     pdfHeldTurn.current = 0;
+    pdfDrawing.current = opening ? performance.now() : 0;
+    pdfPresses.current = [];
+    pdfLandEnd.current = false;
+    setPdfBig(false);
   }, [index, songIsPdf, mode]);
 
   // Pedal paging: move within the current song by ~one screenful (dir 1 = down,
@@ -1053,39 +1078,88 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   // skip the song. An iPad takes long enough for this to matter. The wait has a
   // limit, so a PDF that never finishes opening can't leave the button dead.
   // Previous to the top needs no wait: a song that has just opened is on page 1.
+  // One screenful within the page of a Full Page PDF, to a clean stop
+  // (pdfStops.js). False when there is no more of the page that way, or it is
+  // shown whole: the caller then turns it. A press made while the page is being
+  // drawn waits for it, `tap` saying which kind it was.
+  const pdfScreen = useCallback((dir, tap = false) => {
+    const el = scrollRef.current;
+    if (!el) return false;
+    if (pdfDrawing.current && performance.now() - pdfDrawing.current < PDF_OPEN_WAIT_MS) {
+      if (pdfPresses.current.length < 5) pdfPresses.current.push({ dir, tap });
+      return true;
+    }
+    const view = el.clientHeight, max = el.scrollHeight - view, step = Math.round(view * 0.9);
+    const from = pagingTargetRef.current ?? el.scrollTop;
+    if (max <= 1 || (dir < 0 && from <= 0) || (dir > 0 && from >= max - 1)) return false;
+    const bands = bandsIn(el), where = { at: from, view, max, step };
+    const stop = dir > 0 ? nextStop(bands, where) : previousStop(bands, where);
+    if (stop === 'end') return false;
+    const target = stop ?? Math.max(0, Math.min(max, from + dir * step));
+    if (glideMs <= 0) { el.scrollTop = target; return true; }
+    pagingTargetRef.current = target;
+    animatePageTo(el, target);
+    armPagingIdleReset();
+    return true;
+  }, [glideMs, animatePageTo, armPagingIdleReset]);
+
   const pdfAdvance = useCallback((dir) => {
     if ((dir > 0 || previousToLast) && pdfCount === null && performance.now() - pdfOpenedAt.current < PDF_OPEN_WAIT_MS) {
       pdfHeldTurn.current = dir;
       return;
     }
-    const turn = pdfTurn({ dir, page: pdfPage, count: pdfCount ?? 1, index, total, previousToLast });
-    if (turn?.page) setPdfPage(turn.page);
+    if (pdfCount !== null && pdfScreen(dir)) return;
+    const turn = pdfTurn({ dir, page: pdfPageNow.current, count: pdfCount ?? 1, index, total, previousToLast });
+    if (turn?.page) showPdfPage(turn.page, dir < 0);
     else if (turn) crossTo(turn);
-  }, [pdfPage, pdfCount, index, total, previousToLast, crossTo]);
+  }, [pdfCount, index, total, previousToLast, crossTo, pdfScreen, showPdfPage]);
 
-  // The PDF on screen has opened: start it on the right page, then make any
-  // press that was waiting. A song that can't open reports one page, so that
-  // press still moves on past it.
+  // The PDF on screen has opened: start it on the right page. Any press that was
+  // waiting is made once that page is up (pdfPageUp).
   const pdfReady = useCallback((count) => {
     setPdfCount(count);
     const toLast = pdfLastPageOf.current === song?.id;
     pdfLastPageOf.current = null;
     const held = pdfHeldTurn.current;
     pdfHeldTurn.current = 0;
-    const turn = held ? pdfTurn({ dir: held, page: toLast ? count : 1, count, index, total, previousToLast }) : null;
-    if (turn?.page) setPdfPage(turn.page);
-    else if (turn) crossTo(turn);
-    else if (toLast) setPdfPage(count);
-  }, [song?.id, index, total, previousToLast, crossTo]);
+    if (held) pdfPresses.current.unshift({ dir: held, tap: false });
+    if (toLast) showPdfPage(count, true);
+  }, [song?.id, showPdfPage]);
+
+  // A page is on screen (0: the song can't open, and counts as one page, so a
+  // press still moves on past it).
+  const pdfPageUp = useCallback((n) => {
+    if (n && n !== pdfPageNow.current) return;       // turned again meanwhile
+    const el = scrollRef.current;
+    const max = el ? el.scrollHeight - el.clientHeight : 0;
+    if (n && pdfLandEnd.current && max > 1) {
+      el.scrollTop = previousStop(bandsIn(el), { at: Infinity, view: el.clientHeight, max, step: Math.round(el.clientHeight * 0.9) }) ?? max;
+    }
+    pdfLandEnd.current = false;
+    pdfDrawing.current = 0;
+    setPdfBig(max > 1);
+    setPdfDrawn(t => t + 1);
+  }, []);
 
   // PDF tap zones: pure page turn for manual reading — clamp at the ends (tapping
   // never jumps you into another song; the ◀/▶ buttons or the pedal do that).
   const pdfTapTurn = useCallback((dir) => {
-    setPdfPage(p => Math.max(1, Math.min(pdfCount ?? 1, p + dir)));
-  }, [pdfCount]);
+    if (pdfScreen(dir, true)) return;
+    showPdfPage(Math.max(1, Math.min(pdfCount ?? 1, pdfPageNow.current + dir)), dir < 0);
+  }, [pdfCount, pdfScreen, showPdfPage]);
+
+  // The presses that waited, in order. One that turns the page leaves the rest
+  // waiting for the next.
+  useEffect(() => {
+    while (pdfPresses.current.length && !pdfDrawing.current) {
+      const { dir, tap } = pdfPresses.current.shift();
+      if (tap) pdfTapTurn(dir); else pdfAdvance(dir);
+    }
+  }, [pdfDrawn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The single within-song advance seam, driven by advanceMode (Full Page flag),
-  // not by type. A Full Page PDF turns its pages (pdfAdvance). Everything else
+  // not by type. A Full Page PDF turns its pages, each a screenful at a time when
+  // it's too big for the screen (pdfAdvance). Everything else
   // moves a screenful at a time (pageStep): a chart has no pages of its own, so
   // on Full Page a screenful is its page. (It used to count as one page however
   // long it was, and Next skipped the rest of the song — fixed 2026-12-27.)
@@ -1402,8 +1476,13 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     if (!song) return;
     const now = performance.now();
     const p = { songId: song.id, index, key: song.displayKey || null, t: Date.now() };
-    if (songIsPdf && mode === 'page') p.page = pdfPage;
-    else {
+    // Which page, and on one too big for the screen, how far down it: followers
+    // on Full Page see the page whole, and one who is scrolling goes there.
+    if (songIsPdf && mode === 'page') {
+      p.page = pdfPage;
+      const at = pdfBig && !pdfDrawing.current ? placeNow() : null;
+      if (at != null) { p.at = at; p.v = 0; sent.current = { at, v: 0, when: now }; }
+    } else {
       const at = placeNow();
       if (at != null) {
         p.at = at;
@@ -1419,14 +1498,14 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       }
     }
     send('pos', p);
-  }, [song, index, songIsPdf, mode, pdfPage, placeNow, endNow, send]);
+  }, [song, index, songIsPdf, mode, pdfPage, pdfBig, placeNow, endNow, send]);
   sendNowRef.current = sendNow;
   useEffect(() => {
     if (!leading || !live) return undefined;
     trail.current = [];
     sendNowRef.current();
     const look = setInterval(() => {
-      if (songIsPdf && mode === 'page') return;
+      if (songIsPdf && mode === 'page' && (!pdfBig || pdfDrawing.current)) return;
       const now = performance.now();
       const at = placeNow();
       if (at == null) return;
@@ -1436,7 +1515,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     }, 100);
     const beat = setInterval(() => sendNowRef.current(), 2000);
     return () => { clearInterval(look); clearInterval(beat); };
-  }, [leading, live, index, songIsPdf, mode, pdfPage, song?.displayKey, placeNow]);
+  }, [leading, live, index, songIsPdf, mode, pdfPage, pdfBig, song?.displayKey, placeNow]);
 
   // Follower: the leader's key always (it's the key the band is playing in);
   // their song and page while following.
@@ -1450,7 +1529,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     if (at !== index) { goTo(at); return; }
     if (songIsPdf && mode === 'page') {
       const page = p.page ?? (Number.isFinite(p.at) ? Math.floor(Math.max(0, p.at)) + 1 : null);
-      if (page) setPdfPage(Math.max(1, Math.min(pdfCount ?? page, page)));
+      if (page) showPdfPage(Math.max(1, Math.min(pdfCount ?? page, page)));
     }
   }, [posTick, following, index, songIsPdf, mode, pdfCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1634,7 +1713,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     {canFullPage && (
       <RoundButton
         size={panel.button}
-        label={isFullPage ? 'Full Page mode: one page at a time' : 'Scroll mode: continuous scroll'}
+        label={isFullPage ? 'Full Page mode: a page or a screen at a time' : 'Scroll mode: continuous scroll'}
         fill={actionFill}
         active={isFullPage}
         onActivate={toggleFullPage}
@@ -1795,7 +1874,12 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
           Absolute (not padding) so it remains the positioning context the
           children below already expect from `inset-0`. */}
       <div className="absolute inset-y-0 left-0" style={{ right: chordInset }}>
-      {/* PDF in Full Page mode: one page fit-to-screen, tap zones turn pages. */}
+      {/* PDF in Full Page mode: one page at a time, whole or a screenful at a time
+          (whole while following: the leader's place is then always on it).
+          Page-anchored ink lies over it. Always mounted so the ink shows whether
+          or not you're drawing; it's pointer-transparent unless annotating (so
+          the tap zones stay reachable). `page` tells it which page is on screen
+          so it shows that page's strokes and hides the rest. */}
       {songIsPdf && mode === 'page' && (
         <PdfSongView
           songId={song?.id}
@@ -1805,19 +1889,21 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
           onReady={pdfReady}
           onTapPrev={() => { if (!heldByLeader()) pdfTapTurn(-1); }}
           onTapNext={() => { if (!heldByLeader()) pdfTapTurn(1); }}
-          onGoPage={(n) => { if (!heldByLeader()) setPdfPage(n); }}
+          onGoPage={(n) => { if (!heldByLeader()) showPdfPage(n); }}
+          whole={following}
+          scrollRef={scrollRef}
+          onDrawn={pdfPageUp}
+          sheetHandlers={sheetHandlers}
+          annotating={annotating}
           semitones={semitones}
           useFlats={useFlats}
           onChords={onPdfChords} chordShapes={pdfChordShapes}
           dark={dark}
-        />
-      )}
-      {/* Page-anchored ink for a Full Page PDF. Always mounted so the ink shows
-          whether or not you're drawing; it's pointer-transparent unless annotating
-          (so the page tap-zones stay reachable). `page` tells it which page is on
-          screen so it shows that page's strokes and hides the rest. */}
-      {songIsPdf && mode === 'page' && song?.id && !inkOff && (
-        <PdfAnnotationCanvas key={`pdf-${song.id}`} songId={song.id} annotating={annotating} page={pdfPage} dark={dark} onCleared={stopAnnotating} />
+        >
+          {song?.id && !inkOff && (
+            <PdfAnnotationCanvas key={`pdf-${song.id}`} songId={song.id} annotating={annotating} page={pdfPage} dark={dark} onCleared={stopAnnotating} />
+          )}
+        </PdfSongView>
       )}
       {/* PDF in scroll mode: a scrollable stack of pages INSIDE the shared scroll
           container (scrollRef), so manual scroll, pedal screenful-paging, and
@@ -2110,8 +2196,8 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
         }
         onPrev={prev}
         onNext={next}
-        canPrev={mode === 'page' && songIsPdf ? pdfPage > 1 || index > 0 : advancesWithinSong || index > 0}
-        canNext={mode === 'page' && songIsPdf ? pdfCount === null || pdfPage < pdfCount || index < total - 1 : advancesWithinSong || index < total - 1}
+        canPrev={mode === 'page' && songIsPdf ? pdfBig || pdfPage > 1 || index > 0 : advancesWithinSong || index > 0}
+        canNext={mode === 'page' && songIsPdf ? pdfBig || pdfCount === null || pdfPage < pdfCount || index < total - 1 : advancesWithinSong || index < total - 1}
         onFaster={fasterScroll}
         onSlower={slowerScroll}
         canFaster={speedMult < MAX_SPEED}

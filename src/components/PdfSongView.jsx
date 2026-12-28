@@ -8,22 +8,34 @@ import { loadPdfBlob } from '../utils/storage.js';
 import { downloadPdfBlob } from '../lib/pdfSync.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { paintTransposed, printedChords, openSongPdf } from '../utils/pdfChordPaint.js';
+import { readBands, forgetBands } from '../utils/pdfStops.js';
 
-// Renders ONE PDF page fit to the container WIDTH (not continuous scroll) at
-// scale × devicePixelRatio for retina crispness. CONTROLLED: the parent owns the
-// current `page` (1-based) and learns the page count via onReady(numPages).
+// A page at least this near to filling the width when shown whole is shown whole:
+// an upright tablet, or a page printed sideways. Any smaller and it fills the
+// width instead, and is moved down a screen at a time.
+const WHOLE_IS_FINE = 0.8;
+
+// Renders ONE PDF page at scale × devicePixelRatio for retina crispness: whole
+// when that is big enough to read, else as wide as the screen, in a scroller the
+// parent moves (`scrollRef`, a screenful at a time; pdfScreen in
+// PresentationView). `whole` keeps it whole whatever its size: a follower's
+// screen then always has the leader's place on it. CONTROLLED: the parent owns
+// the current `page` (1-based) and learns the page count via onReady(numPages),
+// and that a page is on screen, at its size, via onDrawn(page), 0 for a song
+// that can't open. `children` lie over the page and move with it (the ink).
 //
 // FAIL SOFT: a missing blob or a load/render error shows a clear placeholder and
 // never throws into Present mode. Tap zones (left = previous, right = next) call
 // the parent so page-turn stays unified with the pedal/keyboard handler. A song
 // that can't open counts as one page, so the parent isn't left waiting on it.
 // `semitones`, `useFlats`, `chordShapes` and `onChords` as for PdfPageStack.
-export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady, onTapPrev, onTapNext, onGoPage, semitones = 0, useFlats = false, onChords, chordShapes, dark }) {
+export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady, onTapPrev, onTapNext, onGoPage, semitones = 0, useFlats = false, onChords, chordShapes, dark, whole = false, scrollRef, onDrawn, sheetHandlers, annotating = false, children }) {
   const { user } = useAuth();
   const wrapRef   = useRef(null);
   const canvasRef = useRef(null);
   const docRef    = useRef(null);
   const taskRef   = useRef(null);
+  const shownRef  = useRef(null);                   // which page the canvas was last sized for
   const [status, setStatus] = useState('loading'); // loading | ready | missing | error
   const [renderTick, setRenderTick] = useState(0);  // bump to re-render on resize
   const [reloadKey, setReloadKey] = useState(0);    // bump to re-run the load
@@ -55,7 +67,7 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
       try {
         const blob = await loadPdfBlob(songId);
         if (cancelled) return;
-        if (!blob) { setStatus('missing'); onReady?.(1); return; }
+        if (!blob) { setStatus('missing'); onReady?.(1); onDrawn?.(0); return; }
         const data = new Uint8Array(await blob.arrayBuffer());
         if (cancelled) return;
         const doc = await openSongPdf(data);
@@ -66,7 +78,7 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
         if (onChords) printedChords(doc).then(names => { if (!cancelled) onChords(names); }).catch(() => {});
       } catch (err) {
         console.error('[PdfSongView] failed to load PDF', err);
-        if (!cancelled) { setStatus('error'); onReady?.(1); }
+        if (!cancelled) { setStatus('error'); onReady?.(1); onDrawn?.(0); }
       }
     })();
     return () => {
@@ -85,7 +97,7 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
     return () => ro.disconnect();
   }, []);
 
-  // Render the current page fit-to-width.
+  // Render the current page.
   useEffect(() => {
     if (status !== 'ready') return;
     const doc = docRef.current;
@@ -93,6 +105,7 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
     const wrap = wrapRef.current;
     if (!doc || !canvas || !wrap) return;
     let cancelled = false;
+    forgetBands(canvas);
     (async () => {
       try {
         const pageNum = Math.max(1, Math.min(doc.numPages, page || 1));
@@ -103,14 +116,21 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
         const cssHeight = wrap.clientHeight;
         const rotation = pageRotation(pdfPage, turn + pageTurn(pageTurns, pageNum));
         const base = pdfPage.getViewport({ scale: 1, rotation });
-        // Full Page mode: fit the WHOLE page inside the area (min of width- and
-        // height-fit) so a tall page is never clipped — the entire page shows.
-        const fit = Math.min(cssWidth / base.width, cssHeight / base.height);
+        const wide = cssWidth / base.width;
+        const all  = Math.min(wide, cssHeight / base.height);
+        const fit  = whole || all >= wide * WHOLE_IS_FINE ? all : wide;
         const viewport = pdfPage.getViewport({ scale: fit * dpr, rotation });
+        // A new page starts at its top. The same one at a new size (the tablet
+        // turned) keeps its place.
+        const scroller = scrollRef?.current;
+        const shown = `${songId}|${pageNum}`;
+        const share = scroller && shownRef.current === shown ? scroller.scrollTop / Math.max(1, canvas.offsetHeight) : 0;
+        shownRef.current = shown;
         canvas.width  = Math.floor(viewport.width);
         canvas.height = Math.floor(viewport.height);
         canvas.style.width  = Math.floor(viewport.width / dpr) + 'px';
         canvas.style.height = Math.floor(viewport.height / dpr) + 'px';
+        if (scroller) scroller.scrollTop = share * canvas.offsetHeight;
         try { taskRef.current?.cancel(); } catch { /* ignore */ }
         setLinks([]);
         const ctx = canvas.getContext('2d');
@@ -119,17 +139,21 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
         await task.promise;
         if (cancelled) return;
         await paintTransposed(pdfPage, ctx, viewport, semitones, useFlats, chordShapes);
+        if (cancelled) return;
+        readBands(canvas);     // where a press may stop
+        onDrawn?.(pageNum);
         const found = await pageLinks(doc, pdfPage, viewport);
         if (!cancelled) setLinks(found);
       } catch (err) {
         // The song changed mid-render, so its document has already been closed.
         if (err?.name !== 'RenderingCancelledException' && docRef.current === doc) {
           console.error('[PdfSongView] render failed', err);
+          if (!cancelled) onDrawn?.(0);
         }
       }
     })();
     return () => { cancelled = true; try { taskRef.current?.cancel(); } catch { /* ignore */ } };
-  }, [status, page, renderTick, turn, pageTurns, semitones, useFlats, chordShapes]);
+  }, [status, page, renderTick, turn, pageTurns, semitones, useFlats, chordShapes, whole]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const muted = dark ? 'text-gray-400' : 'text-gray-500';
 
@@ -161,31 +185,36 @@ export default function PdfSongView({ songId, page, turn = 0, pageTurns, onReady
     );
   }
 
+  // Tap zones: left third back, right two-thirds on. They call the parent, so a
+  // tap is unified with the pedal, and they're as long as the page, so a finger
+  // drag on one scrolls. Off while drawing, when a touch beside the page is a
+  // miss, not a page turn.
+  const zone = (label, onTap, place) => (
+    <button
+      type="button" aria-label={label} tabIndex={-1} onClick={onTap}
+      className={`absolute inset-y-0 ${place}`}
+      style={{ background: 'transparent', pointerEvents: annotating ? 'none' : 'auto' }}
+    />
+  );
+
   return (
-    <div ref={wrapRef} className="absolute inset-0 overflow-hidden flex items-start justify-center">
-      {/* The page canvas, fit whole to the screen. data-page lets a page-anchored
-          ink overlay locate it and map strokes to this exact page. */}
-      <div className="relative">
-        <canvas ref={canvasRef} data-page={Math.max(1, Math.min(page || 1, 9999))} className="block" />
-        <PdfLinkLayer links={links} onGoPage={onGoPage} />
+    <div ref={wrapRef} className="absolute inset-0 overflow-hidden">
+      <div ref={scrollRef} {...sheetHandlers} className="absolute inset-0 overflow-x-hidden overflow-y-auto">
+        <div className="relative min-h-full flex items-start justify-center">
+          {/* data-page lets the page-anchored ink find the page and map strokes
+              to it. */}
+          <div className="relative shrink-0">
+            <canvas ref={canvasRef} data-page={Math.max(1, Math.min(page || 1, 9999))} className="block" />
+            <PdfLinkLayer links={links} onGoPage={onGoPage} />
+            {children}
+          </div>
+          {zone('Previous page', onTapPrev, 'left-0 w-1/3')}
+          {zone('Next page', onTapNext, 'right-0 w-2/3')}
+        </div>
       </div>
       {status === 'loading' && (
-        <div className={`absolute inset-0 flex items-center justify-center text-sm ${muted}`}>Loading…</div>
+        <div className={`absolute inset-0 flex items-center justify-center text-sm pointer-events-none ${muted}`}>Loading…</div>
       )}
-      {/* Tap zones: left third = previous page, right two-thirds = next page.
-          They call the parent so page-turn is unified with the pedal handler. */}
-      <button
-        type="button" aria-label="Previous page" tabIndex={-1}
-        onClick={onTapPrev}
-        className="absolute inset-y-0 left-0 w-1/3"
-        style={{ background: 'transparent' }}
-      />
-      <button
-        type="button" aria-label="Next page" tabIndex={-1}
-        onClick={onTapNext}
-        className="absolute inset-y-0 right-0 w-2/3"
-        style={{ background: 'transparent' }}
-      />
     </div>
   );
 }

@@ -232,7 +232,7 @@ export default function MetadataForm({ metadata, onChange, fullPage = false, onF
         <label className="text-xs text-gray-500 uppercase tracking-wide">Display</label>
         <button
           type="button"
-          title="Off = continuous scroll. On = discrete full pages that fit the screen, turned one at a time. Applies to text and PDF songs."
+          title="Off = continuous scroll. On = a page at a time, or a screen at a time when the page is too big to read whole. Applies to text and PDF songs."
           onClick={() => onFullPageChange?.(!fullPage)}
           className={`${fieldHeight} px-4 text-sm rounded-md border transition-colors ${fullPage
             ? 'bg-indigo-600 border-indigo-600 text-white'
