@@ -66,9 +66,44 @@ const manners = {
   terminated() { _db = null; _going.clear(); },
 };
 
+// LEAVING FOR ANOTHER SITE. Safari keeps the page you leave, asleep, and a read
+// it had begun stays begun: everything that wants the same part of the library
+// afterwards waits for it, with nothing to see in the Cue that is open. Cue
+// itself began one as it left, for the ink marks in the Library, so after the
+// trip to Google PDFs went in and then the songs, sets and ink never could
+// (Howard's iPhone, iPad and Mac, 2026-12-28).
+//
+// So before it leaves Cue finishes what it is doing, closes the library, and
+// asks nothing more of it unless it turns out to be staying.
+let _stay = null, _staying = null;
+export function backIn() { _staying?.(); _stay = _staying = null; }
+function shut() {
+  _stay ||= new Promise(done => { _staying = done; });
+  for (const g of [..._going]) {
+    if (g.tx.mode !== 'readonly') continue;      // a write is let finish
+    _going.delete(g);
+    wrap(g.tx).done.catch(() => {});
+    try { g.tx.abort(); } catch { /* already over */ }
+  }
+  _db?.close();
+  _db = null;
+}
+export async function letGo(ms = 3000) {
+  const until = Date.now() + ms;
+  while (_going.size && Date.now() < until) await new Promise(done => setTimeout(done, 50));
+  shut();
+  // Still here: it never left.
+  setTimeout(backIn, 10000);
+}
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('pagehide', (e) => { if (e.persisted) shut(); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) backIn(); });
+}
+
 // Exported so that annotation utilities (annotations.js) can share the same
 // connection rather than opening a competing one at a different version.
 export async function getDB() {
+  if (_stay) await _stay;
   if (!_db) {
     const slow = setTimeout(() => setDbWait('blocked'), SLOW_OPEN_MS);
     _db = watch(await openDB(DB_NAME, DB_VERSION, {

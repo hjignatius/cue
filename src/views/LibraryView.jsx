@@ -2407,7 +2407,9 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
   // this most needs to be right — just back from Present, where the last stroke
   // or a Clear is still in flight — is exactly when an unflushed read gives the
   // previous answer.
+  // Not on the way out: a read begun then can be left unfinished (storage.js, letGo).
   const reloadAnnotated = useCallback(() => {
+    if (document.visibilityState !== 'visible') return;
     flushAllAnnotationQueues().then(() => loadAnnotatedSongIds()).then(setAnnotatedSongIds);
   }, []);
 

@@ -5,6 +5,8 @@ All notable user-facing changes to Cue. The running version is shown under the
 
 ## Unreleased
 
+- **Cue lets go of the library before it goes to Google.** It could leave a read
+  unfinished in the page it left behind, and the library then stuck.
 - After restarting to clear a stuck library, Cue says it is getting back in, and
   shows **Reload** only if that doesn't work.
 - Settings → Data & Account → **Last load** lists the last load from Google
