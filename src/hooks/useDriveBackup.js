@@ -22,7 +22,7 @@ const AGAIN_MS = 20000;
 const ASK_EVERY_MS = 30000;
 const QUIET_MS = 5 * 60000;
 const PAUSED_MS = 3000;    // no tick for this long in the background: Cue was paused
-const TOUCHED_MS = 3000, RESTART_MS = 5 * 60000;
+const TOUCHED_MS = 3000, RESTART_MS = 10 * 60000, RESTARTS = 3;
 const IMPORT_MS = 10000;   // songs written this lately: an import may be going
 
 let lastTouch = 0;
@@ -59,13 +59,15 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
       mayLoad: (asked) => now.current.ready && now.current.inLibrary && (asked || nothingOpen()),
       presenting: () => now.current.presenting,
       loaded: () => now.current.onLoaded(),
-      // What you had on screen comes back with it. Once in a while only: if
-      // starting again didn't cure it, it won't the second time either.
+      // What you had on screen comes back with it. A few times at most: a big
+      // library can stick again as the rest of it goes in, and starting again is
+      // what clears it (2026-12-28), but it mustn't go round for ever.
       reload: () => {
+        const lately = (driveState().restarts || []).filter(t => Date.now() - t < RESTART_MS);
         if (!now.current.inLibrary || now.current.presenting || libraryHeld() || !nothingOpen() || !nothingTicked()
           || document.visibilityState !== 'visible' || Date.now() - lastTouch < TOUCHED_MS || Date.now() - lastWriteAt() < IMPORT_MS
-          || Date.now() - (driveState().restarted || 0) < RESTART_MS) return false;
-        setDrive({ restarted: Date.now() });
+          || lately.length >= RESTARTS) return false;
+        setDrive({ restarted: Date.now(), restarts: [...lately, Date.now()] });
         location.reload();
         return true;
       },
@@ -105,7 +107,7 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
       paused = false;
       unseen = false;
     };
-    lookOver().catch(() => {}).then(() => look(true));
+    lookOver().catch(() => {}).then((on) => { if (on !== false) look(true); });
     const ask = setInterval(async () => {
       const s = driveState(), calm = () => now.current.inLibrary && !now.current.presenting && document.visibilityState === 'visible';
       if (!s.on || s.needTap || !calm()) return;

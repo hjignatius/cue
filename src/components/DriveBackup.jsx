@@ -99,7 +99,7 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
   // Says whether the cure for a stuck library (storage.js, canWrite) is being needed.
   const reloaded = drive.restarted >= drive.stuckAt;
   const stuckEnd = drive.stuckFreed ? ', and Cue freed it.'
-    : drive.stuckFor ? `, and was free again ${longWords(drive.stuckFor)} later${reloaded ? ', after Cue reloaded' : ''}.`
+    : drive.stuckFor ? `, and was free again ${longWords(drive.stuckFor)} later${drive.stuckEnd === 'waited' ? ', without a reload' : drive.stuckEnd ? ', once Cue was reloaded' : ''}.`
       : drive.stuckOpen ? ', and Cue is still trying.' : reloaded ? ', and Cue reloaded to clear it.' : ', and Cue couldn’t free it.';
   const stuckOn = drive.stuckAt ? ` The library on this device got stuck ${whenWords(drive.stuckAt)}${drive.stuckWhy ? ` (${drive.stuckWhy})` : ''}${stuckEnd}` : '';
   return (

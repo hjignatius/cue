@@ -7,7 +7,10 @@ All notable user-facing changes to Cue. The running version is shown under the
 
 - **A stuck library comes back by itself.** While Cue can't save on a device it
   keeps trying, and once it can, the message goes and the sync finishes, without
-  a reload. Settings says how long it lasted.
+  a reload. Settings says how long it lasted, and what cleared it.
+- **Loading a big library is gentler on phones and tablets.** PDFs are put in
+  place one at a time, and if it still sticks, Cue can reload itself up to three
+  times and carry on from where it was.
 
 ## v2.2.4 — 2026-12-28
 

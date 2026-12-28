@@ -601,7 +601,7 @@ async function main() {
         const during = [(await b.screen()).stuck, (await b.stuck()).stuckOpen];
         await new Promise(done => setTimeout(done, 3000));
         const x = await b.stuck();
-        check(`${kind}: free later, and carried on with, unasked`, [during, await own(b), (await b.screen()).stuck, x.stuckOpen, x.stuckFor > 200 && x.stuckFor < 3000], [[true, true], ['one'], false, false, true]);
+        check(`${kind}: free later, and carried on with, unasked`, [during, await own(b), (await b.screen()).stuck, x.stuckOpen, x.stuckFor > 200 && x.stuckFor < 3000, x.stuckEnd], [[true, true], ['one'], false, false, true, 'waited']);
       })),
       // Back from a pause to a library that can’t be written to.
       pair(async ({ b }) => {

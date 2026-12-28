@@ -119,7 +119,7 @@ const suspect = (snap) => inDoubt(snap.songs, snap.goneNow);
 /** As Cue opens, before anything can be added: is the library all here? */
 export async function lookOver() {
   // Stuck when Cue was last open: see whether that is over before relying on it.
-  if (driveState().on && driveState().stuckOpen) await libraryFree();
+  if (driveState().on && driveState().stuckOpen && !(await freeOrRestart())) return false;
   if (driveState().on && !held) inDoubt((await loadSongs()).length, driveState().gone || 0);
 }
 // What was deleted up to this look is dealt with; anything since still counts.
@@ -240,10 +240,10 @@ let freeing = null, again = null;
 export function libraryFree() {
   freeing ||= (async () => {
     clearTimeout(again);
-    const was = stuck.at, ok = await canWrite();
+    const was = stuck.at, waited = status.stuck, ok = await canWrite();
     const { stuckOpen, stuckAt } = driveState();
-    if (stuckOpen) { if (ok) setDrive({ stuckOpen: false, stuckFor: Date.now() - stuckAt }); }
-    else if (stuck.at !== was) setDrive({ stuckAt: stuck.at, stuckWhy: stuckWhy(stuck), stuckFreed: ok, stuckFor: null, stuckOpen: !ok });
+    if (stuckOpen) { if (ok) setDrive({ stuckOpen: false, stuckFor: Date.now() - stuckAt, stuckEnd: waited ? 'waited' : 'reloaded' }); }
+    else if (stuck.at !== was) setDrive({ stuckAt: stuck.at, stuckWhy: stuckWhy(stuck), stuckFreed: ok, stuckFor: null, stuckEnd: null, stuckOpen: !ok });
     if (status.stuck === ok) setStatus({ stuck: !ok });
     if (ok) jammed = false;
     else {
@@ -284,6 +284,11 @@ async function putInPlace(data, expect, asked) {
   const fetching = [...users].filter(([print, ids]) => ids.length || !got.has(print));
   if (fetching.length) {
     const there = fetching.some(([print]) => !got.has(print)) ? await listPdfs() : new Map();
+    // Several come at once, but they are written one at a time: on an iPhone and
+    // an iPad the library stuck right after four at a time had gone in, and only
+    // a reload cleared it (2026-12-28).
+    let last = Promise.resolve();
+    const inTurn = (write) => { const mine = last.then(write); last = mine.catch(() => {}); return mine; };
     // One deleted from Drive by hand can't be had; the song still comes.
     await eachOf(fetching.filter(([print]) => got.has(print) || there.has(print)), async ([print, ids]) => {
       let bytes = got.has(print) ? await loadHeldPdf(print) : null;
@@ -291,8 +296,8 @@ async function putInPlace(data, expect, asked) {
         bytes = await readBytes(there.get(print));
         if (await sha256(bytes) !== print) throw new DriveError('A PDF didn’t arrive whole. Nothing here was changed.', 'failed');
       }
-      if (ids.length) { await placePdf(ids, print, bytes); ids.forEach(id => done.add(id)); }
-      if (!got.has(print) && need.some(([id, p]) => p === print && songsHere.has(id))) { await holdPdf(print, bytes); got.add(print); }
+      if (ids.length) { await inTurn(() => placePdf(ids, print, bytes)); ids.forEach(id => done.add(id)); }
+      if (!got.has(print) && need.some(([id, p]) => p === print && songsHere.has(id))) { await inTurn(() => holdPdf(print, bytes)); got.add(print); }
     });
   }
   const arrived = new Map(need.filter(([id, print]) => songsHere.has(id) && got.has(print)));
