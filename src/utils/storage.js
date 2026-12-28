@@ -612,6 +612,7 @@ export async function clearLibrary() {
 // They were all held at first, and all copied in the swap: hundreds of MB read
 // and written in one step, with no count to show, and an iPad with a big
 // library sat at a moving bar until Cue was reopened (2026-12-27).
+const LIBRARY = ['songs', 'sets', 'books', 'annotations', 'pdfs'];
 const HELD = 'held:', PLACED = 'placed:';
 const isSong = (key) => !String(key).startsWith(HELD) && !String(key).startsWith(PLACED);
 export async function holdPdf(print, bytes) {
@@ -660,6 +661,26 @@ export async function listPdfIds() {
   return (await (await getDB()).getAllKeys('pdfs')).filter(isSong);
 }
 
+// Whether the library can be written to. Safari can leave a read unfinished
+// (Cue paused in the background, it seems), and every write after it then waits
+// for ever, with nothing said: "Putting your library in place…" until Cue was
+// reloaded (Howard's Mac, 2026-12-27). Counted in ticks, so time asleep is one.
+export const patience = { tick: 1000, ticks: 6 };
+export async function canWrite() {
+  const tx = (await getDB()).transaction(LIBRARY, 'readwrite');
+  tx.objectStore('songs').count().catch(() => {});
+  let timer = null;
+  const late = new Promise(done => {
+    let n = 0;
+    timer = setInterval(() => { if (++n >= patience.ticks) done(false); }, patience.tick);
+  });
+  const ok = await Promise.race([tx.done.then(() => true, () => false), late]);
+  clearInterval(timer);
+  // Out of the queue, so what comes after it isn't held up by it as well.
+  if (!ok) { try { tx.abort(); } catch { /* already over */ } }
+  return ok;
+}
+
 // The whole library changed for another in ONE step (driveSync.js): either all
 // of it is there afterwards or none of it is, and the old one stands. Records go
 // in exactly as given, dates and all. `pdfs` is a Map of song id to the bytes of
@@ -670,7 +691,7 @@ export async function replaceLibrary({ songs, sets, books, annotations, pdfs = n
   const havePdfs = await d.getAllKeys('pdfs');
   const stay = new Set(songs.map(s => s.id));
   const drop = new Set(dropPdfs);
-  const tx = d.transaction(['songs', 'sets', 'books', 'annotations', 'pdfs'], 'readwrite');
+  const tx = d.transaction(LIBRARY, 'readwrite');
   const all = [];
   try {
     // Asked for together and waited for once, so nothing can come between them.

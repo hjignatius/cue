@@ -22,6 +22,7 @@ const AGAIN_MS = 20000;
 const ASK_EVERY_MS = 30000;
 const QUIET_MS = 5 * 60000;
 const PAUSED_MS = 3000;    // no tick for this long in the background: Cue was paused
+const TOUCHED_MS = 3000, RESTART_MS = 5 * 60000;
 const IMPORT_MS = 10000;   // songs written this lately: an import may be going
 
 let lastTouch = 0;
@@ -58,6 +59,16 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
       mayLoad: (asked) => now.current.ready && now.current.inLibrary && (asked || nothingOpen()),
       presenting: () => now.current.presenting,
       loaded: () => now.current.onLoaded(),
+      // What you had on screen comes back with it. Once in a while only: if
+      // starting again didn't cure it, it won't the second time either.
+      reload: () => {
+        if (!now.current.inLibrary || now.current.presenting || libraryHeld() || !nothingOpen() || !nothingTicked()
+          || document.visibilityState !== 'visible' || Date.now() - lastTouch < TOUCHED_MS || Date.now() - lastWriteAt() < IMPORT_MS
+          || Date.now() - (driveState().restarted || 0) < RESTART_MS) return false;
+        setDrive({ restarted: Date.now() });
+        location.reload();
+        return true;
+      },
     });
   }, []);
 

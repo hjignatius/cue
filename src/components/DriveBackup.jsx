@@ -21,7 +21,7 @@ const pill = 'min-h-11 pointer-fine:min-h-9 px-4 rounded-full text-sm font-mediu
 function working(status) {
   const n = status.progress ? ` ${status.progress.done.toLocaleString()} of ${count(status.progress.total, 'PDF')}` : '';
   if (status.doing === 'saving') return `Saving to Google Drive…${n}`;
-  if (status.placing) return 'Putting your library in place…';
+  if (status.placing && status.doing === 'loading') return 'Putting your library in place…';
   if (status.doing === 'loading') return `Loading from Google Drive…${n}`;
   return status.doing ? 'Checking Google Drive…' : null;
 }
@@ -75,12 +75,15 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
 
   const ready = signedIn();
   const last = drive.savedAt ? `Last backed up ${whenWords(drive.savedAt)}.` : 'Nothing backed up from here yet.';
+  // Says whether the cure for a stuck library (storage.js, canWrite) is being needed.
+  const stuckOn = drive.stuckAt ? ` The library on this device got stuck ${whenWords(drive.stuckAt)}, and had to be reloaded.` : '';
   return (
     <div className="flex flex-col gap-2">
       <span className={`text-sm ${label}`}>{NAME}</span>
       <p role="status" className={small}>
         {working(status) || (status.ask ? 'Backups are waiting for you to choose which library to keep.' : last)}
         {!status.doing && !ready && !drive.needTap && ' Cue reconnects by itself while you’re in the Library.'}
+        {stuckOn}
       </p>
       {!status.doing && status.error && <p className="text-xs text-red-600 dark:text-red-400">{status.error.message}</p>}
       {drive.needTap && <p className="text-xs text-amber-700 dark:text-amber-300">Google needs you to sign in again.</p>}
@@ -179,7 +182,7 @@ export function DriveLine({ dark }) {
   }
   else if (drive.needTap) { text = 'Google Drive backup has stopped until you sign in to Google again.'; button = ['Sign in', connectDrive]; }
   else if (status.ask && status.askLater) { text = 'Google Drive backup is waiting for you to choose which library to keep.'; button = ['Choose…', () => setStatus({ askLater: false })]; }
-  else if (status.error && !quietError) { text = status.error.message; button = ['Try again', () => sync({ asked: true })]; close = () => setStatus({ error: null }); }
+  else if (status.error && !quietError) { text = status.error.message; button = status.error.code === 'stuck' ? ['Reload', () => location.reload()] : ['Try again', () => sync({ asked: true })]; close = () => setStatus({ error: null }); }
   else if (drive.firstSaved != null) {
     text = `Your library is backed up to Google Drive: ${count(drive.firstSaved, 'song')}. To have it on another device too, connect Google Drive there with the same Google account.`;
     close = () => setDrive({ firstSaved: null });

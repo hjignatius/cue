@@ -31,7 +31,7 @@ async function device(name, drive) {
   const shares = await import('../src/utils/sharedBookmarks.js');
   const ink = await import('../src/utils/annotations.js');
   console.warn = () => {};
-  let may = true, loads = 0;
+  let may = true, loads = 0, reloads = 0;
   s.setDriveHost({ mayLoad: () => may, presenting: () => false, loaded: async () => { loads++; } });
   setDrive({ on: true, device: name, token: { value: `tok-${name}`, until: Date.now() + 3e6 } });
 
@@ -47,6 +47,17 @@ async function device(name, drive) {
       for (const id of ids) { await doIt.song({ id }); if (id === ids[0]) await s.sync({ look: false }); }
       if (stop) throw new Error('closed');
     }).catch(() => {}),
+    // An unfinished read, as Safari can leave one, until let go.
+    jam: async () => {
+      st.patience.tick = 30;
+      const tx = (await st.getDB()).transaction(['songs', 'pdfs']);
+      let on = true;
+      s.setDriveHost({ reload: () => { reloads++; return true; } });
+      (async () => { while (on) await tx.objectStore('songs').count(); })();
+      setTimeout(() => { on = false; }, 1500);
+    },
+    reloads: () => reloads,
+    canWrite: () => st.canWrite(),
     quiet: (ms) => { waits.quiet = ms; },
     reopen: () => setDrive({}),
     unsaved: () => s.unsaved(),
@@ -525,6 +536,17 @@ async function main() {
         check('one that never comes: three tries, then offline, nothing changed', [x.error, ctl.halves, x.songs.includes('one')], ['offline', 3, false]);
         ctl.half = null; await b.sync();
         check('and the next look has it', [(await b.state()).songs.includes('one'), (await b.state()).error], [true, null]);
+      }),
+      // The library held by a read that never ended: nothing changed, Cue
+      // starts again, and further looks only ask for that.
+      pair(async ({ a, b }) => {
+        await a.song({ id: 'one' }); await a.sync();
+        check('a library that can be written to', await b.canWrite(), true);
+        await b.jam(); await b.sync();
+        const n = await b.reloads(); await b.sync();
+        check('one that can’t: Cue starts again', [n, await b.reloads()], [1, 2]);
+        await new Promise(done => setTimeout(done, 1700));
+        check('and nothing here had changed', [(await b.state()).songs.includes('one'), await b.canWrite()], [false, true]);
       }),
       pair(async ({ b }) => { check('placed twice: which one is there can’t be told', await b.placeTwice(), [['x', null], ['y', 'bb']]); }),
       // Disconnected part way: nothing left behind, and nothing of yours taken.
