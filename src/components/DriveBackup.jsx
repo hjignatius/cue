@@ -9,6 +9,7 @@ import { connectDrive } from '../hooks/useDriveBackup.js';
 import { whenWords } from '../utils/drivePlan.js';
 import { FIRST_SONGS } from '../utils/backupReminder.js';
 
+const STUCK_MS = 60000;
 const NAME = 'Google Drive backup & sync';
 
 export const useDrive = () => useSyncExternalStore(onDriveState, driveState);
@@ -20,6 +21,7 @@ const pill = 'min-h-11 pointer-fine:min-h-9 px-4 rounded-full text-sm font-mediu
 function working(status) {
   const n = status.progress ? ` ${status.progress.done.toLocaleString()} of ${count(status.progress.total, 'PDF')}` : '';
   if (status.doing === 'saving') return `Saving to Google Drive…${n}`;
+  if (status.placing) return 'Putting your library in place…';
   if (status.doing === 'loading') return `Loading from Google Drive…${n}`;
   return status.doing ? 'Checking Google Drive…' : null;
 }
@@ -157,12 +159,24 @@ export function DriveLine({ dark }) {
     const t = setTimeout(() => setStatus({ loaded: null }), 12000);
     return () => clearTimeout(t);
   }, [status.loaded]);
+  // Nothing has moved for a minute: say so, with the way out. Until the last
+  // step nothing here has changed, and that step is all or nothing.
+  const [stuck, setStuck] = useState(false);
+  const waiting = status.doing === 'loading', sofar = status.progress?.done;
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setTimeout(() => setStuck(true), STUCK_MS);
+    return () => { clearTimeout(t); setStuck(false); };
+  }, [waiting, sofar, status.placing]);
   if (!drive.on) return null;
 
   let text = null, button = null, close = null, bar = false;
   const quietError = status.error && ['offline', 'signed-out'].includes(status.error.code);
   // Big enough to wait for, so worth showing.
-  if (status.progress || status.doing === 'loading' || (status.doing === 'saving' && status.ask)) { text = working(status); bar = true; }
+  if (status.progress || status.doing === 'loading' || (status.doing === 'saving' && status.ask)) {
+    text = working(status); bar = true;
+    if (stuck) { text += ' This is taking longer than it should. You can reload Cue to start again; your songs are safe.'; button = ['Reload', () => location.reload()]; }
+  }
   else if (drive.needTap) { text = 'Google Drive backup has stopped until you sign in to Google again.'; button = ['Sign in', connectDrive]; }
   else if (status.ask && status.askLater) { text = 'Google Drive backup is waiting for you to choose which library to keep.'; button = ['Choose…', () => setStatus({ askLater: false })]; }
   else if (status.error && !quietError) { text = status.error.message; button = ['Try again', () => sync({ asked: true })]; close = () => setStatus({ error: null }); }

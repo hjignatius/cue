@@ -119,6 +119,11 @@ export class DriveError extends Error {
 // A device that freezes Cue in the background can leave a request that never
 // ends, and everything after it waiting. Files get longer than questions.
 const ASK_MS = 30000, FILE_MS = 10 * 60000;
+// A file on its way down that sends nothing for this long isn't coming: the
+// connection can go quiet without being cut. It used to be waited for the full
+// ten minutes, with the bar still moving (2026-12-27).
+export const waits = { quiet: 15000 };
+const TRIES = 3;
 
 // So whatever was on its way when the device paused Cue is dropped as Cue comes
 // back, and asked for again, rather than waited for: a PDF part way down kept
@@ -126,23 +131,54 @@ const ASK_MS = 30000, FILE_MS = 10 * 60000;
 const going = new Set();
 export function dropPaused() { for (const g of going) { g.paused = true; g.stop.abort(); } }
 
-// `as` reads the answer too ('json', 'arrayBuffer'): the connection can go in
-// the middle of a file as easily as before it.
+// A file, piece by piece, saying each time that something came.
+async function pieces(res, came) {
+  if (!res.body?.getReader) return res.arrayBuffer();
+  const reader = res.body.getReader(), got = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    came();
+    if (done) break;
+    got.push(value);
+    size += value.length;
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const g of got) { out.set(g, at); at += g.length; }
+  return out.buffer;
+}
+
+// A file from Drive. One that goes quiet is asked for afresh, which is all that
+// reloading Cue did for it.
+async function download(id) {
+  for (let left = TRIES - 1; ; left--) {
+    try { return await call(`/drive/v3/files/${id}?alt=media`, {}, 'file'); } catch (err) {
+      if (!err.quiet || !left) throw err;
+    }
+  }
+}
+
+// `as` reads the answer too ('json', or 'file' for its bytes): the connection
+// can go in the middle of a file as easily as before it.
 async function call(url, options = {}, as = null) {
   const value = token();
   if (!value) throw new DriveError('Google Drive needs to reconnect.', 'signed-out');
   let res;
   const g = { stop: new AbortController(), paused: false };
-  const timer = setTimeout(() => g.stop.abort(), options.method === 'PUT' || url.includes('alt=media') ? FILE_MS : ASK_MS);
+  const timer = setTimeout(() => g.stop.abort(), options.method === 'PUT' || as === 'file' ? FILE_MS : ASK_MS);
+  let hush = null, quiet = false;
+  const came = () => { clearTimeout(hush); hush = setTimeout(() => { quiet = true; g.stop.abort(); }, waits.quiet); };
+  if (as === 'file') came();
   going.add(g);
   try {
     res = await fetch(url.startsWith('http') ? url : API + url, { ...options, signal: g.stop.signal, headers: { ...options.headers, Authorization: `Bearer ${value}` } });
-    if (res.ok) return as ? await res[as]() : res;
+    if (res.ok) return as === 'file' ? await pieces(res, came) : as ? await res[as]() : res;
   } catch (err) {
     console.warn('[drive] no answer', err);
     if (g.paused) throw new DriveError('That was interrupted when you left Cue. Please try again.', 'paused');
-    throw new DriveError('Google Drive couldn’t be reached.', 'offline');
-  } finally { clearTimeout(timer); going.delete(g); }
+    throw Object.assign(new DriveError('Google Drive couldn’t be reached.', 'offline'), { quiet });
+  } finally { clearTimeout(timer); clearTimeout(hush); going.delete(g); }
   const body = await res.json().catch(() => null);
   const reason = body?.error?.errors?.[0]?.reason || '';
   console.warn('[drive]', res.status, reason, body?.error?.message);
@@ -264,7 +300,7 @@ export async function createBackup(name, props, json) {
 export async function createPdf(name, print, bytes) {
   return (await create('pdfs', name, 'application/pdf', { cue: 'pdf', print }, bytes)).id;
 }
-export const readJson = (id) => call(`/drive/v3/files/${id}?alt=media`, {}, 'json');
-export const readBytes = (id) => call(`/drive/v3/files/${id}?alt=media`, {}, 'arrayBuffer');
+export const readJson = async (id) => JSON.parse(new TextDecoder().decode(await download(id)));
+export const readBytes = download;
 // To Drive's trash, where it can be got back for 30 days; never deleted outright.
 export const trash = (id) => call(`/drive/v3/files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"trashed":true}' });

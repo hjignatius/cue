@@ -25,7 +25,7 @@ async function device(name, drive) {
   globalThis.fetch = (u, o) => real(String(u).replace('https://www.googleapis.com', drive), o);
 
   const st = await import('../src/utils/storage.js');
-  const { setDrive, driveState, listBackups } = await import('../src/lib/drive.js');
+  const { setDrive, driveState, listBackups, waits } = await import('../src/lib/drive.js');
   const s = await import('../src/lib/driveSync.js');
   const chords = await import('../src/utils/chordStorage.js');
   const shares = await import('../src/utils/sharedBookmarks.js');
@@ -47,6 +47,7 @@ async function device(name, drive) {
       for (const id of ids) { await doIt.song({ id }); if (id === ids[0]) await s.sync({ look: false }); }
       if (stop) throw new Error('closed');
     }).catch(() => {}),
+    quiet: (ms) => { waits.quiet = ms; },
     reopen: () => setDrive({}),
     unsaved: () => s.unsaved(),
     lookOver: () => s.lookOver(),
@@ -508,6 +509,22 @@ async function main() {
         const x = await b.state();
         check('new, twin, replaced and held PDFs all arrive, each fetched once', [x.pdfs, media, await b.pdfsHeld(), await b.unsaved()],
           [{ h: 'was held', old: 'second', t1: 'twin', t2: 'twin' }, 3, 0, false]);
+      }),
+      // A download that goes quiet part way, without being cut: the library file,
+      // then a PDF, once each; then one that never comes.
+      ...['library', 'pdf'].map(kind => pair(async ({ a, b, ctl }) => {
+        await a.pdf({ id: 'p', text: 'pdf p' }); await a.sync(); await b.quiet(200);
+        let times = 0; ctl.half = (f) => f.appProperties?.cue === kind && !times++;
+        const t = Date.now(); await b.sync(); const x = await b.state();
+        check(`a ${kind} download gone quiet is asked for again`, [x.pdfs, x.error, times > 1, Date.now() - t < 3000], [{ p: 'pdf p' }, null, true, true]);
+      })),
+      pair(async ({ a, b, ctl }) => {
+        await a.song({ id: 'one' }); await a.sync(); await b.quiet(100);
+        ctl.half = (f) => f.appProperties?.cue === 'library';
+        await b.sync(); const x = await b.state();
+        check('one that never comes: three tries, then offline, nothing changed', [x.error, ctl.halves, x.songs.includes('one')], ['offline', 3, false]);
+        ctl.half = null; await b.sync();
+        check('and the next look has it', [(await b.state()).songs.includes('one'), (await b.state()).error], [true, null]);
       }),
       pair(async ({ b }) => { check('placed twice: which one is there can’t be told', await b.placeTwice(), [['x', null], ['y', 'bb']]); }),
       // Disconnected part way: nothing left behind, and nothing of yours taken.

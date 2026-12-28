@@ -18,9 +18,10 @@ import { driveState, setDrive, signedIn, whoAmI, listBackups, listPdfs, checkFol
 
 // ---- What is going on, for the screen -------------------------------------------
 // { doing: null|'checking'|'saving'|'loading', progress: {done,total}|null,
+//   placing: true once everything has come and is being put in the library,
 //   error: null|DriveError, ask: null|{ newest, songs, sets }, askLater, loaded: null|backup,
 //   clashes: null|[songs changed on both, to choose between before combining] }
-let status = { doing: null, progress: null, error: null, ask: null, askLater: false, loaded: null, clashes: null };
+let status = { doing: null, placing: false, progress: null, error: null, ask: null, askLater: false, loaded: null, clashes: null };
 const listeners = new Set();
 export const driveStatus = () => status;
 export const setStatus = (patch) => { status = { ...status, ...patch }; listeners.forEach(l => l()); };
@@ -253,6 +254,7 @@ async function putInPlace(data, expect, asked) {
   // A PDF here that isn't the one the backup means, and couldn't be had.
   const stale = need.map(([id]) => id).filter(id => here.has(id) && !arrived.has(id) && !done.has(id));
 
+  setStatus({ placing: true });
   await flushAllAnnotationQueues();
   if ((await snapshot()).print !== expect) throw new DriveError('Your library changed while the other was loading.', 'changed');
   if (held || !host.mayLoad(asked)) throw new DriveError('Waiting until you’re back in the Library.', 'busy');
@@ -306,7 +308,7 @@ async function run(job, { wait = false, look = false } = {}) {
       }
       return false;
     } finally {
-      setStatus({ doing: null, progress: null });
+      setStatus({ doing: null, placing: false, progress: null });
       running = null;
       // Something was changed while this was going, too late to be in it.
       if (missed) { missed = false; const t = setTimeout(() => sync({ look: false }), 1000); t.unref?.(); }
