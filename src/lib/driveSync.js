@@ -120,10 +120,12 @@ const suspect = (snap) => inDoubt(snap.songs, snap.goneNow);
 export async function lookOver() {
   if (driveState().on) noteLoad(`Cue ${openedHow()}`);
   // Stuck when Cue was last open: see whether that is over before relying on it.
-  // It takes a while, so the message is up meanwhile.
+  // It takes a while, so it says so meanwhile, and offers no Reload until it is
+  // known to be needed: one tapped 3 seconds in cut the check short (2026-12-28).
   if (driveState().on && driveState().stuckOpen) {
-    setStatus({ stuck: true });
+    setStatus({ stuck: true, freeing: true });
     if (!(await freeOrRestart())) return false;
+    setStatus({ freeing: false });
   }
   if (driveState().on && !held) inDoubt((await loadSongs()).length, driveState().gone || 0);
 }
@@ -245,14 +247,14 @@ let freeing = null, again = null, failed = false;   // `failed`: since Cue opene
 export function libraryFree() {
   freeing ||= (async () => {
     clearTimeout(again);
-    const was = stuck.at, waited = failed, ok = await canWrite();
+    const from = Date.now(), was = stuck.at, waited = failed, ok = await canWrite();
     const { stuckOpen, stuckAt } = driveState();
     if (stuckOpen) { if (ok) setDrive({ stuckOpen: false, stuckFor: Date.now() - stuckAt, stuckEnd: waited ? 'waited' : 'reloaded' }); }
     else if (stuck.at !== was) setDrive({ stuckAt: stuck.at, stuckWhy: stuckWhy(stuck), stuckFreed: ok, stuckFor: null, stuckEnd: null, stuckOpen: !ok });
     if (status.stuck === ok) setStatus({ stuck: !ok });
     // Once a page: whether a restart cleared it is what this is to show.
     if (!ok && !waited) noteLoad(`${stuckOpen ? 'Still stuck' : 'Stuck'}: ${stuckWhy(stuck)}`, { begin: true });
-    else if (ok && (stuckOpen || waited)) noteLoad('Free again');
+    else if (ok && (stuckOpen || waited)) noteLoad(`Free again: that check took ${Math.round((Date.now() - from) / 1000)} s`);
     else if (ok && stuck.at !== was) noteLoad('Stuck, and Cue freed it');
     failed = !ok;
     if (ok) jammed = false;

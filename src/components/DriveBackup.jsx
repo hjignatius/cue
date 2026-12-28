@@ -37,10 +37,13 @@ const lastSynced = (drive) => {
 
 const STUCK = 'Cue can’t save to the library on this device just now, and keeps trying. Don’t change anything until this message goes; your songs are safe. If it stays, close Cue fully and open it again.';
 
+const FREEING = 'Cue is getting back into the library on this device. There’s nothing to do: it carries on by itself. Your songs are safe.';
+
 /** The Backup menu's Google Drive line: what a tap does now, and how it stands. */
 export function driveLine(drive, status) {
   const now = 'Sync with Google Drive now';
   if (status.doing) return { action: now, note: working(status), busy: true };
+  if (status.freeing) return { action: now, note: FREEING, busy: true };
   if (status.stuck) return { action: 'Reload Cue', note: STUCK, warn: true, run: () => startAgain() };
   if (drive.needTap) return { action: 'Sign in to Google', note: 'Google Drive Sync has stopped until you sign in again.', warn: true, run: connectDrive };
   if (status.ask) return { action: 'Choose a library…', note: status.chosen && status.error ? `That didn’t finish: ${status.error.message}` : 'Google Drive Sync is waiting for you to choose which library to keep.', warn: true, run: () => setStatus({ askLater: false }) };
@@ -213,6 +216,7 @@ export function DriveLine({ dark }) {
     text = working(status); bar = true;
     if (stuck) { text += ' This is taking longer than it should. You can reload Cue to start again; your songs are safe.'; button = ['Reload', () => location.reload()]; }
   }
+  else if (status.freeing) { text = FREEING; bar = true; }
   else if (status.stuck) { text = STUCK; button = ['Reload', () => startAgain()]; }
   else if (drive.needTap) { text = 'Google Drive Sync has stopped until you sign in to Google again.'; button = ['Sign in', connectDrive]; }
   else if (status.ask && status.askLater && status.chosen && status.error) { text = `That didn’t finish, and nothing here was changed. ${status.error.message}`; button = ['Choose…', () => setStatus({ askLater: false, error: null })]; }

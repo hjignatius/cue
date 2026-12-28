@@ -5,6 +5,8 @@ All notable user-facing changes to Cue. The running version is shown under the
 
 ## Unreleased
 
+- After restarting to clear a stuck library, Cue says it is getting back in, and
+  shows **Reload** only if that doesn't work.
 - Settings → Data & Account → **Last load** lists the last load from Google
   Drive step by step, to show where a library got stuck and what cleared it.
 
