@@ -35,13 +35,15 @@ const lastSynced = (drive) => {
   return Date.now() - at < 60000 ? 'Synced just now.' : `Last synced ${whenWords(at)}.`;
 };
 
+const STUCK = 'Cue can’t save to the library on this device just now. Reload Cue before you change anything; your songs are safe.';
+
 /** The Backup menu's Google Drive line: what a tap does now, and how it stands. */
 export function driveLine(drive, status) {
   const now = 'Sync with Google Drive now';
   if (status.doing) return { action: now, note: working(status), busy: true };
+  if (status.stuck) return { action: 'Reload Cue', note: STUCK, warn: true, run: () => location.reload() };
   if (drive.needTap) return { action: 'Sign in to Google', note: 'Google Drive Sync has stopped until you sign in again.', warn: true, run: connectDrive };
-  if (status.ask) return { action: 'Choose a library…', note: 'Google Drive Sync is waiting for you to choose which library to keep.', warn: true, run: () => setStatus({ askLater: false }) };
-  if (status.error?.code === 'stuck') return { action: 'Reload Cue', note: status.error.message, warn: true, run: () => location.reload() };
+  if (status.ask) return { action: 'Choose a library…', note: status.chosen && status.error ? `That didn’t finish: ${status.error.message}` : 'Google Drive Sync is waiting for you to choose which library to keep.', warn: true, run: () => setStatus({ askLater: false }) };
   if (!signedIn()) return { action: 'Reconnect to Google Drive', note: status.error?.message || lastSynced(drive), warn: !!status.error, run: connectDrive, stays: true };
   return { action: now, note: status.error?.message || lastSynced(drive), warn: !!status.error, run: () => sync({ asked: true }), stays: true };
 }
@@ -95,7 +97,7 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
 
   const ready = signedIn();
   // Says whether the cure for a stuck library (storage.js, canWrite) is being needed.
-  const stuckOn = drive.stuckAt ? ` The library on this device got stuck ${whenWords(drive.stuckAt)}${drive.stuckWhy ? ` (${drive.stuckWhy})` : ''}${drive.stuckFreed ? ', and Cue freed it.' : ', and had to be reloaded.'}` : '';
+  const stuckOn = drive.stuckAt ? ` The library on this device got stuck ${whenWords(drive.stuckAt)}${drive.stuckWhy ? ` (${drive.stuckWhy})` : ''}${drive.stuckFreed ? ', and Cue freed it.' : drive.restarted >= drive.stuckAt ? ', and Cue reloaded to clear it.' : ', and Cue couldn’t free it.'}` : '';
   return (
     <div className="flex flex-col gap-2">
       <span className={`text-sm ${label}`}>{NAME}</span>
@@ -195,13 +197,15 @@ export function DriveLine({ dark }) {
   let text = null, button = null, close = null, bar = false;
   const quietError = status.error && ['offline', 'signed-out'].includes(status.error.code);
   // Big enough to wait for, so worth showing.
-  if (status.progress || status.doing === 'loading' || (status.doing === 'saving' && status.ask)) {
+  if (status.progress || status.doing === 'loading' || (status.doing && status.chosen)) {
     text = working(status); bar = true;
     if (stuck) { text += ' This is taking longer than it should. You can reload Cue to start again; your songs are safe.'; button = ['Reload', () => location.reload()]; }
   }
+  else if (status.stuck) { text = STUCK; button = ['Reload', () => location.reload()]; }
   else if (drive.needTap) { text = 'Google Drive Sync has stopped until you sign in to Google again.'; button = ['Sign in', connectDrive]; }
+  else if (status.ask && status.askLater && status.chosen && status.error) { text = `That didn’t finish, and nothing here was changed. ${status.error.message}`; button = ['Choose…', () => setStatus({ askLater: false, error: null })]; }
   else if (status.ask && status.askLater) { text = 'Google Drive Sync is waiting for you to choose which library to keep.'; button = ['Choose…', () => setStatus({ askLater: false })]; }
-  else if (status.error && !quietError) { text = status.error.message; button = status.error.code === 'stuck' ? ['Reload', () => location.reload()] : ['Try again', () => sync({ asked: true })]; close = () => setStatus({ error: null }); }
+  else if (status.error && !quietError) { text = status.error.message; button = ['Try again', () => sync({ asked: true })]; close = () => setStatus({ error: null }); }
   else if (drive.firstSaved != null) {
     text = `Your library is in your Google Drive: ${count(drive.firstSaved, 'song')}. To have it on another device too, connect Google Drive there with the same Google account.`;
     close = () => setDrive({ firstSaved: null });

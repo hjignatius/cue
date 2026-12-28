@@ -20,8 +20,10 @@ import { driveState, setDrive, signedIn, whoAmI, listBackups, listPdfs, checkFol
 // { doing: null|'checking'|'saving'|'loading', progress: {done,total}|null,
 //   placing: true once everything has come and is being put in the library,
 //   error: null|DriveError, ask: null|{ newest, songs, sets }, askLater, loaded: null|backup,
+//   stuck: true while the library here can't be written to; chosen: true when the
+//   run going on, or the last one, carries out what you chose of two libraries,
 //   clashes: null|[songs changed on both, to choose between before combining] }
-let status = { doing: null, placing: false, progress: null, error: null, ask: null, askLater: false, loaded: null, clashes: null };
+let status = { doing: null, placing: false, progress: null, error: null, ask: null, askLater: false, loaded: null, clashes: null, stuck: false, chosen: false };
 const listeners = new Set();
 export const driveStatus = () => status;
 export const setStatus = (patch) => { status = { ...status, ...patch }; listeners.forEach(l => l()); };
@@ -221,16 +223,28 @@ function checked(data) {
 }
 
 /** What was in the way of the library, in words. */
-export const stuckWhy = ({ by, others }) => (by ? `it was still ${by}`
+export const stuckWhy = ({ by, others, how, freed }) => (by ? `it was still ${by}`
   : others ? `${others === 1 ? 'another Cue tab or window is' : `${others} other Cue tabs or windows are`} open`
-    : `nothing in Cue was using it${others === 0 ? ', and no other Cue is open' : ''}`);
+    : `nothing in Cue was using it${others === 0 ? ', and no other Cue is open' : ''}`) + (how && !freed ? `; ${how}` : '');
+const stuckError = () => new DriveError(`Cue can’t get into the library on this device: ${stuckWhy(stuck)}. ${stuck.others ? 'Close the other Cue, then reload this one' : 'Reload Cue to carry on'}; your songs are safe.`, 'stuck');
 
 // Whether the library can be written to, freeing it if need be. What was in the
 // way is remembered for Settings.
 export async function libraryFree() {
   const was = stuck.at, ok = await canWrite();
   if (stuck.at !== was) setDrive({ stuckAt: stuck.at, stuckWhy: stuckWhy(stuck), stuckFreed: ok });
+  if (status.stuck === ok) setStatus({ stuck: !ok });
+  if (ok) jammed = false;
   return ok;
+}
+
+/** Back from a pause: free the library, or else start Cue again, or say so if
+ *  this isn't the moment. Whether it can be carried on with. */
+export async function freeOrRestart() {
+  if (await libraryFree()) return true;
+  jammed = true;
+  setStatus({ error: stuckError() });
+  return !host.reload();
 }
 
 // All or nothing. Everything, PDFs included, is on this device before anything
@@ -270,7 +284,7 @@ async function putInPlace(data, expect, asked) {
 
   setStatus({ placing: true });
   // Before anything is changed: if Cue can't free it, starting again is the cure.
-  if (!(await libraryFree())) throw new DriveError(`Cue can’t get into the library on this device: ${stuckWhy(stuck)}. ${stuck.others ? 'Close the other Cue, then reload this one' : 'Reload Cue to carry on'}; your songs are safe.`, 'stuck');
+  if (!(await libraryFree())) throw stuckError();
   await flushAllAnnotationQueues();
   if ((await snapshot()).print !== expect) throw new DriveError('Your library changed while the other was loading.', 'changed');
   if (held || !host.mayLoad(asked)) throw new DriveError('Waiting until you’re back in the Library.', 'busy');
@@ -301,7 +315,7 @@ function lookAgain(ms = 20000) {
 let running = null, looking = false, missed = false;
 // The library can't be written to until Cue starts again (canWrite).
 let jammed = false;
-async function run(job, { wait = false, look = false } = {}) {
+async function run(job, { wait = false, look = false, chosen = false } = {}) {
   // If it isn't the moment, carry on: saving only reads the library.
   if (jammed) { if (host.reload()) return false; jammed = false; }
   // What you pressed waits its turn; a routine look needn't if one is under way.
@@ -314,8 +328,10 @@ async function run(job, { wait = false, look = false } = {}) {
     ? navigator.locks.request('cue-drive', { ifAvailable: true }, (lock) => { if (lock) return job(); lookAgain(); return null; })
     : job());
   running = (async () => {
-    setStatus({ doing: 'checking', error: null });
+    setStatus({ doing: 'checking', error: null, chosen });
     try { await locked(); return true; } catch (err) {
+      // Trying again the same way would only end the same way.
+      if (['failed', 'full', 'old-cue', 'gone'].includes(err?.code) || !(err instanceof DriveError)) forget();
       // Changed or busy: the next look settles it. The rest is worth saying.
       if (['changed', 'busy'].includes(err?.code)) lookAgain();
       // Cut off by the device pausing Cue: straight on from there.
@@ -381,6 +397,16 @@ export function sync({ look = true, asked = false } = {}) {
       data = await read(newest);
       if (!has(data.driveSeen, base)) what = 'ask';
     }
+    if (what === 'ask' && !snap.empty) {
+      const { choice } = driveState();
+      if (choice && choice.newest === newest.id && choice.print === snap.print && choice.tries < CHOICE_TRIES && Date.now() - choice.at < CHOICE_MS) {
+        if (!host.mayLoad(asked)) { lookAgain(); return; }
+        setStatus({ chosen: true, ask: { newest, songs: snap.songs, sets: snap.sets, beside: data ? newest.id : null }, askLater: true });
+        setDrive({ choice: { ...choice, tries: choice.tries + 1 } });
+        await (choice.which === 'both' ? bothOf(choice.picks || {}) : oneOf('drive'));
+        return;
+      }
+    }
     if (what !== 'ask') setStatus({ ask: null, askLater: false, clashes: null });
     if (what === 'same') {
       // Connected again, say: what it was made from is only written inside it.
@@ -409,57 +435,79 @@ export async function newerInDrive() {
   return !!newest && newest.id !== driveState().base?.id;
 }
 
+// What you chose, until it is done: a library that sticks, or Cue being closed,
+// can stop it part way, and then it is carried on with rather than asked again
+// (Howard's second iPad, 2026-12-28). Only while nothing on either side has
+// changed since, and not for ever.
+const CHOICE_MS = 15 * 60000, CHOICE_TRIES = 3;
+function chose(which, print, newest, picks) {
+  const { choice } = driveState();
+  if (choice?.which === which && choice.print === print && choice.newest === newest.id && choice.tries) return;
+  setDrive({ choice: { which, print, newest: newest.id, picks, at: Date.now(), tries: 0 } });
+}
+function forget() { if (driveState().choice) setDrive({ choice: null }); }
+
 /** Both changed, and you chose. Whichever loses is still in Drive: theirs is
  *  there already, and this device's is put there, set aside, before it goes. */
 export function choose(which) {
-  return run(async () => {
-    const snap = await snapshot();
-    const backups = await listBackups();
-    const newest = newestOf(backups);
-    // Kept over theirs on purpose, so it counts as made from it, and theirs stays.
-    if (which === 'here' || !newest) {
-      const theirs = newest ? await readJson(newest.id).catch(() => null) : null;
-      await save(snap, backups, { keep: true, seen: joined(seenNow(), only(newest), theirs?.driveSeen) });
-    }
-    else {
-      if (!snap.empty) await save(snap, backups, { aside: true });
-      const data = await read(newest);
-      remember(newest, await putInPlace(data, snap.print, true), snap, data.driveSeen);
-      setStatus({ loaded: newest });
-      setDrive({ savedAt: newest.at });
-    }
-    setStatus({ ask: null, askLater: false, clashes: null });
-  }, { wait: true });
+  forget();
+  return run(() => oneOf(which), { wait: true, chosen: true });
+}
+async function oneOf(which) {
+  const snap = await snapshot();
+  const backups = await listBackups();
+  const newest = newestOf(backups);
+  // Kept over theirs on purpose, so it counts as made from it, and theirs stays.
+  if (which === 'here' || !newest) {
+    const theirs = newest ? await readJson(newest.id).catch(() => null) : null;
+    await save(snap, backups, { keep: true, seen: joined(seenNow(), only(newest), theirs?.driveSeen) });
+  }
+  else {
+    chose(which, snap.print, newest);
+    // There already, if this was begun before and cut short.
+    if (!snap.empty && !backups.some(b => b.aside && b.print === snap.print)) await save(snap, backups, { aside: true });
+    const data = await read(newest);
+    remember(newest, await putInPlace(data, snap.print, true), snap, data.driveSeen);
+    setStatus({ loaded: newest });
+    setDrive({ savedAt: newest.at });
+  }
+  setDrive({ syncedAt: Date.now(), choice: null });
+  setStatus({ ask: null, askLater: false, clashes: null });
 }
 
 /** Both changed, and you want both (utils/combine.js). Songs changed on both
  *  sides come up in `clashes` first; call again with a pick for each. Worked
  *  out afresh each time, so a change made meanwhile is never missed. */
 export function combineBoth(picks = {}) {
-  return run(async () => {
-    const snap = await snapshot();
-    const backups = await listBackups();
-    const newest = newestOf(backups);
-    if (!newest) { await save(snap, backups); setStatus({ ask: null, askLater: false, clashes: null }); return; }
-    const theirs = await read(newest);
-    // The copy both came from: the latest that is behind each. Not simply the one
-    // this device last saved, which theirs may never have seen, and then all that
-    // was new in it would look deleted there. Tidied away, it is still in Drive's
-    // trash for a month; gone for good, or if songs vanished from here by
-    // themselves, nothing counts as deleted.
-    const seen = seenNow(), theirSeen = joined(theirs.driveSeen, only(newest));
-    const from = snap.empty || suspect(snap) ? null
-      : (await listBackups({ trashed: true })).find(b => !b.aside && has(seen, b) && has(theirSeen, b));
-    const base = from ? await readJson(from.id).then(checked).catch(err => { if (err.code === 'gone') return null; throw err; }) : null;
-    const { data, clashes, fromTheirs } = combine({ base, mine: snap.data, theirs, picks });
-    if (clashes.length) { setStatus({ clashes, askLater: false }); return; }
-    await save(snap, backups, { aside: true });
-    await putInPlace(data, snap.print, true);
-    // What is here now was made from the newest, and is saved as the next.
-    remember(newest, newest.print, snap, joined(seen, theirs.driveSeen), data.songs.length);
-    setStatus({ loaded: { ...newest, combined: true, fromTheirs }, ask: null, askLater: false, clashes: null });
-    await save(await snapshot(), await listBackups(), { keep: true });
-  }, { wait: true });
+  forget();
+  return run(() => bothOf(picks), { wait: true, chosen: true });
+}
+async function bothOf(picks) {
+  const snap = await snapshot();
+  const backups = await listBackups();
+  const newest = newestOf(backups);
+  if (!newest) { await save(snap, backups); setStatus({ ask: null, askLater: false, clashes: null }); return; }
+  const theirs = await read(newest);
+  // The copy both came from: the latest that is behind each. Not simply the one
+  // this device last saved, which theirs may never have seen, and then all that
+  // was new in it would look deleted there. Tidied away, it is still in Drive's
+  // trash for a month; gone for good, or if songs vanished from here by
+  // themselves, nothing counts as deleted.
+  const seen = seenNow(), theirSeen = joined(theirs.driveSeen, only(newest));
+  const from = snap.empty || suspect(snap) ? null
+    : (await listBackups({ trashed: true })).find(b => !b.aside && has(seen, b) && has(theirSeen, b));
+  const base = from ? await readJson(from.id).then(checked).catch(err => { if (err.code === 'gone') return null; throw err; }) : null;
+  const { data, clashes, fromTheirs } = combine({ base, mine: snap.data, theirs, picks });
+  if (clashes.length) { forget(); setStatus({ clashes, askLater: false }); return; }
+  chose('both', snap.print, newest, picks);
+  if (!backups.some(b => b.aside && b.print === snap.print)) await save(snap, backups, { aside: true });
+  await putInPlace(data, snap.print, true);
+  // What is here now was made from the newest, and is saved as the next.
+  remember(newest, newest.print, snap, joined(seen, theirs.driveSeen), data.songs.length);
+  setStatus({ loaded: { ...newest, combined: true, fromTheirs }, ask: null, askLater: false, clashes: null });
+  forget();
+  await save(await snapshot(), await listBackups(), { keep: true });
+  setDrive({ syncedAt: Date.now() });
 }
 
 /** An earlier backup, brought back. What is here now is set aside first unless
@@ -468,7 +516,7 @@ export function bringBack(backup) {
   return run(async () => {
     const snap = await snapshot();
     const backups = await listBackups();
-    if (!snap.empty && !backups.some(b => b.print === snap.print)) await save(snap, backups, { aside: true });
+    if (!snap.empty && !backups.some(b => b.aside && b.print === snap.print)) await save(snap, backups, { aside: true });
     await putInPlace(await read(backup), snap.print, true);
     // Fewer songs on purpose, should the save below not get through.
     setDrive({ gone: 1e9, doubt: null });

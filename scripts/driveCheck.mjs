@@ -59,6 +59,10 @@ async function device(name, drive) {
       setTimeout(() => { on = false; }, 1500);
     },
     reloads: () => reloads,
+    // What is left after a reload: what is remembered, and nothing on screen.
+    restart: () => { s.setDriveHost({ reload: () => false }); s.setStatus({ ask: null, askLater: false, error: null, clashes: null }); },
+    freeOrRestart: () => s.freeOrRestart(),
+    screen: () => { const { ask, stuck, chosen, error } = s.driveStatus(); return { ask: !!ask, stuck, chosen, error: error?.code || null, choice: !!driveState().choice }; },
     canWrite: () => st.canWrite(),
     stuck: () => driveState(),
     quiet: (ms) => { waits.quiet = ms; },
@@ -113,6 +117,8 @@ async function device(name, drive) {
 
 // ---- the checks ------------------------------------------------------------------
 async function main() {
+  // Without the songs every pair starts with.
+  const own = async (x) => (await x.state()).songs.filter(id => !/^s\d$/.test(id));
   let pass = 0, fail = 0;
   const check = (label, got, want) => {
     if (JSON.stringify(got) === JSON.stringify(want)) pass++;
@@ -557,6 +563,42 @@ async function main() {
         check('one that can’t: Cue starts again', [n, await b.reloads()], [1, 2]);
         await new Promise(done => setTimeout(done, 1700));
         check('and nothing here had changed', [(await b.state()).songs.includes('one'), await b.canWrite()], [false, true]);
+      }),
+      // A choice the library got in the way of is finished after the restart.
+      ...['drive', 'both'].map(which => pair(async ({ a, b, ctl }) => {
+        await a.song({ id: 'one' }); await a.sync(); await b.song({ id: 'two' }); await b.sync();
+        await b.jam(true); await (which === 'both' ? b.combine() : b.choose('drive'));
+        check(`${which}: stuck, so nothing changed, and what you chose is kept`, [(await own(b)), await b.reloads(), await b.screen()], [['two'], 1, { ask: true, stuck: true, chosen: true, error: null, choice: true }]);
+        await new Promise(done => setTimeout(done, 1700));
+        await b.restart(); await b.sync();
+        const aside = [...ctl.files.values()].filter(x => x.appProperties?.aside).length;
+        check(`${which}: carried on with, not asked again`, [(await own(b)), await b.screen(), aside], [which === 'both' ? ['one', 'two'] : ['one'], { ask: false, stuck: false, chosen: true, error: null, choice: false }, 1]);
+      })),
+      // Not if either side has changed since you chose.
+      ...['here', 'there'].map(side => pair(async ({ a, b }) => {
+        await a.song({ id: 'one' }); await a.sync(); await b.song({ id: 'two' }); await b.sync();
+        await b.jam(true); await b.choose('drive');
+        await new Promise(done => setTimeout(done, 1700));
+        if (side === 'here') await b.song({ id: 'three' }); else { await a.song({ id: 'four' }); await a.sync(); }
+        await b.restart(); await b.sync();
+        const x = await b.state();
+        check(`changed ${side} since: asks again, and nothing is replaced`, [x.ask, await own(b)], [true, side === 'here' ? ['three', 'two'] : ['two']]);
+      })),
+      pair(async ({ a, b, ctl }) => {
+        await a.song({ id: 'one' }); await a.sync(); await b.song({ id: 'two' }); await b.sync();
+        ctl.failNext = /PUT \/sent/; await b.choose('drive');
+        check('a choice that failed says why', await b.screen(), { ask: true, stuck: false, chosen: true, error: 'failed', choice: false });
+        await b.sync();
+        check('and isn’t made again by itself', (await own(b)), ['two']);
+      }),
+      // Back from a pause to a library that can’t be written to.
+      pair(async ({ b }) => {
+        await b.jam(true);
+        check('back to a stuck library: starts again', [await b.freeOrRestart(), await b.reloads(), (await b.screen()).stuck], [false, 1, true]);
+        await b.restart();
+        check('or, if it isn’t the moment, says so', [await b.freeOrRestart(), (await b.screen()).stuck], [true, true]);
+        await new Promise(done => setTimeout(done, 1700));
+        check('until it is free', [await b.freeOrRestart(), (await b.screen()).stuck], [true, false]);
       }),
       pair(async ({ b }) => { check('placed twice: which one is there can’t be told', await b.placeTwice(), [['x', null], ['y', 'bb']]); }),
       // Disconnected part way: nothing left behind, and nothing of yours taken.

@@ -107,7 +107,7 @@ export async function googleReachable(ms = 3000) {
 
 export function disconnect() {
   const { device, deviceId, pdfPrints } = driveState();
-  setDrive({ on: false, who: null, token: null, going: null, tried: 0, needTap: null, base: null, savedAt: null, folders: null, firstSaved: null, gone: 0, seen: null, doubt: null, offerDone: true, device, deviceId, pdfPrints });
+  setDrive({ on: false, who: null, token: null, going: null, tried: 0, needTap: null, base: null, savedAt: null, folders: null, firstSaved: null, gone: 0, seen: null, doubt: null, choice: null, offerDone: true, device, deviceId, pdfPrints });
 }
 
 // ---- Calls --------------------------------------------------------------------

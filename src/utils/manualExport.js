@@ -369,7 +369,8 @@ function manualHTML() {
   <li><strong>Use the one in Google Drive</strong> — replaces the library on this device.</li>
   <li><strong>Keep the one on this device</strong> — replaces the library on your other devices.</li>
 </ul>
-<p>Whichever you choose, both libraries are kept in Google Drive, under <strong>Earlier versions</strong>.</p>
+<p>Whichever you choose, both libraries are kept in Google Drive, under <strong>Earlier versions</strong>. If something interrupts it, such as closing Cue, it is finished the next time you open Cue, unless something has changed since.</p>
+<p><strong>If Cue can't save to the library.</strong> Now and then a browser stops letting Cue save on that device. Cue reloads itself to clear it, or a line at the top of the Library asks you to tap <strong>Reload</strong>. Do that before you change anything. Your songs are safe.</p>
 <p><strong>Deleting a song deletes it on all your connected devices.</strong> To get one back:</p>
 <ol>
   <li>In <strong>Settings → Data &amp; Account</strong>, tap <strong>Earlier versions</strong>.</li>

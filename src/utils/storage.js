@@ -703,16 +703,18 @@ export async function listPdfIds() {
 // a write given up is something lost. With nothing of ours in the way, the
 // connection itself may be at fault, so a fresh one is tried and kept if it
 // works. `stuck` says what was found: `by`, what of ours was in the way, or null;
-// `others`, how many more Cues are open here (null if that can't be told).
+// `others`, how many more Cues are open here (null if that can't be told);
+// `how`, how far the cure got when it failed.
 export const patience = { tick: 1000, ticks: 6 };
-export const stuck = { at: null, by: null, others: null, freed: false };
+export const stuck = { at: null, by: null, others: null, how: null, freed: false };
 export async function canWrite() {
   const db = await getDB();
   const before = [..._going];
   if (await tryWrite(db)) return true;
+  const first = refused;
   const still = before.filter(g => _going.has(g));
   const what = ({ tx, since }) => `${tx.mode === 'readonly' ? 'reading' : 'writing'} ${[...tx.objectStoreNames].join(', ')} for ${Math.round((Date.now() - since) / 1000)} s`;
-  Object.assign(stuck, { at: Date.now(), by: still.length ? what(still[0]) : null, others: await otherCues(), freed: false });
+  Object.assign(stuck, { at: Date.now(), by: still.length ? what(still[0]) : null, others: await otherCues(), how: first, freed: false });
   // As far as the first write: what comes after that is only waiting for it.
   const write = still.findIndex(g => g.tx.mode !== 'readonly');
   const reads = write < 0 ? still : still.slice(0, write);
@@ -727,24 +729,33 @@ export async function canWrite() {
 async function freshConnection(old) {
   const opening = openDB(DB_NAME, DB_VERSION, manners);
   const db = await Promise.race([opening.catch(() => null), new Promise(done => setTimeout(done, patience.tick * patience.ticks, null))]);
-  if (!db) { opening.then(late => late.close(), () => {}); return false; }
-  if (!(await tryWrite(db))) { db.close(); return false; }
+  if (!db) { opening.then(late => late.close(), () => {}); stuck.how = 'a new connection didn’t open'; return false; }
+  const ok = await tryWrite(db);
+  // Used from here on either way: it reads as well as the old one did, and what
+  // holds things up may be the old one itself, which only closing lets go of
+  // (an iPhone and an iPad, 2026-12-28, where the new one had to wait as well).
   _db = watch(db);
   old.close();
-  return true;
+  if (ok || await tryWrite(db)) return true;
+  stuck.how = `a new connection had to wait too${refused ? `, ${refused}` : ''}`;
+  return false;
 }
+// Why the last try failed, when it was turned down and not just kept waiting.
+let refused = null;
 async function tryWrite(db) {
-  const tx = db.transaction(LIBRARY, 'readwrite');
+  refused = null;
+  let tx;
+  try { tx = db.transaction(LIBRARY, 'readwrite'); } catch (err) { refused = err?.name || 'refused'; return false; }
   tx.objectStore('songs').count().catch(() => {});
   let timer = null;
   const late = new Promise(done => {
     let n = 0;
     timer = setInterval(() => { if (++n >= patience.ticks) done(false); }, patience.tick);
   });
-  const ok = await Promise.race([tx.done.then(() => true, () => false), late]);
+  const ok = await Promise.race([tx.done.then(() => true, (err) => { refused = err?.name || 'refused'; return false; }), late]);
   clearInterval(timer);
   // Out of the queue, so what comes after it isn't held up by it as well.
-  if (!ok) { try { tx.abort(); } catch { /* already over */ } }
+  if (!ok) { const why = refused; try { tx.abort(); } catch { /* already over */ } refused = why; }
   return ok;
 }
 

@@ -3,6 +3,17 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.2.4 — 2026-12-28
+
+- **Google Drive Sync copes with a library that gets stuck.** Now and then the
+  browser stops letting Cue save on that device. Cue tries harder to free it,
+  and if it can't, it reloads itself when you're in the Library and not in the
+  middle of something. Otherwise a line at the top says so, with a Reload button.
+- **Which library do you want? is asked once.** If something interrupts what you
+  chose, Cue finishes it the next time it can, unless something has changed
+  since. If it fails, the line at the top says why.
+- Settings says more about what was in the way, to help find the cause.
+
 ## v2.2.3 — 2026-12-28
 
 - **Google Drive Sync is the new name for Google Drive backup & sync**, so that
