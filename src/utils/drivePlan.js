@@ -98,6 +98,11 @@ export function shortName(name, bytes = 90) {
   return out;
 }
 
+export function longWords(ms) {
+  const n = (x, word) => `${x} ${word}${x === 1 ? '' : 's'}`;
+  const s = Math.max(1, Math.round(ms / 1000));
+  return s < 90 ? n(s, 'second') : s < 5400 ? n(Math.round(s / 60), 'minute') : n(Math.round(s / 3600), 'hour');
+}
 export function whenWords(at, now = Date.now()) {
   const d = new Date(at), n = new Date(now);
   const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });

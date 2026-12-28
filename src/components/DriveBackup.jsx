@@ -6,7 +6,7 @@ import { driveAvailable, driveState, onDriveState, setDrive, signedIn, disconnec
 import { driveStatus, onDriveStatus, setStatus, sync, choose, combineBoth, bringBack, deviceName } from '../lib/driveSync.js';
 import { dropHeldPdfs } from '../utils/storage.js';
 import { connectDrive } from '../hooks/useDriveBackup.js';
-import { whenWords } from '../utils/drivePlan.js';
+import { whenWords, longWords } from '../utils/drivePlan.js';
 import { FIRST_SONGS } from '../utils/backupReminder.js';
 
 const STUCK_MS = 60000;
@@ -35,7 +35,7 @@ const lastSynced = (drive) => {
   return Date.now() - at < 60000 ? 'Synced just now.' : `Last synced ${whenWords(at)}.`;
 };
 
-const STUCK = 'Cue can’t save to the library on this device just now. Reload Cue before you change anything; your songs are safe.';
+const STUCK = 'Cue can’t save to the library on this device just now, and keeps trying. Don’t change anything until this message goes; your songs are safe.';
 
 /** The Backup menu's Google Drive line: what a tap does now, and how it stands. */
 export function driveLine(drive, status) {
@@ -97,7 +97,11 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
 
   const ready = signedIn();
   // Says whether the cure for a stuck library (storage.js, canWrite) is being needed.
-  const stuckOn = drive.stuckAt ? ` The library on this device got stuck ${whenWords(drive.stuckAt)}${drive.stuckWhy ? ` (${drive.stuckWhy})` : ''}${drive.stuckFreed ? ', and Cue freed it.' : drive.restarted >= drive.stuckAt ? ', and Cue reloaded to clear it.' : ', and Cue couldn’t free it.'}` : '';
+  const reloaded = drive.restarted >= drive.stuckAt;
+  const stuckEnd = drive.stuckFreed ? ', and Cue freed it.'
+    : drive.stuckFor ? `, and was free again ${longWords(drive.stuckFor)} later${reloaded ? ', after Cue reloaded' : ''}.`
+      : drive.stuckOpen ? ', and Cue is still trying.' : reloaded ? ', and Cue reloaded to clear it.' : ', and Cue couldn’t free it.';
+  const stuckOn = drive.stuckAt ? ` The library on this device got stuck ${whenWords(drive.stuckAt)}${drive.stuckWhy ? ` (${drive.stuckWhy})` : ''}${stuckEnd}` : '';
   return (
     <div className="flex flex-col gap-2">
       <span className={`text-sm ${label}`}>{NAME}</span>

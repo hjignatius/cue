@@ -118,6 +118,8 @@ const inDoubt = (songs, gone) => {
 const suspect = (snap) => inDoubt(snap.songs, snap.goneNow);
 /** As Cue opens, before anything can be added: is the library all here? */
 export async function lookOver() {
+  // Stuck when Cue was last open: see whether that is over before relying on it.
+  if (driveState().on && driveState().stuckOpen) await libraryFree();
   if (driveState().on && !held) inDoubt((await loadSongs()).length, driveState().gone || 0);
 }
 // What was deleted up to this look is dealt with; anything since still counts.
@@ -229,13 +231,28 @@ export const stuckWhy = ({ by, others, how, freed }) => (by ? `it was still ${by
 const stuckError = () => new DriveError(`Cue can’t get into the library on this device: ${stuckWhy(stuck)}. ${stuck.others ? 'Close the other Cue, then reload this one' : 'Reload Cue to carry on'}; your songs are safe.`, 'stuck');
 
 // Whether the library can be written to, freeing it if need be. What was in the
-// way is remembered for Settings.
-export async function libraryFree() {
-  const was = stuck.at, ok = await canWrite();
-  if (stuck.at !== was) setDrive({ stuckAt: stuck.at, stuckWhy: stuckWhy(stuck), stuckFreed: ok });
-  if (status.stuck === ok) setStatus({ stuck: !ok });
-  if (ok) jammed = false;
-  return ok;
+// way is remembered for Settings, with how long it lasted, reloads included
+// (`stuckOpen`: not over yet). One look at a time, since each may change the
+// connection. While it can't be, Cue keeps looking and carries on by itself: on
+// an iPhone it came free after a couple of minutes (2026-12-28).
+export const retrying = { ms: 20000 };
+let freeing = null, again = null;
+export function libraryFree() {
+  freeing ||= (async () => {
+    clearTimeout(again);
+    const was = stuck.at, ok = await canWrite();
+    const { stuckOpen, stuckAt } = driveState();
+    if (stuckOpen) { if (ok) setDrive({ stuckOpen: false, stuckFor: Date.now() - stuckAt }); }
+    else if (stuck.at !== was) setDrive({ stuckAt: stuck.at, stuckWhy: stuckWhy(stuck), stuckFreed: ok, stuckFor: null, stuckOpen: !ok });
+    if (status.stuck === ok) setStatus({ stuck: !ok });
+    if (ok) jammed = false;
+    else {
+      again = setTimeout(async () => { if (await libraryFree()) sync(); }, retrying.ms);
+      again.unref?.();
+    }
+    return ok;
+  })().finally(() => { freeing = null; });
+  return freeing;
 }
 
 /** Back from a pause: free the library, or else start Cue again, or say so if

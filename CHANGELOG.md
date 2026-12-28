@@ -3,6 +3,12 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## Unreleased
+
+- **A stuck library comes back by itself.** While Cue can't save on a device it
+  keeps trying, and once it can, the message goes and the sync finishes, without
+  a reload. Settings says how long it lasted.
+
 ## v2.2.4 — 2026-12-28
 
 - **Google Drive Sync copes with a library that gets stuck.** Now and then the

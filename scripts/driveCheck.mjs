@@ -62,6 +62,7 @@ async function device(name, drive) {
     // What is left after a reload: what is remembered, and nothing on screen.
     restart: () => { s.setDriveHost({ reload: () => false }); s.setStatus({ ask: null, askLater: false, error: null, clashes: null }); },
     freeOrRestart: () => s.freeOrRestart(),
+    retry: (ms) => { s.retrying.ms = ms; },
     screen: () => { const { ask, stuck, chosen, error } = s.driveStatus(); return { ask: !!ask, stuck, chosen, error: error?.code || null, choice: !!driveState().choice }; },
     canWrite: () => st.canWrite(),
     stuck: () => driveState(),
@@ -591,6 +592,17 @@ async function main() {
         await b.sync();
         check('and isn’t made again by itself', (await own(b)), ['two']);
       }),
+      // It comes free by itself: Cue finds out, and carries on.
+      ...['load', 'choice'].map(kind => pair(async ({ a, b }) => {
+        await a.song({ id: 'one' }); await a.sync(); await b.retry(150);
+        if (kind === 'choice') { await b.song({ id: 'two' }); await b.sync(); }
+        await b.jam(true); await b.restart();
+        await (kind === 'choice' ? b.choose('drive') : b.sync());
+        const during = [(await b.screen()).stuck, (await b.stuck()).stuckOpen];
+        await new Promise(done => setTimeout(done, 3000));
+        const x = await b.stuck();
+        check(`${kind}: free later, and carried on with, unasked`, [during, await own(b), (await b.screen()).stuck, x.stuckOpen, x.stuckFor > 200 && x.stuckFor < 3000], [[true, true], ['one'], false, false, true]);
+      })),
       // Back from a pause to a library that can’t be written to.
       pair(async ({ b }) => {
         await b.jam(true);
