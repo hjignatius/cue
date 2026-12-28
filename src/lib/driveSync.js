@@ -220,11 +220,16 @@ function checked(data) {
   return data;
 }
 
+/** What was in the way of the library, in words. */
+export const stuckWhy = ({ by, others }) => (by ? `it was still ${by}`
+  : others ? `${others === 1 ? 'another Cue tab or window is' : `${others} other Cue tabs or windows are`} open`
+    : `nothing in Cue was using it${others === 0 ? ', and no other Cue is open' : ''}`);
+
 // Whether the library can be written to, freeing it if need be. What was in the
 // way is remembered for Settings.
 export async function libraryFree() {
   const was = stuck.at, ok = await canWrite();
-  if (stuck.at !== was) setDrive({ stuckAt: stuck.at, stuckBy: stuck.by, stuckFreed: ok });
+  if (stuck.at !== was) setDrive({ stuckAt: stuck.at, stuckWhy: stuckWhy(stuck), stuckFreed: ok });
   return ok;
 }
 
@@ -265,7 +270,7 @@ async function putInPlace(data, expect, asked) {
 
   setStatus({ placing: true });
   // Before anything is changed: if Cue can't free it, starting again is the cure.
-  if (!(await libraryFree())) throw new DriveError('Cue can’t get into the library on this device. Reload Cue to carry on; your songs are safe. If it happens again, close any other Cue tabs or windows.', 'stuck');
+  if (!(await libraryFree())) throw new DriveError(`Cue can’t get into the library on this device: ${stuckWhy(stuck)}. ${stuck.others ? 'Close the other Cue, then reload this one' : 'Reload Cue to carry on'}; your songs are safe.`, 'stuck');
   await flushAllAnnotationQueues();
   if ((await snapshot()).print !== expect) throw new DriveError('Your library changed while the other was loading.', 'changed');
   if (held || !host.mayLoad(asked)) throw new DriveError('Waiting until you’re back in the Library.', 'busy');

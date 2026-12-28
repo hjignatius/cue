@@ -76,7 +76,7 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
   const ready = signedIn();
   const last = drive.savedAt ? `Last backed up ${whenWords(drive.savedAt)}.` : 'Nothing backed up from here yet.';
   // Says whether the cure for a stuck library (storage.js, canWrite) is being needed.
-  const stuckOn = drive.stuckAt ? ` The library on this device got stuck ${whenWords(drive.stuckAt)}${drive.stuckBy === undefined ? '' : ` (${drive.stuckBy || 'held by another Cue tab or window, it seems'})`}${drive.stuckFreed ? ', and Cue freed it.' : ', and had to be reloaded.'}` : '';
+  const stuckOn = drive.stuckAt ? ` The library on this device got stuck ${whenWords(drive.stuckAt)}${drive.stuckWhy ? ` (${drive.stuckWhy})` : ''}${drive.stuckFreed ? ', and Cue freed it.' : ', and had to be reloaded.'}` : '';
   return (
     <div className="flex flex-col gap-2">
       <span className={`text-sm ${label}`}>{NAME}</span>

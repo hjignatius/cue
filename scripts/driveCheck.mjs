@@ -545,7 +545,7 @@ async function main() {
         await a.song({ id: 'one' }); await a.sync();
         await b.jam(); await b.sync();
         const x = await b.state(), s = await b.stuck();
-        check('a stuck read of ours is let go, with no reload', [x.songs.includes('one'), x.error, await b.reloads(), s.stuckFreed, /^reading .*songs/.test(s.stuckBy)], [true, null, 0, true, true]);
+        check('a stuck read of ours is let go, with no reload', [x.songs.includes('one'), x.error, await b.reloads(), s.stuckFreed, /still reading .*songs/.test(s.stuckWhy)], [true, null, 0, true, true]);
       }),
       // The library held from another window: nothing changed, Cue
       // starts again, and further looks only ask for that.

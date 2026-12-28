@@ -49,6 +49,23 @@ function watch(database) {
   return database;
 }
 
+// Each Cue open on this device holds a share of this for as long as it is open,
+// frozen in the background or not, so they can be counted (canWrite).
+const locks = globalThis.navigator?.locks;
+const OPEN = 'cue-open';
+locks?.request(OPEN, { mode: 'shared' }, () => new Promise(() => {}))?.catch(() => {});
+async function otherCues() {
+  try { return Math.max(0, (await locks.query()).held.filter(l => l.name === OPEN).length - 1); } catch { return null; }
+}
+
+// What every connection answers to.
+const manners = {
+  blocked() { setDbWait('blocked'); },
+  blocking() { setDbWait('blocking'); },
+  // The browser dropped the connection: the next use opens another.
+  terminated() { _db = null; _going.clear(); },
+};
+
 // Exported so that annotation utilities (annotations.js) can share the same
 // connection rather than opening a competing one at a different version.
 export async function getDB() {
@@ -85,10 +102,7 @@ export async function getDB() {
           database.createObjectStore('books', { keyPath: 'id' });
         }
       },
-      blocked() { setDbWait('blocked'); },
-      blocking() { setDbWait('blocking'); },
-      // The browser dropped the connection: the next use opens another.
-      terminated() { _db = null; _going.clear(); },
+      ...manners,
     }).finally(() => clearTimeout(slow)));
     if (_dbWait === 'blocked') setDbWait(null);
     await migrateFromLocalStorage(_db);
@@ -686,31 +700,41 @@ export async function listPdfIds() {
 // reloaded (Howard's Mac, 2026-12-27). Counted in ticks, so time asleep is one.
 //
 // A read of ours that is in the way is let go, and then it can be. Only reads:
-// a write given up is something lost. `stuck.by` says what was in the way, or
-// null if it was nothing of this window's: another Cue tab, then.
+// a write given up is something lost. With nothing of ours in the way, the
+// connection itself may be at fault, so a fresh one is tried and kept if it
+// works. `stuck` says what was found: `by`, what of ours was in the way, or null;
+// `others`, how many more Cues are open here (null if that can't be told).
 export const patience = { tick: 1000, ticks: 6 };
-export const stuck = { at: null, by: null, freed: false };
+export const stuck = { at: null, by: null, others: null, freed: false };
 export async function canWrite() {
-  await getDB();
+  const db = await getDB();
   const before = [..._going];
-  if (await tryWrite()) return true;
+  if (await tryWrite(db)) return true;
   const still = before.filter(g => _going.has(g));
   const what = ({ tx, since }) => `${tx.mode === 'readonly' ? 'reading' : 'writing'} ${[...tx.objectStoreNames].join(', ')} for ${Math.round((Date.now() - since) / 1000)} s`;
-  Object.assign(stuck, { at: Date.now(), by: still.length ? what(still[0]) : null, freed: false });
+  Object.assign(stuck, { at: Date.now(), by: still.length ? what(still[0]) : null, others: await otherCues(), freed: false });
   // As far as the first write: what comes after that is only waiting for it.
   const write = still.findIndex(g => g.tx.mode !== 'readonly');
   const reads = write < 0 ? still : still.slice(0, write);
-  if (!reads.length) return false;
   for (const g of reads) {
     _going.delete(g);
     wrap(g.tx).done.catch(() => {});
     try { g.tx.abort(); } catch { /* already over */ }
   }
-  stuck.freed = await tryWrite();
+  stuck.freed = (reads.length > 0 && await tryWrite(db)) || (write < 0 && await freshConnection(db));
   return stuck.freed;
 }
-async function tryWrite() {
-  const tx = (await getDB()).transaction(LIBRARY, 'readwrite');
+async function freshConnection(old) {
+  const opening = openDB(DB_NAME, DB_VERSION, manners);
+  const db = await Promise.race([opening.catch(() => null), new Promise(done => setTimeout(done, patience.tick * patience.ticks, null))]);
+  if (!db) { opening.then(late => late.close(), () => {}); return false; }
+  if (!(await tryWrite(db))) { db.close(); return false; }
+  _db = watch(db);
+  old.close();
+  return true;
+}
+async function tryWrite(db) {
+  const tx = db.transaction(LIBRARY, 'readwrite');
   tx.objectStore('songs').count().catch(() => {});
   let timer = null;
   const late = new Promise(done => {
