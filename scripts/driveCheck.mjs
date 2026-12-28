@@ -62,6 +62,7 @@ async function device(name, drive) {
     // What is left after a reload: what is remembered, and nothing on screen.
     restart: () => { s.setDriveHost({ reload: () => false }); s.setStatus({ ask: null, askLater: false, error: null, clashes: null }); },
     freeOrRestart: () => s.freeOrRestart(),
+    off: async () => (await import('../src/lib/drive.js')).disconnect(),
     retry: (ms) => { s.retrying.ms = ms; },
     screen: () => { const { ask, stuck, chosen, error } = s.driveStatus(); return { ask: !!ask, stuck, chosen, error: error?.code || null, choice: !!driveState().choice }; },
     canWrite: () => st.canWrite(),
@@ -603,6 +604,14 @@ async function main() {
         const x = await b.stuck();
         check(`${kind}: free later, and carried on with, unasked`, [during, await own(b), (await b.screen()).stuck, x.stuckOpen, x.stuckFor > 200 && x.stuckFor < 3000, x.stuckEnd], [[true, true], ['one'], false, false, true, 'waited']);
       })),
+      // Emptied, then connected again: the other device loses nothing.
+      pair(async ({ a, b }) => {
+        await a.song({ id: 'one' }); await a.sync(); await b.sync();
+        const before = (await b.stuck()).syncedAt > 0;
+        await b.off(); const after = (await b.stuck()).syncedAt;
+        await b.clear(); await b.sync(); await b.drive({ on: true, token: { value: 'tok-b', until: Date.now() + 3e6 } }); await b.sync(); await a.sync();
+        check('disconnected, emptied, connected: it all comes back, and nothing went from the other', [before, after, await own(b), await own(a)], [true, null, ['one'], ['one']]);
+      }),
       // Back from a pause to a library that can’t be written to.
       pair(async ({ b }) => {
         await b.jam(true);

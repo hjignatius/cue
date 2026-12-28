@@ -119,7 +119,11 @@ const suspect = (snap) => inDoubt(snap.songs, snap.goneNow);
 /** As Cue opens, before anything can be added: is the library all here? */
 export async function lookOver() {
   // Stuck when Cue was last open: see whether that is over before relying on it.
-  if (driveState().on && driveState().stuckOpen && !(await freeOrRestart())) return false;
+  // It takes a while, so the message is up meanwhile.
+  if (driveState().on && driveState().stuckOpen) {
+    setStatus({ stuck: true });
+    if (!(await freeOrRestart())) return false;
+  }
   if (driveState().on && !held) inDoubt((await loadSongs()).length, driveState().gone || 0);
 }
 // What was deleted up to this look is dealt with; anything since still counts.
@@ -236,15 +240,16 @@ const stuckError = () => new DriveError(`Cue can’t get into the library on thi
 // connection. While it can't be, Cue keeps looking and carries on by itself: on
 // an iPhone it came free after a couple of minutes (2026-12-28).
 export const retrying = { ms: 20000 };
-let freeing = null, again = null;
+let freeing = null, again = null, failed = false;   // `failed`: since Cue opened
 export function libraryFree() {
   freeing ||= (async () => {
     clearTimeout(again);
-    const was = stuck.at, waited = status.stuck, ok = await canWrite();
+    const was = stuck.at, waited = failed, ok = await canWrite();
     const { stuckOpen, stuckAt } = driveState();
     if (stuckOpen) { if (ok) setDrive({ stuckOpen: false, stuckFor: Date.now() - stuckAt, stuckEnd: waited ? 'waited' : 'reloaded' }); }
     else if (stuck.at !== was) setDrive({ stuckAt: stuck.at, stuckWhy: stuckWhy(stuck), stuckFreed: ok, stuckFor: null, stuckEnd: null, stuckOpen: !ok });
     if (status.stuck === ok) setStatus({ stuck: !ok });
+    failed = !ok;
     if (ok) jammed = false;
     else {
       again = setTimeout(async () => { if (await libraryFree()) sync(); }, retrying.ms);
