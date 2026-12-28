@@ -3,6 +3,11 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## Unreleased
+
+- Settings → Data & Account → **Last load** lists the last load from Google
+  Drive step by step, to show where a library got stuck and what cleared it.
+
 ## v2.2.5 — 2026-12-28
 
 - **A stuck library comes back by itself.** Safari sometimes stops letting Cue

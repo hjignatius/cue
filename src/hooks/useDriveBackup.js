@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { driveState, setDrive, signedIn, driveAvailable, goToGoogle, googleReachable, dropPaused, DRIVE_KEY } from '../lib/drive.js';
+import { driveState, setDrive, signedIn, driveAvailable, goToGoogle, googleReachable, dropPaused, noteLoad, DRIVE_KEY } from '../lib/drive.js';
 import { sync, unsaved, newerInDrive, libraryHeld, freeOrRestart, lookOver, setDriveHost, setStatus } from '../lib/driveSync.js';
 import { lastWriteAt } from '../utils/storage.js';
 import { onChordLibraryChange } from '../utils/chordStorage.js';
@@ -63,7 +63,9 @@ const lately = (which = 'restarts') => (driveState()[which] || []).filter(t => D
 export async function startAgain({ itself = false } = {}) {
   const away = lately().length % 2 === 0 && !driveState().needTap;
   setDrive({ restarted: Date.now(), restarts: [...lately(), Date.now()], ...(itself ? { itself: [...lately('itself'), Date.now()] } : {}), waitingFor: null });
-  if (away && location.pathname === '/' && !location.search && await googleReachable()) goToGoogle({ quiet: true });
+  const google = away && location.pathname === '/' && !location.search && await googleReachable();
+  noteLoad(`Restarting ${google ? 'by way of Google' : 'with a reload'}${itself ? '' : ' (you tapped)'}`);
+  if (google) goToGoogle({ quiet: true });
   else location.reload();
 }
 
@@ -121,6 +123,7 @@ export function useDriveBackup({ ready, inLibrary, presenting, changed, onLoaded
         return;
       }
       beat();
+      if (hiddenAt) noteLoad(`Cue was off screen for ${Math.round((Date.now() - hiddenAt) / 1000)} s`);
       const mayLeave = unseen || (hiddenAt && Date.now() - hiddenAt > AWAY_MS);
       // A pause is what seems to leave a read unfinished: see to it now, before
       // a song you save has to wait behind it.

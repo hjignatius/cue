@@ -14,7 +14,7 @@ import { noteBackup } from '../utils/backupReminder.js';
 import { combine } from '../utils/combine.js';
 import { lostSongs, putBack } from '../utils/getBack.js';
 import { decide, toPrune, guessDevice, shortName } from '../utils/drivePlan.js';
-import { driveState, setDrive, signedIn, whoAmI, listBackups, listPdfs, checkFolders, createBackup, createPdf, readJson, readBytes, trash, DriveError } from './drive.js';
+import { driveState, setDrive, signedIn, whoAmI, listBackups, listPdfs, checkFolders, createBackup, createPdf, readJson, readBytes, trash, DriveError, noteLoad, openedHow } from './drive.js';
 
 // ---- What is going on, for the screen -------------------------------------------
 // { doing: null|'checking'|'saving'|'loading', progress: {done,total}|null,
@@ -118,6 +118,7 @@ const inDoubt = (songs, gone) => {
 const suspect = (snap) => inDoubt(snap.songs, snap.goneNow);
 /** As Cue opens, before anything can be added: is the library all here? */
 export async function lookOver() {
+  if (driveState().on) noteLoad(`Cue ${openedHow()}`);
   // Stuck when Cue was last open: see whether that is over before relying on it.
   // It takes a while, so the message is up meanwhile.
   if (driveState().on && driveState().stuckOpen) {
@@ -249,6 +250,10 @@ export function libraryFree() {
     if (stuckOpen) { if (ok) setDrive({ stuckOpen: false, stuckFor: Date.now() - stuckAt, stuckEnd: waited ? 'waited' : 'reloaded' }); }
     else if (stuck.at !== was) setDrive({ stuckAt: stuck.at, stuckWhy: stuckWhy(stuck), stuckFreed: ok, stuckFor: null, stuckEnd: null, stuckOpen: !ok });
     if (status.stuck === ok) setStatus({ stuck: !ok });
+    // Once a page: whether a restart cleared it is what this is to show.
+    if (!ok && !waited) noteLoad(`${stuckOpen ? 'Still stuck' : 'Stuck'}: ${stuckWhy(stuck)}`, { begin: true });
+    else if (ok && (stuckOpen || waited)) noteLoad('Free again');
+    else if (ok && stuck.at !== was) noteLoad('Stuck, and Cue freed it');
     failed = !ok;
     if (ok) jammed = false;
     else {
@@ -287,13 +292,21 @@ async function putInPlace(data, expect, asked) {
   for (const [id, print] of need) users.set(print, [...(users.get(print) || []), ...(songsHere.has(id) ? [] : [id])]);
   const done = new Set();          // songs whose PDF is in place now
   const fetching = [...users].filter(([print, ids]) => ids.length || !got.has(print));
+  const all = Object.keys(wanted).length;
+  noteLoad(`Loading ${data.songs.length} songs. PDFs: ${all - need.length} of ${all} here already, ${fetching.length} to get`, { begin: true });
   if (fetching.length) {
     const there = fetching.some(([print]) => !got.has(print)) ? await listPdfs() : new Map();
     // Several come at once, but they are written one at a time: on an iPhone and
     // an iPad the library stuck right after four at a time had gone in, and only
     // a reload cleared it (2026-12-28).
-    let last = Promise.resolve();
-    const inTurn = (write) => { const mine = last.then(write); last = mine.catch(() => {}); return mine; };
+    let last = Promise.resolve(), slow = false;
+    // One that never ends would leave no other sign of where it stopped.
+    const timed = async (write) => {
+      const t = setTimeout(() => { if (!slow) noteLoad(`A PDF is taking over 10 seconds to save, after ${done.size} saved`); slow = true; }, 10000);
+      t.unref?.();
+      try { return await write(); } finally { clearTimeout(t); }
+    };
+    const inTurn = (write) => { const mine = last.then(() => timed(write)); last = mine.catch(() => {}); return mine; };
     // One deleted from Drive by hand can't be had; the song still comes.
     await eachOf(fetching.filter(([print]) => got.has(print) || there.has(print)), async ([print, ids]) => {
       let bytes = got.has(print) ? await loadHeldPdf(print) : null;
@@ -305,6 +318,7 @@ async function putInPlace(data, expect, asked) {
       if (!got.has(print) && need.some(([id, p]) => p === print && songsHere.has(id))) { await inTurn(() => holdPdf(print, bytes)); got.add(print); }
     });
   }
+  if (fetching.length) noteLoad(`PDFs in: ${done.size}`);
   const arrived = new Map(need.filter(([id, print]) => songsHere.has(id) && got.has(print)));
   // A PDF here that isn't the one the backup means, and couldn't be had.
   const stale = need.map(([id]) => id).filter(id => here.has(id) && !arrived.has(id) && !done.has(id));
@@ -315,7 +329,9 @@ async function putInPlace(data, expect, asked) {
   await flushAllAnnotationQueues();
   if ((await snapshot()).print !== expect) throw new DriveError('Your library changed while the other was loading.', 'changed');
   if (held || !host.mayLoad(asked)) throw new DriveError('Waiting until you’re back in the Library.', 'busy');
+  noteLoad('Putting songs and sets in place');
   await replaceLibrary({ songs: data.songs, sets: data.sets, books: data.books, annotations: data.annotations, held: arrived, dropPdfs: stale });
+  noteLoad('Songs and sets in place');
   // These live outside the database. An instrument the backup doesn't name had
   // nothing in it, so it has nothing here either.
   for (const inst of TRANSFER_INSTRUMENTS) {
@@ -360,6 +376,7 @@ async function run(job, { wait = false, look = false, chosen = false } = {}) {
       // Trying again the same way would only end the same way.
       if (['failed', 'full', 'old-cue', 'gone'].includes(err?.code) || !(err instanceof DriveError)) forget();
       // Changed or busy: the next look settles it. The rest is worth saying.
+      if (err?.code !== 'stuck') noteLoad(`Stopped: ${err?.message || err}`);
       if (['changed', 'busy'].includes(err?.code)) lookAgain();
       // Cut off by the device pausing Cue: straight on from there.
       else if (err?.code === 'paused' && !wait) lookAgain(500);
@@ -455,7 +472,10 @@ export function sync({ look = true, asked = false } = {}) {
 }
 
 // The two are the same now. Whatever fresh starts it took are done with.
-const through = () => setDrive({ syncedAt: Date.now(), restarts: null, itself: null, waitingFor: null });
+const through = () => {
+  setDrive({ syncedAt: Date.now(), restarts: null, itself: null, waitingFor: null });
+  noteLoad('Finished', { end: true });
+};
 
 /** Whether another device has saved since: one small question to Drive, without
  *  reading the library here. Any trouble is left for the next real look. */

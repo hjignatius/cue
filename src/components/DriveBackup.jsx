@@ -68,6 +68,7 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
   const status = useDriveStatus();
   const [earlier, setEarlier] = useState(null);      // null | 'reading' | backups
   const [sure, setSure] = useState(null);            // the one about to be brought back
+  const [steps, setSteps] = useState(false);         // the last load, step by step
   const [from, setFrom] = useState(null);            // the one songs are being got back from
   const small = `text-[0.6875rem] ${muted}`;
   const plain = `${pill} border ${btnBorder}`;
@@ -134,7 +135,14 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
           </button>
         )}
         <button type="button" disabled={!!status.doing} onClick={() => { disconnect(); dropHeldPdfs().catch(() => {}); setStatus({ ask: null, error: null, loaded: null }); setEarlier(null); }} className={plain}>Disconnect</button>
+        {drive.log && <button type="button" aria-expanded={steps} onClick={() => setSteps(!steps)} className={plain}>{steps ? 'Hide last load' : 'Last load'}</button>}
       </div>
+      {steps && drive.log && (
+        <ol aria-label="Last load" className={`flex flex-col gap-1 rounded-xl border px-3 py-2 text-xs ${label} ${btnBorder}`}>
+          {drive.log.lines.map(({ at, what }, i) => <li key={i} className="break-words"><span className="tabular-nums">{new Date(at).toLocaleTimeString()}</span> {what}</li>)}
+          <li className={muted}>{/Version\/[\d.]+/.exec(navigator.userAgent)?.[0].replace('Version/', 'Safari ') || 'Not Safari'}{drive.log.open ? ' · not finished' : ''}</li>
+        </ol>
+      )}
       {Array.isArray(earlier) && (
         <ul className="flex flex-col gap-2">
           {earlier.map(b => (

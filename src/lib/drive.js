@@ -33,7 +33,8 @@ export const driveAvailable = () => !!CLIENT_ID && !!globalThis.crypto?.subtle;
 //   line about all this isn't wanted, gone: songs deleted here since the
 //   last save, seen: { deviceId: seq }, the latest of each device's backups
 //   that this library has in it, doubt: songs went missing by themselves or a
-//   Replace library was cut short, until you choose }
+//   Replace library was cut short, until you choose, log: the last load, step
+//   by step (noteLoad) }
 export const DRIVE_KEY = 'cue:drive';
 const KEY = DRIVE_KEY;
 let state = null;
@@ -53,6 +54,20 @@ export function onDriveState(l) {
   globalThis.addEventListener?.('storage', other);
   return () => { listeners.delete(l); globalThis.removeEventListener?.('storage', other); };
 }
+
+// The last load, step by step, for Settings: where a library sticks, and what
+// clears it, can only be seen on the device itself. Kept through restarts, and
+// closed once the load is through. `begin` starts one if none is under way.
+const LOAD_MS = 30 * 60000, LOAD_LINES = 40;
+export function noteLoad(what, { begin = false, end = false } = {}) {
+  const { log } = driveState();
+  const under = log?.open && Date.now() - log.lines[0]?.at < LOAD_MS;
+  if (!under && !begin) return;
+  setDrive({ log: { open: !end, lines: [...(under ? log.lines : []), { at: Date.now(), what }].slice(-LOAD_LINES) } });
+}
+// How this page of Cue came to be open.
+let fromGoogle = false;
+export const openedHow = () => (fromGoogle ? 'back from Google' : globalThis.performance?.getEntriesByType?.('navigation')[0]?.type === 'reload' ? 'reloaded' : 'opened afresh');
 
 const token = () => { const t = driveState().token; return t && t.until > Date.now() ? t.value : null; };
 export const signedIn = () => !!token();
@@ -80,6 +95,7 @@ export function takeReply(loc = location, hist = history) {
   const { going } = driveState();
   if (!going || !back.get('state') || back.get('state') !== going.nonce) return false;
   hist.replaceState(null, '', loc.pathname + loc.search);
+  fromGoogle = true;
   const granted = back.get('access_token') && (back.get('scope') || '').split(' ').includes(DRIVE_SCOPE);
   if (granted) {
     const secs = Number(back.get('expires_in')) || 3600;
@@ -107,7 +123,7 @@ export async function googleReachable(ms = 3000) {
 
 export function disconnect() {
   const { device, deviceId, pdfPrints } = driveState();
-  setDrive({ on: false, who: null, token: null, going: null, tried: 0, needTap: null, base: null, savedAt: null, syncedAt: null, restarts: null, itself: null, waitingFor: null, folders: null, firstSaved: null, gone: 0, seen: null, doubt: null, choice: null, offerDone: true, device, deviceId, pdfPrints });
+  setDrive({ on: false, who: null, token: null, going: null, tried: 0, needTap: null, base: null, savedAt: null, syncedAt: null, restarts: null, itself: null, waitingFor: null, folders: null, firstSaved: null, gone: 0, seen: null, doubt: null, choice: null, log: null, offerDone: true, device, deviceId, pdfPrints });
 }
 
 // ---- Calls --------------------------------------------------------------------

@@ -603,6 +603,8 @@ async function main() {
         await new Promise(done => setTimeout(done, 3000));
         const x = await b.stuck();
         check(`${kind}: free later, and carried on with, unasked`, [during, await own(b), (await b.screen()).stuck, x.stuckOpen, x.stuckFor > 200 && x.stuckFor < 3000, x.stuckEnd], [[true, true], ['one'], false, false, true, 'waited']);
+        const steps = x.log.lines.map(l => l.what.split(/[:.]/)[0]);
+        check(`${kind}: the record says so, and is closed`, [steps.filter(w => /^(Stuck|Free again|Finished)$/.test(w)), steps.at(-1), x.log.open], [['Stuck', 'Free again', 'Finished'], 'Finished', false]);
       })),
       // Emptied, then connected again: the other device loses nothing.
       pair(async ({ a, b }) => {
