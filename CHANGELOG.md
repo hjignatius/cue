@@ -3,15 +3,17 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
-## Unreleased
+## v2.2.5 — 2026-12-28
 
-- **A stuck library comes back by itself.** While Cue can't save on a device it
-  keeps trying, and once it can, the message goes and the sync finishes, without
-  a reload. Settings says how long it lasted, and what cleared it.
-- **Loading a big library is gentler on phones and tablets.** PDFs are put in
-  place one at a time, and if it still sticks, Cue can reload itself up to three
-  times and carry on from where it was. If a reload isn't enough, it goes to
-  Google and straight back, which gives it a fresh start.
+- **A stuck library comes back by itself.** Safari sometimes stops letting Cue
+  save, mostly just after a big library has loaded from Google Drive. Cue now
+  clears it by going to Google and straight back, which shows as a brief flash,
+  and carries on from where it was. If something else is open it waits, and it
+  keeps trying meanwhile. It is a fault in Safari, on iPhone, iPad and Mac.
+- Settings says how long the library was stuck, what cleared it, and what Cue
+  was waiting for.
+- PDFs from Google Drive are put in place one at a time.
+- Disconnecting from Google Drive forgets when it last synced.
 
 ## v2.2.4 — 2026-12-28
 

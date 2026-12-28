@@ -54,15 +54,16 @@ async function reconnect(okNow) {
 // the next one's.
 const lately = (which = 'restarts') => (driveState()[which] || []).filter(t => Date.now() - t < RESTART_MS);
 
-/** Start Cue again to free the library. A reload first. If that was tried
- *  lately, to Google and straight back instead: Safari can take Cue for a page
- *  that is asleep and let it at nothing, and it keeps thinking so through any
- *  number of reloads, until Cue comes back from another site and is given a
- *  fresh start (WebKit bug 324058, tried in its own engine 2026-12-28). */
+/** Start Cue again to free the library: to Google and straight back. Safari can
+ *  take Cue for a page that is asleep and let it at nothing, and it keeps
+ *  thinking so through any number of reloads, until Cue comes back from another
+ *  site and is given a fresh start (WebKit bug 324058). A plain reload came
+ *  first until that was seen to be the wrong way round on an iPhone, an iPad and
+ *  a Mac (2026-12-28). It is what's left without Google, and every other time. */
 export async function startAgain({ itself = false } = {}) {
-  const again = lately().length > 0 && !driveState().needTap;
+  const away = lately().length % 2 === 0 && !driveState().needTap;
   setDrive({ restarted: Date.now(), restarts: [...lately(), Date.now()], ...(itself ? { itself: [...lately('itself'), Date.now()] } : {}), waitingFor: null });
-  if (again && location.pathname === '/' && !location.search && await googleReachable()) goToGoogle({ quiet: true });
+  if (away && location.pathname === '/' && !location.search && await googleReachable()) goToGoogle({ quiet: true });
   else location.reload();
 }
 
