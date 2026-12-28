@@ -60,6 +60,22 @@ for (const share of [0.75, 0.5]) {
   check(`${share} of a screen: every line shown whole`, unseen(some, view), 0);
   check(`${share} of a screen: no fewer stops than a whole one`, some.length >= stops.length, true);
 }
+// Set to a part of a screen, each press goes about that far, never just a line.
+const mixed = [0, 90, 260, 300, 560, 640, 700, 1010, 1100, 1390, 1500, 1800, 1850, 2100].flatMap(t => [{ top: t + 40, bottom: t + 78, page: 0 }]);
+for (const share of [0.75, 0.5]) for (const [name, bands] of [['a sheet', sheet], ['uneven lines', mixed]]) {
+  const end = Math.max(...bands.map(b => b.bottom)) + 60 - view, at = [0];
+  for (let i = 0; i < 50; i++) {
+    const here = at[at.length - 1], s = nextStop(bands, { at: here, view, reach: view * share, max: end });
+    if (s === 'end') break;
+    at.push(s ?? Math.min(end, here + view * share));
+  }
+  const moves = at.slice(1).map((s, i) => (s - at[i]) / (view * share));
+  check(`${name}, ${share}: each press about that far`, moves.slice(0, -1).filter(m => m < 0.69 || m > 1.31), []);
+  check(`${name}, ${share}: the last no further`, moves.at(-1) <= 1.31, true);
+  const up = [];
+  for (let y = at.at(-1); y > 0 && up.length < 50;) { y = previousStop(bands, { at: y, view, reach: view * share, max: end, step: view * share }); up.push(y); }
+  check(`${name}, ${share}: back the same way`, up, at.slice(0, -1).reverse());
+}
 check('the last line needs no press of its own', stops, [0, 588, 1088, 1700]);
 check('last line showing is the end', nextStop(sheet, { at: 1750, view, max }), 'end');
 check('a song that fits is at its end', nextStop(system(20), { at: 0, view, max: 0 }), 'end');

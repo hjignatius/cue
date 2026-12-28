@@ -1006,11 +1006,14 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     // and a PDF still being drawn or with no clear gap, moves the usual amount.
     const bands = songIsPdf ? bandsIn(el) : null;
     const where = (from) => ({ at: from, view: el.clientHeight, reach: el.clientHeight * (pageFraction ?? 1), max: maxScroll, step: amount });
+    // What would be left over for a press of its own, a line or two at the end of
+    // the song or its top, goes with this one, if all of it is on screen now.
+    const whole = (left) => (left <= el.clientHeight && left - amount < el.clientHeight * 0.15 ? left : Math.min(left, amount));
     const down = (from) => {
       const stop = nextStop(bands, where(from));
-      return stop === 'end' || from >= end ? null : stop ?? Math.min(maxScroll, from + amount);
+      return stop === 'end' || from >= end ? null : stop ?? from + whole(maxScroll - from);
     };
-    const up = (from) => previousStop(bands, where(from)) ?? Math.max(0, from - amount);
+    const up = (from) => previousStop(bands, where(from)) ?? from - whole(from);
 
     if (glideMs <= 0) {
       // Instant path.

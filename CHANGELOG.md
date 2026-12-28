@@ -3,6 +3,13 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## Unreleased
+
+- **Pedal paging keeps to the Page turn size you set.** On a PDF set to half or
+  three quarters, a press could move by only a line, or by more than a screen.
+  Each press now goes about as far as you set, still stopping between lines. The
+  line or two left over at the end of a song no longer takes a press of its own.
+
 ## v2.2.2 — 2026-12-28
 
 ### Sharps and flats

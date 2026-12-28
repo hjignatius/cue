@@ -122,6 +122,7 @@ export function nextStop(bands, { at, view, reach = view, max }) {
   const last = bands[bands.length - 1].bottom;
   if (last <= at + view + 1 || at >= max - 1) return 'end';
   const { gaps, wide } = gapsOf(bands);
+  if (reach < view) return partStop(bands, gaps, { at, view, reach, max, last });
   let pick = null;
   // Past the middle of the screen if there's a proper gap there, else a little
   // higher, before settling for a narrow one.
@@ -142,6 +143,30 @@ export function nextStop(bands, { at, view, reach = view, max }) {
   return gap ? stopAt(gap) : max;
 }
 
+// Pages turn by set to half or three quarters: a press goes about that far every
+// time, to the clear gap nearest it. It used to take any gap short of it, so a
+// press set to half a screen could move by one line (Howard, 2026-12-28).
+const NEAR = 0.3;    // how much shorter or longer than asked, at most
+function partStop(bands, gaps, { at, view, reach, max, last }) {
+  const least = at + reach * (1 - NEAR), most = Math.min(at + view, at + reach * (1 + NEAR), max);
+  const shown = (g) => g.from <= at + view;        // nothing passed unseen
+  // The end of the song within reach: all the way there, on a whole line if can be.
+  if (last - view <= most) {
+    const { gap } = lastGood(gaps.filter(g => stopAt(g) > at + 1 && stopAt(g) <= most && stopAt(g) + view >= last && shown(g)));
+    return gap ? stopAt(gap) : Math.min(max, Math.ceil(last - view));
+  }
+  const near = gaps.filter(g => stopAt(g) >= least && stopAt(g) <= most && shown(g));
+  const best = Math.max(0, ...near.filter(g => !g.turn).map(g => g.size));
+  const off = (g) => Math.abs(stopAt(g) - at - reach);
+  const [gap] = near.filter(g => g.turn || g.size >= best * 0.65).sort((a, b) => off(a) - off(b));
+  if (gap) return stopAt(gap);
+  // No gap there. The usual distance, unless that would pass the top of
+  // something too tall to have been seen whole: then to its top.
+  const tall = gaps.find(g => stopAt(g) > at + reach * 0.3 && stopAt(g) < least && shown(g)
+    && bands.some(b => b.top === g.to && b.bottom > at + view));
+  return tall ? stopAt(tall) : null;
+}
+
 /**
  * The stop before `at`: back through the places Next stops at from the top, so
  * Previous lands where you were. `step` is the usual distance, for the places
@@ -160,5 +185,8 @@ export function previousStop(bands, { at, view, reach = view, max, step = reach 
   // Moved by a finger to just past a stop: that would hardly move, so the one
   // before it, when that still leaves no line unseen.
   const [before, near] = [stops[stops.length - 2], stops[stops.length - 1]];
+  if (reach < view) {   // whichever is nearer the distance asked for
+    return before !== undefined && at - before <= view && Math.abs(at - before - reach) < Math.abs(at - near - reach) ? before : near;
+  }
   return before !== undefined && at - near < reach * 0.2 && at - before <= view ? before : near;
 }
