@@ -14,7 +14,7 @@ const t=(l,got,want)=>{const ok=JSON.stringify(got)===JSON.stringify(want); if(o
 const base = { text:'G\nhi', metadata:{title:'T',artist:'A',key:'G',tempo:'100',duration:'3:00',timeSig:'4/4',youtubeUrl:''}, chordStyle:'over', previewMode:'over', fullPage:false, embed:false, type:'text' };
 t('identical', contentDiffFields(base, base), []);
 t('duration only', contentDiffFields(base, {...base, metadata:{...base.metadata, duration:'3:42'}}), ['the duration']);
-t('full page only', contentDiffFields(base, {...base, fullPage:true}), ['the full-page setting']);
+t('full page only', contentDiffFields(base, {...base, fullPage:true}), ['the Page setting']);
 t('words', contentDiffFields(base, {...base, text:'G\nbye'}), ['the words and chords']);
 t('several', contentDiffFields(base, {...base, text:'x', metadata:{...base.metadata, key:'A'}}), ['the words and chords','the key']);
 t('a missing field reads as empty, not as a difference', contentDiffFields({text:'G\nhi', metadata:{title:'T',artist:'A',key:'G',tempo:'100',duration:'3:00',timeSig:'4/4'}, chordStyle:'over', previewMode:'over', type:'text'}, base), []);

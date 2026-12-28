@@ -163,7 +163,7 @@ export default function PresentSettings({ onClose }) {
 
           {/* Outside the block above: Full Page songs turn pages whether or not
               pedal paging is on. */}
-          <span className={`text-sm mt-2 ${label}`}>Previous on Full Page songs</span>
+          <span className={`text-sm mt-2 ${label}`}>Previous on Page songs</span>
           <div className={`flex rounded-lg border ${border} overflow-hidden`}>
             {[['top', 'Top of song'], ['last', 'Last page']].map(([val, text], i) => (
               <button key={val} onClick={() => updatePref('previousLands', val)}

@@ -1713,13 +1713,13 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     {canFullPage && (
       <RoundButton
         size={panel.button}
-        label={isFullPage ? 'Full Page mode: a page or a screen at a time' : 'Scroll mode: continuous scroll'}
+        label={isFullPage ? 'Page mode: a page or a screen at a time' : 'Scroll mode: continuous scroll'}
         fill={actionFill}
         active={isFullPage}
         onActivate={toggleFullPage}
       >
         <span className="font-bold leading-none" style={{ fontSize: tg(13) }}>
-          {isFullPage ? 'FP' : 'SC'}
+          {isFullPage ? 'PG' : 'SC'}
         </span>
       </RoundButton>
     )}

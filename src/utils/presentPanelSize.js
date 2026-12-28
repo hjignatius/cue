@@ -61,7 +61,7 @@ export function panelMetrics(value) {
 }
 
 // A glyph or icon inside a panel button, scaled with it. 11px is the floor so
-// the smallest label (FP / SC, 13px at full size) stays readable.
+// the smallest label (PG / SC, 13px at full size) stays readable.
 export function panelGlyph(n, metrics) {
   return Math.max(11, Math.round(n * (metrics?.scale ?? 1)));
 }
