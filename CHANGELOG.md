@@ -3,14 +3,17 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
-## Unreleased
+## v2.2.6 — 2026-12-28
 
-- **Cue lets go of the library before it goes to Google.** It could leave a read
-  unfinished in the page it left behind, and the library then stuck.
-- After restarting to clear a stuck library, Cue says it is getting back in, and
-  shows **Reload** only if that doesn't work.
+- **The library no longer gets stuck after connecting to Google Drive.** Cue
+  could leave a read unfinished in the page it left behind when it went to
+  Google, and the library then waited for it. Cue now finishes and lets go of
+  the library first. A whole library that took a minute and several restarts
+  loads in seconds.
+- If Cue does have to restart to clear a stuck library, it says it is getting
+  back in, and shows **Reload** only if that doesn't work.
 - Settings → Data & Account → **Last load** lists the last load from Google
-  Drive step by step, to show where a library got stuck and what cleared it.
+  Drive step by step.
 
 ## v2.2.5 — 2026-12-28
 
