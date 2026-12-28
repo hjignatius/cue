@@ -515,7 +515,7 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, show
                   </button>
                 ))}
               </div>
-              <p className={`text-[0.6875rem] ${muted}`}>Applies to chord names above lyrics, and to the chord shapes when Imbed is on.</p>
+              <p className={`text-[0.6875rem] ${muted}`}>Applies to chord names above lyrics. With Imbed on, it sizes the names above the chord shapes, not the shapes.</p>
             </div>
           </Section>
 
