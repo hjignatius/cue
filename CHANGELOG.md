@@ -3,7 +3,7 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
-## Unreleased
+## v2.2.3 — 2026-12-28
 
 - **Google Drive Sync is the new name for Google Drive backup & sync**, so that
   "backup" always means the file you save yourself. Earlier backups are now
