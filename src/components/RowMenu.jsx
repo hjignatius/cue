@@ -17,7 +17,12 @@ import { MoreVertical } from 'lucide-react';
 // lucide component; it inherits the row's text color via currentColor, so a red
 // (danger) item's icon is red too. Falsy entries are skipped, so callers can
 // inline conditionals (cond && { ... }).
-export default function RowMenu({ items, dark, label = 'More actions', iconSize = 19, buttonClassName }) {
+// `note` is a small second line (amber with `warn`), and `keepOpen` leaves the
+// menu up after a tap, for something whose result shows in the menu itself.
+//
+// `trigger`, a function of { open, onActivate }, draws another button than the
+// three dots. `width` fixes the menu's width, for one with notes in it.
+export default function RowMenu({ items, dark, label = 'More actions', iconSize = 19, buttonClassName, trigger = null, width }) {
   const [open, setOpen]     = useState(false);
   const [coords, setCoords] = useState(null); // { top, left } in viewport px
   const [pending, setPending] = useState(null); // id of a just-tapped item, held highlighted
@@ -38,7 +43,7 @@ export default function RowMenu({ items, dark, label = 'More actions', iconSize 
     setPending(it.id);
     setTimeout(() => {
       it.onSelect?.();
-      setOpen(false);
+      if (!it.keepOpen) setOpen(false);
       setPending(null);
     }, HOLD_MS);
   }
@@ -89,7 +94,7 @@ export default function RowMenu({ items, dark, label = 'More actions', iconSize 
 
   return (
     <span ref={wrapRef} className="relative inline-flex shrink-0">
-      <button
+      {trigger ? trigger({ open, onActivate: () => setOpen(o => !o) }) : <button
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -103,7 +108,7 @@ export default function RowMenu({ items, dark, label = 'More actions', iconSize 
         }`}
       >
         <MoreVertical size={iconSize} />
-      </button>
+      </button>}
 
       {open && createPortal(
         <div
@@ -115,6 +120,7 @@ export default function RowMenu({ items, dark, label = 'More actions', iconSize 
             dark ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200'
           }`}
           style={{
+            width: width && `min(${width}px, calc(100vw - 1rem))`,
             top: coords?.top ?? -9999,
             left: coords?.left ?? -9999,
             visibility: coords ? 'visible' : 'hidden',
@@ -141,7 +147,12 @@ export default function RowMenu({ items, dark, label = 'More actions', iconSize 
                 className={`w-full flex items-center gap-2 px-3 py-3 pointer-fine:py-2.5 text-sm text-left ${it.strong && !it.disabled ? 'font-bold' : ''} ${text} ${bg}`}
               >
                 {it.icon && <it.icon size={16} strokeWidth={2} className="shrink-0" />}
-                {it.label}
+                {it.note ? (
+                  <span className="flex flex-col gap-0.5 min-w-0">
+                    <span>{it.label}</span>
+                    <span role="status" className={`text-xs font-normal ${it.warn ? (dark ? 'text-amber-300' : 'text-amber-700') : (dark ? 'text-gray-400' : 'text-gray-500')}`}>{it.note}</span>
+                  </span>
+                ) : it.label}
               </button>
             );
           })}

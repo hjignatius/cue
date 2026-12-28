@@ -5,6 +5,12 @@ All notable user-facing changes to Cue. The running version is shown under the
 
 ## Unreleased
 
+- **Google Drive Sync is the new name for Google Drive backup & sync**, so that
+  "backup" always means the file you save yourself. Earlier backups are now
+  Earlier versions. It works as before.
+- **With it on, the Library's Backup button opens a menu:** Sync with Google
+  Drive now, with when it last synced, and Save a backup file. Without it, the
+  button saves a file straight away, as always.
 - **Pedal paging keeps to the Page turn size you set.** On a PDF set to half or
   three quarters, a press could move by only a line, or by more than a screen.
   Each press now goes about as far as you set, still stopping between lines. The

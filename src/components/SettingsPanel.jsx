@@ -726,7 +726,7 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, show
                 </div>
                 <p className={`text-[0.6875rem] ${muted}`}>
                   {backup.last ? `Last backup ${agoWords(daysBetween(Date.parse(backup.last), Date.now()))}.` : 'No backup made on this device yet.'}
-                  {driveWorks ? ` Google Drive is backing this up.${backup.every === 'off' ? '' : ' Cue reminds you only if that stops.'}`
+                  {driveWorks ? ` Google Drive Sync is saving your library.${backup.every === 'off' ? '' : ' Cue reminds you only if that stops.'}`
                     : backup.every === 'off' ? ' Cue won’t remind you.' : ' Cue reminds you at the top of the Library, and only if something has changed since your last backup.'}
                 </p>
               </div>

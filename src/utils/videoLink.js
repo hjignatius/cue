@@ -55,6 +55,6 @@ export const VIDEOS = [
   { title: 'Books, Shelves and My Songs', minutes: 4, about: 'Keeping a big library in order', url: BOOKS_VIDEO },
   { title: 'Playing from a Shared Set', minutes: 4, about: 'Copy its songs, follow or lead the band', url: SHARED_SET_VIDEO },
   { title: 'Exporting and Backups', minutes: 6, about: 'PDFs, files to send, and keeping your library safe', url: EXPORT_VIDEO },
-  { title: 'Google Drive Backup & Sync', minutes: 2, about: 'Your library backed up, and the same on every device', url: DRIVE_VIDEO },
+  { title: 'Google Drive Backup & Sync', minutes: 2, about: 'Your library the same on every device, with a copy in your Google Drive', url: DRIVE_VIDEO },
   { title: 'Using the AI Tools', minutes: 10, about: 'Getting a key, and what each tool does', url: AI_VIDEO },
 ];

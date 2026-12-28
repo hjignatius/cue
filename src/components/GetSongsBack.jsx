@@ -53,9 +53,9 @@ export default function GetSongsBack({ backup, dark, onClose }) {
           <h2 id="songs-back" className={`text-base font-semibold ${strong}`}>Get songs back</h2>
           <p role="status" className={`text-sm ${soft}`}>
             {done ? `${count(done)} back in your library, and in any sets ${done === 1 ? 'it was' : 'they were'} in that you still have.`
-              : !found ? (error ? 'That backup couldn’t be read.' : 'Reading the backup…')
-              : any ? `In the backup from ${backup.device}, ${whenWords(backup.at)}, but not in your library now. Nothing else changes.`
-              : `Every song in the backup from ${backup.device}, ${whenWords(backup.at)}, is in your library.`}
+              : !found ? (error ? 'That version couldn’t be read.' : 'Reading that version…')
+              : any ? `In the version from ${backup.device}, ${whenWords(backup.at)}, but not in your library now. Nothing else changes.`
+              : `Every song in the version from ${backup.device}, ${whenWords(backup.at)}, is in your library.`}
           </p>
         </div>
         {any && !done && (<>

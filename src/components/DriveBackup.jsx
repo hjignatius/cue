@@ -10,10 +10,13 @@ import { whenWords } from '../utils/drivePlan.js';
 import { FIRST_SONGS } from '../utils/backupReminder.js';
 
 const STUCK_MS = 60000;
-const NAME = 'Google Drive backup & sync';
+// "Sync" for Google Drive and "backup" for the file you save yourself, so that
+// each word means one thing (Howard, 2026-12-28). The files in Drive are still
+// named "Cue backup", and the code still calls them backups.
+const NAME = 'Google Drive Sync';
 
 export const useDrive = () => useSyncExternalStore(onDriveState, driveState);
-const useStatus = () => useSyncExternalStore(onDriveStatus, driveStatus);
+export const useDriveStatus = () => useSyncExternalStore(onDriveStatus, driveStatus);
 const count = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 const holds = (b) => `${count(b.songs, 'song')}, ${count(b.sets, 'set')}`;
 const pill = 'min-h-11 pointer-fine:min-h-9 px-4 rounded-full text-sm font-medium transition-colors disabled:opacity-50';
@@ -24,6 +27,23 @@ function working(status) {
   if (status.placing && status.doing === 'loading') return 'Putting your library in place…';
   if (status.doing === 'loading') return `Loading from Google Drive…${n}`;
   return status.doing ? 'Checking Google Drive…' : null;
+}
+
+const lastSynced = (drive) => {
+  const at = Math.max(drive.savedAt || 0, drive.syncedAt || 0);
+  if (!at) return 'Nothing synced from here yet.';
+  return Date.now() - at < 60000 ? 'Synced just now.' : `Last synced ${whenWords(at)}.`;
+};
+
+/** The Backup menu's Google Drive line: what a tap does now, and how it stands. */
+export function driveLine(drive, status) {
+  const now = 'Sync with Google Drive now';
+  if (status.doing) return { action: now, note: working(status), busy: true };
+  if (drive.needTap) return { action: 'Sign in to Google', note: 'Google Drive Sync has stopped until you sign in again.', warn: true, run: connectDrive };
+  if (status.ask) return { action: 'Choose a library…', note: 'Google Drive Sync is waiting for you to choose which library to keep.', warn: true, run: () => setStatus({ askLater: false }) };
+  if (status.error?.code === 'stuck') return { action: 'Reload Cue', note: status.error.message, warn: true, run: () => location.reload() };
+  if (!signedIn()) return { action: 'Reconnect to Google Drive', note: status.error?.message || lastSynced(drive), warn: !!status.error, run: connectDrive, stays: true };
+  return { action: now, note: status.error?.message || lastSynced(drive), warn: !!status.error, run: () => sync({ asked: true }), stays: true };
 }
 
 // How far along: by PDFs when there are some to send or fetch. The library itself
@@ -43,7 +63,7 @@ function Bar({ progress, dark }) {
 
 export default function DriveSettings({ dark, label, muted, btnBorder }) {
   const drive = useDrive();
-  const status = useStatus();
+  const status = useDriveStatus();
   const [earlier, setEarlier] = useState(null);      // null | 'reading' | backups
   const [sure, setSure] = useState(null);            // the one about to be brought back
   const [from, setFrom] = useState(null);            // the one songs are being got back from
@@ -55,8 +75,8 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
       <div className="flex flex-col gap-2">
         <span className={`text-sm ${label}`}>{NAME}</span>
         <p className={small}>
-          Keeps your library backed up in your own Google Drive, and the same on every device where you turn this on
-          with the same Google account. Cue can see only the files it puts there.
+          Keeps your library the same on every device where you turn this on with the same Google account, and saves a
+          copy in your own Google Drive, with earlier versions you can go back to. Cue can see only the files it puts there.
         </p>
         {drive.needTap && (
           <p className="text-xs text-amber-700 dark:text-amber-300">
@@ -74,14 +94,13 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
   }
 
   const ready = signedIn();
-  const last = drive.savedAt ? `Last backed up ${whenWords(drive.savedAt)}.` : 'Nothing backed up from here yet.';
   // Says whether the cure for a stuck library (storage.js, canWrite) is being needed.
   const stuckOn = drive.stuckAt ? ` The library on this device got stuck ${whenWords(drive.stuckAt)}${drive.stuckWhy ? ` (${drive.stuckWhy})` : ''}${drive.stuckFreed ? ', and Cue freed it.' : ', and had to be reloaded.'}` : '';
   return (
     <div className="flex flex-col gap-2">
       <span className={`text-sm ${label}`}>{NAME}</span>
       <p role="status" className={small}>
-        {working(status) || (status.ask ? 'Backups are waiting for you to choose which library to keep.' : last)}
+        {working(status) || (status.ask ? 'Waiting for you to choose which library to keep.' : lastSynced(drive))}
         {!status.doing && !ready && !drive.needTap && ' Cue reconnects by itself while you’re in the Library.'}
         {stuckOn}
       </p>
@@ -96,7 +115,7 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
         {status.ask
           ? <button type="button" onClick={() => setStatus({ askLater: false })} className={`${pill} bg-indigo-600 hover:bg-indigo-500 text-white`}>Choose…</button>
           : ready
-            ? <button type="button" disabled={!!status.doing} onClick={() => sync({ asked: true })} className={plain}>Back up now</button>
+            ? <button type="button" disabled={!!status.doing} onClick={() => sync({ asked: true })} className={plain}>Sync now</button>
             : <button type="button" onClick={connectDrive} className={plain}>Reconnect</button>}
         {ready && !status.ask && (
           <button type="button" disabled={!!status.doing || earlier === 'reading'} className={plain}
@@ -105,7 +124,7 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
               setEarlier('reading');
               try { setEarlier(await listBackups()); } catch (error) { setEarlier(null); setStatus({ error }); }
             }}>
-            {earlier === 'reading' ? 'Looking…' : earlier ? 'Hide backups' : 'Earlier backups'}
+            {earlier === 'reading' ? 'Looking…' : earlier ? 'Hide versions' : 'Earlier versions'}
           </button>
         )}
         <button type="button" disabled={!!status.doing} onClick={() => { disconnect(); dropHeldPdfs().catch(() => {}); setStatus({ ask: null, error: null, loaded: null }); setEarlier(null); }} className={plain}>Disconnect</button>
@@ -138,12 +157,12 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
               </>)}
             </li>
           ))}
-          {!earlier.length && <li className={small}>No backups in Google Drive yet.</li>}
+          {!earlier.length && <li className={small}>No versions in Google Drive yet.</li>}
         </ul>
       )}
       <p className={small}>
         Cue saves shortly after you change something, and loads the newest when it opens. Never while you’re presenting.
-        Backups are in the Cue folder in your Drive: up to five days’ worth, the one from before each recent deletion, and one from each of the last six months.
+        Earlier versions are in the Cue folder in your Drive: up to five days’ worth, the one from before each recent deletion, and one from each of the last six months.
       </p>
       {from && <GetSongsBack backup={from} dark={dark} onClose={() => { setFrom(null); setEarlier(null); }} />}
     </div>
@@ -154,7 +173,7 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
 
 export function DriveLine({ dark }) {
   const drive = useDrive();
-  const status = useStatus();
+  const status = useDriveStatus();
   // Said and gone: it isn't asking for anything. A combining stays until OK:
   // you asked for it, and are likely looking through the songs for the result.
   useEffect(() => {
@@ -180,11 +199,11 @@ export function DriveLine({ dark }) {
     text = working(status); bar = true;
     if (stuck) { text += ' This is taking longer than it should. You can reload Cue to start again; your songs are safe.'; button = ['Reload', () => location.reload()]; }
   }
-  else if (drive.needTap) { text = 'Google Drive backup has stopped until you sign in to Google again.'; button = ['Sign in', connectDrive]; }
-  else if (status.ask && status.askLater) { text = 'Google Drive backup is waiting for you to choose which library to keep.'; button = ['Choose…', () => setStatus({ askLater: false })]; }
+  else if (drive.needTap) { text = 'Google Drive Sync has stopped until you sign in to Google again.'; button = ['Sign in', connectDrive]; }
+  else if (status.ask && status.askLater) { text = 'Google Drive Sync is waiting for you to choose which library to keep.'; button = ['Choose…', () => setStatus({ askLater: false })]; }
   else if (status.error && !quietError) { text = status.error.message; button = status.error.code === 'stuck' ? ['Reload', () => location.reload()] : ['Try again', () => sync({ asked: true })]; close = () => setStatus({ error: null }); }
   else if (drive.firstSaved != null) {
-    text = `Your library is backed up to Google Drive: ${count(drive.firstSaved, 'song')}. To have it on another device too, connect Google Drive there with the same Google account.`;
+    text = `Your library is in your Google Drive: ${count(drive.firstSaved, 'song')}. To have it on another device too, connect Google Drive there with the same Google account.`;
     close = () => setDrive({ firstSaved: null });
   }
   else if (status.loaded?.combined) { text = `Combined this library with the one from ${status.loaded.device}. ${status.loaded.fromTheirs ? `${count(status.loaded.fromTheirs, 'song')} came from there.` : ''}`; close = () => setStatus({ loaded: null }); }
@@ -209,7 +228,7 @@ export function DriveOffer({ dark, songs, onSetUp }) {
   if (!driveAvailable() || drive.on || drive.offerDone || songs.length < FIRST_SONGS) return null;
   return (
     <div role="status" className={`shrink-0 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 sm:px-6 py-2 border-b ${dark ? 'border-gray-700 bg-indigo-950/40 text-gray-200' : 'border-gray-200 bg-indigo-50 text-gray-700'}`}>
-      <p className="flex-1 min-w-[14rem] text-sm">New: Cue can back up your library to your own Google Drive, and keep it the same on all your devices.</p>
+      <p className="flex-1 min-w-[14rem] text-sm">New: Cue can keep your library the same on all your devices, with a copy in your own Google Drive.</p>
       <div className="flex items-center gap-2">
         <button type="button" onClick={onSetUp} className={`${pill} bg-indigo-600 hover:bg-indigo-500 text-white`}>Set up</button>
         <button type="button" onClick={() => setDrive({ offerDone: true })} className={`${pill} border ${dark ? 'border-gray-600 hover:bg-gray-800' : 'border-gray-300 hover:bg-white'}`}>No thanks</button>
@@ -221,7 +240,7 @@ export function DriveOffer({ dark, songs, onSetUp }) {
 // ---- Both changed: which one? ------------------------------------------------------
 
 export function DriveChoice({ dark }) {
-  const status = useStatus();
+  const status = useDriveStatus();
   const [picking, setPicking] = useState(false);
   const [picks, setPicks] = useState({});
   const { ask, clashes } = status;
@@ -287,7 +306,7 @@ export function DriveChoice({ dark }) {
         <CornerClose dark={dark} label="Decide later" onClick={() => setStatus({ askLater: true })} />
         <div className="flex flex-col gap-1 pr-7">
           <h2 id="drive-choice" className={`text-base font-semibold ${dark ? 'text-white' : 'text-gray-900'}`}>Which library do you want?</h2>
-          <p className={`text-sm ${dark ? 'text-gray-400' : 'text-gray-500'}`}>This device and Google Drive each have something the other doesn’t. Combine them to keep what’s new in each, or choose one. Both stay in Google Drive, under Earlier backups.</p>
+          <p className={`text-sm ${dark ? 'text-gray-400' : 'text-gray-500'}`}>This device and Google Drive each have something the other doesn’t. Combine them to keep what’s new in each, or choose one. Both stay in Google Drive, under Earlier versions.</p>
         </div>
         <div className={box}>
           <p className={strong}>In Google Drive</p>

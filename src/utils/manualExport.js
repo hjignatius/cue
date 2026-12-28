@@ -169,7 +169,7 @@ function manualHTML() {
     <li class="toc-h2">Song List &amp; Search</li>
     <li class="toc-h2">My Songs, Books &amp; Shelves</li>
     <li class="toc-h2">Backup &amp; Restore</li>
-    <li class="toc-h2">Google Drive Backup &amp; Sync</li>
+    <li class="toc-h2">Google Drive Sync</li>
     <li class="toc-h2">Importing Songs</li>
     <li class="toc-h2">Importing PDFs</li>
     <li class="toc-h2">Selecting Songs</li>
@@ -228,7 +228,7 @@ function manualHTML() {
 <h2>Offline Use &amp; Updates</h2>
 <p>After you have opened Cue online once, it keeps a complete copy of itself on the device and <strong>runs without an internet connection</strong> — your songs and sets live in the browser, so they open and edit offline too. (Publishing and viewing <em>shared</em> sets still needs a connection, since those live in the cloud.)</p>
 <p>Because Cue caches itself for offline use, a new version does not always appear the instant it is released. Cue checks for an update <strong>each time you open or reload it</strong> while online, and again <strong>whenever you bring it back to the foreground</strong> (reopened from the background). When a newer version is ready, an <strong>Update Cue</strong> button appears — tap it to reload into the latest version. Until you tap it, Cue keeps running the copy you already have, so an update never interrupts a performance. An update that has downloaded but wasn't tapped takes over the next time Cue is opened, with or without internet.</p>
-<p><strong>Keeping your library.</strong> Your songs, sets and ink live in the browser on each device, and Cue asks the browser not to clear them. Most browsers agree, especially for Cue added as an app. If a browser won't, <strong>Settings → Data &amp; Account</strong> says <em>This browser may clear your library</em>: it may then clear Cue's storage when the device runs short of space, or (Safari in a tab, not the app) after several days without a visit. Keep a <strong>Backup</strong> either way, or turn on <strong>Google Drive backup &amp; sync</strong> (chapter 3), which makes them for you.</p>
+<p><strong>Keeping your library.</strong> Your songs, sets and ink live in the browser on each device, and Cue asks the browser not to clear them. Most browsers agree, especially for Cue added as an app. If a browser won't, <strong>Settings → Data &amp; Account</strong> says <em>This browser may clear your library</em>: it may then clear Cue's storage when the device runs short of space, or (Safari in a tab, not the app) after several days without a visit. Keep a <strong>Backup</strong> either way, or turn on <strong>Google Drive Sync</strong> (chapter 3), which saves your library for you.</p>
 
 <h2>What Cue Runs On</h2>
 <p>Cue needs a browser from spring 2023 or later:</p>
@@ -341,8 +341,8 @@ function manualHTML() {
 <p>A book also goes by itself when its last song is deleted.</p>
 
 <h2>Backup &amp; Restore</h2>
-<p>Tap <strong>Backup</strong> in the top header to download a complete snapshot of your library. The backup file (<code>cue-backup-YYYY-MM-DD.json</code>) contains every song and every set in a single file — including the bytes of any <strong>PDF</strong> lead sheets, so a restore brings the PDFs back too. It also carries your <strong>custom chord shapes for every instrument</strong> — Ukulele, Baritone and Guitar — and the built-in shapes you have deleted, so a restored device looks up chords the same way this one does. Your <strong>ink</strong> and your <strong>Shared with me</strong> list are in it too, so deleting Cue from the home screen and adding it again (which empties that app’s storage on an iPhone or iPad) loses nothing a restore can’t bring back.</p>
-<p><strong>A reminder, if you want one.</strong> It is off until you turn it on: in <strong>Settings → Data &amp; Account</strong>, set <strong>Backup reminder</strong> to <strong>Daily</strong>, <strong>Weekly</strong> or <strong>Monthly</strong>. When your last backup is that old and something has changed since, a line at the top of the Library says so. <strong>Save a backup file</strong> does what the Backup button does. <strong>Skip</strong> passes over this one, and the next comes a day, a week or a month later. Settings also shows when you last made a backup. Each device keeps its own reminder and its own date, so a backup made on your computer doesn’t count on your tablet. Google Drive backups count too: while they are working, the reminder stays quiet.</p>
+<p>Tap <strong>Backup</strong> in the top header to download a complete snapshot of your library. If you use <strong>Google Drive Sync</strong>, a short menu opens: tap <strong>Save a backup file</strong>. The backup file (<code>cue-backup-YYYY-MM-DD.json</code>) contains every song and every set in a single file — including the bytes of any <strong>PDF</strong> lead sheets, so a restore brings the PDFs back too. It also carries your <strong>custom chord shapes for every instrument</strong> — Ukulele, Baritone and Guitar — and the built-in shapes you have deleted, so a restored device looks up chords the same way this one does. Your <strong>ink</strong> and your <strong>Shared with me</strong> list are in it too, so deleting Cue from the home screen and adding it again (which empties that app’s storage on an iPhone or iPad) loses nothing a restore can’t bring back.</p>
+<p><strong>A reminder, if you want one.</strong> It is off until you turn it on: in <strong>Settings → Data &amp; Account</strong>, set <strong>Backup reminder</strong> to <strong>Daily</strong>, <strong>Weekly</strong> or <strong>Monthly</strong>. When your last backup is that old and something has changed since, a line at the top of the Library says so. <strong>Save a backup file</strong> on that line saves one straight away. <strong>Skip</strong> passes over this one, and the next comes a day, a week or a month later. Settings also shows when you last made a backup. Each device keeps its own reminder and its own date, so a backup made on your computer doesn’t count on your tablet. Google Drive Sync counts too: while it is working, the reminder stays quiet.</p>
 <p>To restore, tap <strong>Import</strong> and select a backup file. Cue asks how to handle the import:</p>
 <ul>
   <li><strong>Replace library</strong> — clears all current songs and sets, then loads the backup exactly as it was. Use this when moving to a new device or doing a clean restore.</li>
@@ -351,34 +351,35 @@ function manualHTML() {
 <p><strong>Watch it:</strong> a 6-minute <a href="${EXPORT_VIDEO}" target="_blank" rel="noopener noreferrer">video on exporting and backups</a> (${EXPORT_VIDEO.replace(/^https:\/\//, '')}) shows a backup being made and restored, the reminder, and what Replace and Merge do.</p>
 <div class="tip"><strong>Tip:</strong> Keep a dated backup before major changes or when moving to a new device. A backup file can be stored in iCloud Drive, Dropbox, or emailed to yourself for safekeeping.</div>
 
-<h2>Google Drive Backup &amp; Sync</h2>
-<p>Cue can keep a copy of your library in <strong>your own Google Drive</strong>, and keep it the same on every device where you turn this on. It is off until you connect it, and you don't need a Cue account. It covers your whole library: songs, PDFs, ink, sets, books, custom chord shapes and your <strong>Shared with me</strong> list. Your Cue settings and your AI key stay on each device.</p>
-<p><strong>Watch it:</strong> a 2-minute <a href="${DRIVE_VIDEO}" target="_blank" rel="noopener noreferrer">video on Google Drive backup and sync</a> (${DRIVE_VIDEO.replace(/^https:\/\//, '')}) shows connecting, adding a second device, and getting back a song you deleted.</p>
+<h2>Google Drive Sync</h2>
+<p>Cue can keep your library the same on every device where you turn this on, and save a copy in <strong>your own Google Drive</strong>, with earlier versions you can go back to. It is off until you connect it, and you don't need a Cue account. It covers your whole library: songs, PDFs, ink, sets, books, custom chord shapes and your <strong>Shared with me</strong> list. Your Cue settings and your AI key stay on each device.</p>
+<p><strong>Watch it:</strong> a 2-minute <a href="${DRIVE_VIDEO}" target="_blank" rel="noopener noreferrer">video on Google Drive backup and sync</a> (${DRIVE_VIDEO.replace(/^https:\/\//, '')}) shows connecting, adding a second device, and getting back a song you deleted. It was made when this was called Google Drive backup &amp; sync, and Earlier versions was Earlier backups.</p>
 <p><strong>To turn it on:</strong></p>
 <ol>
   <li>Go to <strong>Settings → Data &amp; Account</strong> and tap <strong>Connect Google Drive</strong>.</li>
   <li>Choose your Google account and allow Cue to use Google Drive. If Google shows a box to tick, tick it.</li>
-  <li>You come back to Cue, and it saves your library. A line at the top says when the first backup is done.</li>
+  <li>You come back to Cue, and it saves your library. A line at the top says when that is done.</li>
 </ol>
 <p><strong>To add another device,</strong> connect it the same way with the <strong>same Google account</strong>. If Cue is empty there, your library loads by itself. If it already has songs, Cue asks which library you want.</p>
 <p><strong>From then on it looks after itself.</strong> Cue saves shortly after you change something. It loads what another device saved when you open Cue or come back to it, and within about a minute while the Library is on screen. It never swaps the library while you are presenting, editing or have a window open. Without a connection Cue works as always, and catches up when it is next online.</p>
+<p><strong>To check on it,</strong> tap <strong>Backup</strong> in the top header. The menu says when Cue last synced, and <strong>Sync with Google Drive now</strong> does it straight away. If Google Drive needs something from you, such as signing in again, it says so there.</p>
 <p><strong>Which library do you want?</strong> Cue asks this when both devices changed before either caught up:</p>
 <ul>
   <li><strong>Combine them</strong> — keeps what is new in each. If the same song changed on both, Cue shows when each was changed and asks which version to keep. A song deleted on one device stays deleted, unless you changed it on the other.</li>
   <li><strong>Use the one in Google Drive</strong> — replaces the library on this device.</li>
   <li><strong>Keep the one on this device</strong> — replaces the library on your other devices.</li>
 </ul>
-<p>Whichever you choose, both libraries are kept in Google Drive, under <strong>Earlier backups</strong>.</p>
+<p>Whichever you choose, both libraries are kept in Google Drive, under <strong>Earlier versions</strong>.</p>
 <p><strong>Deleting a song deletes it on all your connected devices.</strong> To get one back:</p>
 <ol>
-  <li>In <strong>Settings → Data &amp; Account</strong>, tap <strong>Earlier backups</strong>.</li>
-  <li>Beside a backup from before you deleted it, tap <strong>Get songs back…</strong> Cue lists the songs that backup has and your library doesn't.</li>
+  <li>In <strong>Settings → Data &amp; Account</strong>, tap <strong>Earlier versions</strong>.</li>
+  <li>Beside one from before you deleted it, tap <strong>Get songs back…</strong> Cue lists the songs that version has and your library doesn't.</li>
   <li>Tick the ones you want and tap <strong>Get back</strong>. Each returns with its ink, its PDF and its book, and goes back into the sets it was in that you still have. Nothing else changes.</li>
 </ol>
-<p><strong>Bring back all</strong> replaces your whole library with that backup, on all your connected devices. The library you have now is kept in Google Drive first.</p>
-<p><strong>What is kept.</strong> Each device's last backup from the five most recent days with one, the backup from just before each recent deletion, and the last one from each of the six months before. Older ones go to your Google Drive's trash. Everything is in one folder called <strong>Cue</strong>, with your PDFs in a folder inside it. You can rename or move the folder, but don't delete it.</p>
+<p><strong>Bring back all</strong> replaces your whole library with that version, on all your connected devices. The library you have now is kept in Google Drive first.</p>
+<p><strong>What is kept.</strong> Each device's last version from the five most recent days with one, the version from just before each recent deletion, and the last one from each of the six months before. Older ones go to your Google Drive's trash. Everything is in one folder called <strong>Cue</strong>, with your PDFs in a folder inside it. You can rename or move the folder, but don't delete it.</p>
 <p><strong>What Cue can see.</strong> Only the files it put in your Google Drive itself, and nothing else there. Your library goes straight from your device to your Google Drive, not through Cue's servers.</p>
-<p><strong>Google's permission lasts about an hour.</strong> Cue renews it by itself, and the page reloads briefly when it does. If Google wants you to sign in again, a line at the top of the Library says so. <strong>Disconnect</strong> stops backing up from that device; your library stays on it, and the backups stay in Google Drive.</p>
+<p><strong>Google's permission lasts about an hour.</strong> Cue renews it by itself, and the page reloads briefly when it does. If Google wants you to sign in again, a line at the top of the Library says so. <strong>Disconnect</strong> stops syncing that device; your library stays on it, and the saved versions stay in Google Drive.</p>
 <div class="tip"><strong>Tip:</strong> On an iPhone or iPad, Safari and Cue on your Home Screen keep separate libraries, so connect the one you play from.</div>
 
 <h2>Importing Songs</h2>
@@ -706,7 +707,7 @@ G|----0------7----|</pre>
 <p>Tap <strong>Save</strong> to add the shape. To edit a shape, <strong>double-click</strong> (or double-tap) its diagram in the Chords panel: the form opens with that chord's numbers filled in. A shape you made is changed; one of Cue's own is left as it was, and yours is added beside it. Either way, this song uses the result. You can also tap a chord, then <strong>Done</strong>, then the pencil at the bottom. To delete a custom shape, hover over its diagram and tap the <strong>×</strong> badge in the top-right corner.</p>
 
 <h2>Exporting &amp; Importing Custom Chords</h2>
-<p>Custom chord shapes are stored on the device rather than in the cloud. <strong>Google Drive backup &amp; sync</strong> keeps them the same on your connected devices, and a <strong>Backup</strong> carries them — every instrument's, plus the built-ins you have deleted — so restoring a backup on another device brings your chord library with it. The buttons in the Chords panel footer move or share <em>one</em> instrument's shapes on their own, which is what you want for sending a few shapes to someone else rather than copying a whole library.</p>
+<p>Custom chord shapes are stored on the device rather than in the cloud. <strong>Google Drive Sync</strong> keeps them the same on your connected devices, and a <strong>Backup</strong> carries them — every instrument's, plus the built-ins you have deleted — so restoring a backup on another device brings your chord library with it. The buttons in the Chords panel footer move or share <em>one</em> instrument's shapes on their own, which is what you want for sending a few shapes to someone else rather than copying a whole library.</p>
 <ul>
   <li><strong>Export</strong> — saves every shape the Chords panel uses for this instrument, Cue's own and yours, as a spreadsheet file, <code>cue-chords-YYYY-MM-DD.csv</code>. Its first line names the instrument.</li>
   <li><strong>Import ▾</strong> — opens a format picker. Choose <strong>CSV</strong> for a spreadsheet file like the one Export saves, or <strong>JSON</strong> for a chord library saved by an older Cue. Cue adds the incoming shapes to your library — shapes you already have are skipped. A summary says how many were added.</li>

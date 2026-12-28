@@ -44,6 +44,7 @@ import { tokenFromShareInput } from '../utils/shareLink.js';
 import PullSetDialog from '../components/PullSetDialog.jsx';
 import { unpublishSet, publishSet, ownedSongIds, cloudSetRollups, describeCloudError } from '../lib/cloud.js';
 import { usePullToRefresh } from '../hooks/usePullToRefresh.js';
+import BackupMenu from '../components/BackupMenu.jsx';
 import BackupReminder from '../components/BackupReminder.jsx';
 import { DriveLine, DriveOffer } from '../components/DriveBackup.jsx';
 import { useIsPhonePortrait, usePortraitPanels, useTabletPortrait } from '../hooks/useIsPhonePortrait.js';
@@ -3042,9 +3043,13 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
                     <Download size={18} /><PillLabel>Import</PillLabel>
                   </RoundButton>
                 </span>
-                <RoundButton size={ROUND_SIZE_ACTION} pill label="Backup" title="Backup" fill={headerFill} onActivate={handleBackup}>
-                  <Archive size={18} /><PillLabel>Backup</PillLabel>
-                </RoundButton>
+                <BackupMenu dark={dark} onFile={handleBackup}>
+                  {({ onActivate }) => (
+                    <RoundButton size={ROUND_SIZE_ACTION} pill label="Backup" title="Backup" fill={headerFill} onActivate={onActivate}>
+                      <Archive size={18} /><PillLabel>Backup</PillLabel>
+                    </RoundButton>
+                  )}
+                </BackupMenu>
               </>
             );
           })()}

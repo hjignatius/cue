@@ -215,7 +215,7 @@ async function read(backup) {
 }
 function checked(data) {
   if (data?.type !== 'cue-backup' || !['songs', 'sets', 'books', 'annotations'].every(k => Array.isArray(data[k]))
-    || !data.songs.every(s => s?.id) || !data.sets.every(s => s?.id)) throw new DriveError('That backup can’t be read. Nothing here was changed.', 'failed');
+    || !data.songs.every(s => s?.id) || !data.sets.every(s => s?.id)) throw new DriveError('That version can’t be read. Nothing here was changed.', 'failed');
   if (data.schemaVersion > SCHEMA_VERSION) throw new DriveError('The library in Google Drive was saved by a newer Cue. Update Cue on this device first.', 'old-cue');
   return data;
 }
@@ -396,6 +396,8 @@ export function sync({ look = true, asked = false } = {}) {
       setDrive({ savedAt: newest.at });
       setStatus({ loaded: newest });
     }
+    // Looked, and the two are the same now, whether or not anything had to move.
+    if (what !== 'ask') setDrive({ syncedAt: Date.now() });
   }, { wait: asked, look });
 }
 
