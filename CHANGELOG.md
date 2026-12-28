@@ -3,6 +3,26 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.2.1 — 2026-12-27
+
+### PDFs and the pedal
+
+- **Full Page is now called Page.** It's the Display button in the editor, and
+  PG / SC in Present. Songs you had set to Full Page stay that way.
+- **A PDF page too big to read whole moves a screen at a time**, as on a tablet
+  held sideways. Each press stops in the white space between lines of music, on
+  scans too, so a line isn't cut in half. When the whole page is big enough to
+  read, each press still turns the page.
+- Pedal paging mode stops between lines of music on a PDF too.
+
+### Fixed
+
+- **Import on Android** opens your files. It used to open the camera.
+- **Google Drive no longer sits at a moving bar.** A download that stalls is
+  started again by itself, and a library with many PDFs loads more easily.
+- If a change from another device can't be put into the library, Cue reloads
+  itself to finish, or shows a Reload button when you have something open.
+
 ## v2.2.0 — 2026-12-27
 
 ### Google Drive backup & sync
