@@ -3,6 +3,32 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.2.7 — 2026-12-29
+
+- **The Text panel no longer shows the codes for bold, italic and color.** You
+  see only your words and chords, with each chord right above its word. Songs
+  keep their styling. A **Codes** button beside Ω shows the codes when you want
+  them.
+- A new color shows in the Preview at once. Styling words on both sides of a
+  heading leaves the heading alone, and styling no longer nudges a chord past
+  the end of a line or breaks a chord in brackets.
+- **The editor on an iPhone held sideways** gives the song the screen: Artist,
+  Key and the rest are behind a **Details** button, and one panel shows at a
+  time. While you type, everything but your words steps aside; **Done** brings
+  it back. With a Bluetooth keyboard or mouse the buttons stay.
+- **Text / Preview / Chords** slides out of the way as you scroll down and comes
+  back when you scroll up. It and the Library's selector have more room on an
+  iPhone.
+- Tapping into text on an iPhone no longer enlarges the page.
+- **YouTube links are checked.** The editor says when a video won't play and
+  why, and so does the player. **Find another** searches YouTube for the song.
+- The video window on an upright iPhone is smaller and can be moved, with a
+  button for full width.
+- **Display** is now a **Scroll / Page** switch, or one SC / PG button on an
+  iPhone.
+- A faint dotted line marks 65 characters down the Text panel.
+- Sets shared with you can be removed under the **Shared** filter too.
+
 ## v2.2.6 — 2026-12-28
 
 - **The library no longer gets stuck after connecting to Google Drive.** Cue
