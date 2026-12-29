@@ -58,7 +58,7 @@ export default function WelcomeDialog({ onSeen, onClose, onAllLessons }) {
             <a href={INSTALL_VIDEO} target="_blank" rel="noopener noreferrer" onClick={onSeen} className={row}>
               <SquarePlus size={24} className={icon} aria-hidden="true" />
               <span className="flex-1 min-w-0">
-                <span className={name}>Make Cue an App</span>
+                <span className={name}>Make It an App</span>
                 <span className={about}>Best done before you add songs. On an iPhone or iPad, the app keeps its own library.</span>
               </span>
               <span className={`shrink-0 text-xs tabular-nums ${faint}`}>{minutes(INSTALL_VIDEO)} min</span>

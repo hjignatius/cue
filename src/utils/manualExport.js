@@ -354,7 +354,7 @@ function manualHTML() {
 
 <h2>Google Drive Sync</h2>
 <p>Cue can keep your library the same on every device where you turn this on, and save a copy in <strong>your own Google Drive</strong>, with earlier versions you can go back to. It is off until you connect it, and you don't need a Cue account. It covers your whole library: songs, PDFs, ink, sets, books, custom chord shapes and your <strong>Shared with me</strong> list. Your Cue settings and your AI key stay on each device.</p>
-<p><strong>Watch it:</strong> a 2-minute <a href="${DRIVE_VIDEO}" target="_blank" rel="noopener noreferrer">video on Google Drive backup and sync</a> (${DRIVE_VIDEO.replace(/^https:\/\//, '')}) shows connecting, adding a second device, and getting back a song you deleted. It was made when this was called Google Drive backup &amp; sync, and Earlier versions was Earlier backups.</p>
+<p><strong>Watch it:</strong> a 3-minute <a href="${DRIVE_VIDEO}" target="_blank" rel="noopener noreferrer">video on Google Drive Sync</a> (${DRIVE_VIDEO.replace(/^https:\/\//, '')}) shows connecting, syncing right away, adding a second device, and getting back a song you deleted.</p>
 <p><strong>To turn it on:</strong></p>
 <ol>
   <li>Go to <strong>Settings → Data &amp; Account</strong> and tap <strong>Connect Google Drive</strong>.</li>

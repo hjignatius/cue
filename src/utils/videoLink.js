@@ -29,8 +29,8 @@
 // JSON, ChordPro, Setlist, with your ink or without), where the file goes on each device, a save folder,
 // Backup, its reminder and restoring it, and saving chord shapes. Linked from the manual.
 //
-// The Google Drive video: 2 minutes on connecting, a second device, Combine
-// them, and getting a deleted song back. Linked from the manual.
+// The Google Drive video: 3 minutes on connecting, syncing from the Backup menu,
+// a second device, Combine them, and getting a deleted song back. Linked from the manual.
 //
 // The phone video: 3 minutes on how Cue is arranged on an iPhone or an Android
 // phone: the lists, Present, and the editor, upright and sideways. Linked from the manual.
@@ -46,13 +46,13 @@ export const EDITING_VIDEO = 'https://youtu.be/5WiRuOkysvY';
 export const AI_VIDEO = 'https://youtu.be/UX-wsav1NCE';
 export const INSTALL_VIDEO = 'https://youtu.be/zomANhzXZcA';
 export const EXPORT_VIDEO = 'https://youtu.be/uJnKSFpM7qI';
-export const DRIVE_VIDEO = 'https://youtu.be/c37FrQGYqpM';
+export const DRIVE_VIDEO = 'https://youtu.be/LodArlOn7pk';
 export const PHONE_VIDEO = 'https://youtu.be/aOyQ6k0DocQ';
 
 // All of them, in the order a new player needs them, for the graduation-cap
 // button in the Library header (VideosDialog.jsx). A new video goes here too.
 export const VIDEOS = [
-  { title: 'Make Cue an App', minutes: 5, about: 'On an iPhone, iPad, Mac, Android or Windows', url: INSTALL_VIDEO },
+  { title: 'Make It an App', minutes: 5, about: 'On an iPhone, iPad, Mac, Android or Windows', url: INSTALL_VIDEO },
   { title: 'Getting Started', minutes: 6, about: 'From your first song to playing on stage', url: GETTING_STARTED_VIDEO },
   { title: 'Using Cue on a Phone', minutes: 3, about: 'What is different on an iPhone or Android phone', url: PHONE_VIDEO },
   { title: 'Bringing Songs into Cue', minutes: 10, about: 'Files, pasted songs, PDFs, songbooks and MobileSheets sets', url: IMPORTING_VIDEO },
@@ -60,6 +60,6 @@ export const VIDEOS = [
   { title: 'Books, Shelves and My Songs', minutes: 4, about: 'Keeping a big library in order', url: BOOKS_VIDEO },
   { title: 'Playing from a Shared Set', minutes: 4, about: 'Copy its songs, follow or lead the band', url: SHARED_SET_VIDEO },
   { title: 'Exporting and Backups', minutes: 6, about: 'PDFs, files to send, and keeping your library safe', url: EXPORT_VIDEO },
-  { title: 'Google Drive Backup & Sync', minutes: 2, about: 'Your library the same on every device, with a copy in your Google Drive', url: DRIVE_VIDEO },
+  { title: 'Google Drive Sync', minutes: 3, about: 'Your library the same on every device, with a copy in your Google Drive', url: DRIVE_VIDEO },
   { title: 'Using the AI Tools', minutes: 10, about: 'Getting a key, and what each tool does', url: AI_VIDEO },
 ];
