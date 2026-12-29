@@ -318,7 +318,9 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, show
   ].filter(Boolean).join(' · ');
   const chordsSummary = instrumentLabel;
   const aiSummary = aiKeySaved ? `Key saved · ${tierById(aiTier).label}` : 'Not set up';
-  const accountSummary = user?.email || 'Signed out';
+  // Not signed in is how most people use Cue, so it's only said when this device
+  // was signed in and lost it.
+  const accountSummary = user?.email || (endedElsewhere ? 'Signed out' : null);
   // Both halves of Data & Account on one line, skipping whichever doesn't apply.
   const dataSummary = [
     keepData === 'at-risk' ? 'Library may be cleared' : null,
@@ -762,6 +764,15 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, show
 
               {isConfigured && !hideAccount && (<>
                 <div className={`border-t ${border} -mx-3`} role="separator" />
+                {/* Under the backup settings and with no name, this read as a
+                    sign-in for backups (Howard, 2026-12-29). */}
+                <div className="flex flex-col gap-2">
+                  <h3 className={`text-sm ${label}`}>Share your sets</h3>
+                  <p className={`text-[0.6875rem] ${muted}`}>
+                    {user ? 'You’re signed in, so you can send your sets to other people and lead the band.'
+                      : 'Sign in to send your own sets to other people, or to lead the band. You don’t need this to open a set someone shares with you, or for backups or Google Drive.'}
+                  </p>
+                </div>
 
               {/* THE LOSING DEVICE'S SIDE OF IT. A session that ends without
                   this device asking used to be silent — you were simply signed
@@ -895,7 +906,7 @@ export default function SettingsPanel({ open, onClose, hideAccount = false, show
                 </form>
               ) : (
                 <form onSubmit={handleSend} className="flex flex-col gap-3">
-                  <p className={`text-xs ${muted}`}>Enter your email and we'll send you a sign-in code.</p>
+                  <p className={`text-xs ${muted}`}>Enter your email and we'll send you a sign-in code. Accounts are turned on by Cue’s developer. Ask first if you don’t have one.</p>
                   <input
                     type="email"
                     placeholder="you@example.com"

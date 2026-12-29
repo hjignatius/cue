@@ -163,7 +163,7 @@ function manualHTML() {
     <li class="toc-h1">2. Settings</li>
     <li class="toc-h2">Appearance</li>
     <li class="toc-h2">Metronome</li>
-    <li class="toc-h2">Account</li>
+    <li class="toc-h2">Share Your Sets (Signing In)</li>
     <li class="toc-h2">Supporting Cue and Sending Suggestions</li>
     <li class="toc-h1">3. The Library</li>
     <li class="toc-h2">Song List &amp; Search</li>
@@ -288,8 +288,8 @@ function manualHTML() {
   <tr><td><strong>BPM tap mode</strong></td><td><strong>Sound</strong> — plays audio clicks when you tap the BPM button in Present mode. The downbeat of each measure is a higher pitch; other beats are lower. <strong>Visual</strong> — no sound; the screen flashes once per beat instead.</td></tr>
 </table>
 
-<h2>Account</h2>
-<p>The Account section appears only when cloud sharing is configured. Enter your email address and Cue emails you a numeric code; type it into the app to sign in. The email also contains a sign-in link, which works on desktop — but on an iPhone or iPad with Cue installed to the Home Screen, use the code. A tapped link always opens in Safari, and the session it creates lives in Safari's storage, not the installed app's, so the app would still show you as signed out. Once signed in, your email is shown with a <strong>Sign out</strong> button. An account is needed only to <em>publish</em> a shared set link — viewing a shared link requires no account.</p>
+<h2>Share Your Sets (Signing In)</h2>
+<p>In <strong>Settings → Data &amp; Account</strong>, under <strong>Share your sets</strong>, you sign in to publish and share your own sets, and to lead the band. You don't need it to open a set someone shares with you, or for backups or Google Drive Sync. Accounts are turned on by Cue's developer, so ask first if you don't have one. Enter your email address and Cue emails you a numeric code; type it into the app to sign in. The email also contains a sign-in link, which works on desktop — but on an iPhone or iPad with Cue installed to the Home Screen, use the code. A tapped link always opens in Safari, and the session it creates lives in Safari's storage, not the installed app's, so the app would still show you as signed out. Once signed in, your email is shown with a <strong>Sign out</strong> button.</p>
 <p><strong>One device at a time.</strong> Cue keeps one device signed in to your account. Signing in on a second device signs the first one out, and the first one tells you so in Settings. Signing out is how you hand over to another device: if any of your sets have changes the cloud hasn't got, Cue names them and suggests publishing first, because another device that pulls from the cloud would get the older version and offer to replace your work. It is a question, not a block, so you can still sign out.</p>
 
 <h2>Supporting Cue and Sending Suggestions</h2>
@@ -967,7 +967,7 @@ Each copy can then be <strong>Renamed</strong> or <strong>Deleted</strong> in pl
 <p>You can share a set with anyone using a private link — they can view the songs and present them without needing a Cue account. If you sign in, you can also pull your own published sets back down onto your other devices.</p>
 
 <h2>Publishing a Shared Set</h2>
-<p>Sharing takes two steps: <strong>publish</strong> the set to the cloud, then <strong>generate a link</strong> to it. Publishing on its own does not create a link — nothing is shared until you generate one. You must be signed in (via Settings → Account) for both.</p>
+<p>Sharing takes two steps: <strong>publish</strong> the set to the cloud, then <strong>generate a link</strong> to it. Publishing on its own does not create a link — nothing is shared until you generate one. You must be signed in (via Settings → Data &amp; Account) for both.</p>
 <table>
   <tr><th>Icon</th><th>Step</th><th>What it does</th></tr>
   <tr><td><strong>☁↑ Publish</strong></td><td>1. Upload</td><td>Copies the set and its songs to the cloud. Use <strong>Republish</strong> later to send edits. When this device has edits you have not sent yet, the set's row reads <strong>· SEND CHANGES</strong> and <strong>Republish</strong> turns bold in its <strong>⋮</strong> menu. When another device has published something newer, it reads <strong>· GET NEWER</strong> in red and <strong>Get latest from cloud</strong> turns bold instead — so the menu points at the one thing worth doing.</td></tr>
