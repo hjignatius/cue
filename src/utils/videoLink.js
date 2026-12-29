@@ -15,7 +15,7 @@
 // finder, how a book's song becomes one of My songs, Add to Book, a book's
 // window, and New shelf. Linked from the foot of the finder and the manual.
 //
-// The editing video: 8 minutes on changing a song in the editor: its details,
+// The editing video: 9 minutes on changing a song in the editor: its details,
 // chords and styling, chord shapes, and PDF songs. Linked from the manual.
 //
 // The AI video: 10 minutes on getting a key, turning the AI tools on, and what
@@ -32,6 +32,9 @@
 // The Google Drive video: 2 minutes on connecting, a second device, Combine
 // them, and getting a deleted song back. Linked from the manual.
 //
+// The phone video: 3 minutes on how Cue is arranged on an iPhone or an Android
+// phone: the lists, Present, and the editor, upright and sideways. Linked from the manual.
+//
 // Hosted there rather than shipped with Cue: Cue keeps a copy of itself on
 // every device for offline use, and a 19 MB video in that copy would ride
 // along with every install and update.
@@ -44,12 +47,14 @@ export const AI_VIDEO = 'https://youtu.be/UX-wsav1NCE';
 export const INSTALL_VIDEO = 'https://youtu.be/zomANhzXZcA';
 export const EXPORT_VIDEO = 'https://youtu.be/uJnKSFpM7qI';
 export const DRIVE_VIDEO = 'https://youtu.be/c37FrQGYqpM';
+export const PHONE_VIDEO = 'https://youtu.be/aOyQ6k0DocQ';
 
 // All of them, in the order a new player needs them, for the graduation-cap
 // button in the Library header (VideosDialog.jsx). A new video goes here too.
 export const VIDEOS = [
   { title: 'Make Cue an App', minutes: 5, about: 'On an iPhone, iPad, Mac, Android or Windows', url: INSTALL_VIDEO },
   { title: 'Getting Started', minutes: 6, about: 'From your first song to playing on stage', url: GETTING_STARTED_VIDEO },
+  { title: 'Using Cue on a Phone', minutes: 3, about: 'What is different on an iPhone or Android phone', url: PHONE_VIDEO },
   { title: 'Bringing Songs into Cue', minutes: 10, about: 'Files, pasted songs, PDFs, songbooks and MobileSheets sets', url: IMPORTING_VIDEO },
   { title: 'Editing Songs', minutes: 9, about: 'Words, chords, chord shapes and PDFs', url: EDITING_VIDEO },
   { title: 'Books, Shelves and My Songs', minutes: 4, about: 'Keeping a big library in order', url: BOOKS_VIDEO },
