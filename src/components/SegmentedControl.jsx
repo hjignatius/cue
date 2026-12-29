@@ -33,6 +33,11 @@ export const SEGMENTED_HEIGHT = { sm: 32, lg: 44, stack: 42 };
 // close to the iOS home-indicator bar. This is a plain number instead: it does
 // not depend on the insets resolving, so it can't quietly collapse again.
 export const PILL_BOTTOM = 24;
+// Side padding per segment in a floating panel pill: roomier for a thumb on an
+// upright phone. Its wrapper must be `w-max`: placed at left 50%, it is otherwise
+// only offered half the screen, and squeezed the segments out of equal thirds
+// with the thumb off its label (every iPhone, until 2026-12-29).
+export const PILL_PAD = { phone: 20, wide: 14 };
 // Room under the last row of whatever scrolls behind the pill, so it clears it
 // and stays tappable. Derived from PILL_BOTTOM so the two can never drift apart.
 export const PILL_CLEARANCE = `calc(${SEGMENTED_HEIGHT.lg}px + ${PILL_BOTTOM + 12}px + env(safe-area-inset-bottom))`;

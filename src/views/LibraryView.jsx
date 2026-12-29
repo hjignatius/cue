@@ -50,7 +50,8 @@ import { DriveLine, DriveOffer } from '../components/DriveBackup.jsx';
 import { useIsPhonePortrait, usePortraitPanels, useTabletPortrait } from '../hooks/useIsPhonePortrait.js';
 import { shouldStack } from '../utils/libraryLayout.js';
 import { useAutoHideOnScroll } from '../hooks/useAutoHideOnScroll.js';
-import SegmentedControl, { PILL_BOTTOM, PILL_CLEARANCE } from '../components/SegmentedControl.jsx';
+import SegmentedControl, { PILL_PAD, PILL_BOTTOM, PILL_CLEARANCE } from '../components/SegmentedControl.jsx';
+import { useIsNarrow } from '../hooks/useIsNarrow.js';
 import AiRetryLink from '../components/AiRetryLink.jsx';
 import SongSuggestionsDialog from '../components/SongSuggestionsDialog.jsx';
 import RecommendSetDialog from '../components/RecommendSetDialog.jsx';
@@ -2520,6 +2521,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
     columnsOnTablet: libraryColumnsOnTablet,
   });
   const isPhonePortrait = useIsPhonePortrait();
+  const phoneWide = useIsNarrow(640); // an upright phone
   const [phonePanel, setPhonePanel] = useState(loadPhonePanel);
   useEffect(() => {
     try { localStorage.setItem(PHONE_PANEL_KEY, phonePanel); } catch { /* ignore */ }
@@ -3439,7 +3441,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
           z-30 sits above panel content but below the modal/dialog layer (z-50). */}
       {stacked && !presenting && (
         <div
-          className="fixed left-1/2 z-30 [transition:transform_220ms_ease,opacity_160ms_ease] motion-reduce:[transition:none]"
+          className="fixed left-1/2 z-30 w-max [transition:transform_220ms_ease,opacity_160ms_ease] motion-reduce:[transition:none]"
           style={{
             bottom: `calc(${PILL_BOTTOM}px + env(safe-area-inset-bottom))`,
             transform: pillHidden ? 'translateX(-50%) translateY(calc(100% + 16px))' : 'translateX(-50%)',
@@ -3461,7 +3463,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
             size="stack"
             fullWidth={false}
             translucent
-            segmentPadX={14}
+            segmentPadX={phoneWide ? PILL_PAD.phone : PILL_PAD.wide}
           />
         </div>
       )}

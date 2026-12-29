@@ -9,7 +9,7 @@ import SettingsPanel from '../components/SettingsPanel.jsx';
 import SongPreview from '../components/SongPreview.jsx';
 import SongChordPanel from '../components/SongChordPanel.jsx';
 import ResizeHandle from '../components/ResizeHandle.jsx';
-import SegmentedControl, { PILL_BOTTOM, PILL_CLEARANCE } from '../components/SegmentedControl.jsx';
+import SegmentedControl, { PILL_PAD, PILL_BOTTOM, PILL_CLEARANCE } from '../components/SegmentedControl.jsx';
 import AiRetryLink from '../components/AiRetryLink.jsx';
 import { useCompactChrome, usePhoneLandscape } from '../hooks/useCompactChrome.js';
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js';
@@ -489,6 +489,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   const imbedAvailable  = chordsAvailable;
   const dark = theme === 'dark';
   const isNarrow = useIsNarrow();
+  const phoneWide = useIsNarrow(640); // an upright phone
 
   const [text, setText]         = useState(song?.text || '');
   const [metadata, setMetadata] = useState({ ...DEFAULT_METADATA, ...(song?.metadata || {}) });
@@ -3509,7 +3510,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
           below the dialog layer (z-50). */}
       {oneAtATime && (
         <div
-          className="fixed left-1/2 z-30 [transition:bottom_160ms_ease] motion-reduce:[transition:none]"
+          className="fixed left-1/2 z-30 w-max [transition:bottom_160ms_ease] motion-reduce:[transition:none]"
           style={{
             bottom: `calc(${PILL_BOTTOM + kbInset}px + env(safe-area-inset-bottom))`,
             transform: 'translateX(-50%)',
@@ -3523,7 +3524,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
             size="stack"
             fullWidth={false}
             translucent
-            segmentPadX={14}
+            segmentPadX={phoneWide ? PILL_PAD.phone : PILL_PAD.wide}
           />
         </div>
       )}
