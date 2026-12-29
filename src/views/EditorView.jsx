@@ -597,8 +597,27 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   const [textFocused, setTextFocused] = useState(false);
   const [typingBox, setTypingBox] = useState(null);
   const typing = !!typingBox;
+  // A Bluetooth keyboard or a mouse: no on-screen keyboard to make room for, and
+  // no ✓ bar to bring the buttons back with, so nothing steps aside. The phone
+  // doesn't say one is connected; a mouse click does, and so does any key the
+  // on-screen keyboard hasn't got.
+  // A finger afterwards undoes the mouse, which may have been put away.
+  const [realKeys, setRealKeys] = useState(null); // null | 'mouse' | 'keys'
   useEffect(() => {
-    if (!sideways || !textFocused) { setTypingBox(null); return; }
+    if (!sideways) return;
+    const onKey = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || /^(Arrow|Escape$|Tab$|Home$|End$|Page|F\d)/.test(e.key)) setRealKeys('keys');
+    };
+    const onPointer = (e) => setRealKeys(was => was === 'keys' ? was : e.pointerType === 'mouse' ? 'mouse' : null);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onPointer, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onPointer, true);
+    };
+  }, [sideways]);
+  useEffect(() => {
+    if (!sideways || !textFocused || realKeys) { setTypingBox(null); return; }
     const vv = window.visualViewport;
     // The full height, from whichever source still knows it. innerHeight alone
     // was not enough: on a real iPhone it shrank along with the keyboard, the
@@ -621,7 +640,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
       vv?.removeEventListener('resize', update);
       vv?.removeEventListener('scroll', update);
     };
-  }, [sideways, textFocused]);
+  }, [sideways, textFocused, realKeys]);
   // Keep the caret's line in the part that is certainly clear of the keyboard and
   // its bar, whatever height the phone reports: the first four lines or so.
   function keepCaretInView() {
@@ -1828,6 +1847,17 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
       style={typing ? { paddingTop: 4, paddingBottom: typingBox.height ? Math.round(typingBox.height / 2) : '70vh' } : floatingPill ? { paddingBottom: PILL_CLEARANCE } : undefined}
       onSelect={typing ? keepCaretInView : undefined}
     />
+    {/* The way back that doesn't depend on iOS's ✓ bar. */}
+    {typing && (
+      <button
+        type="button"
+        onClick={() => textareaRef.current?.blur()}
+        className={`absolute right-2 top-1 z-10 h-9 px-4 rounded-full border text-sm font-medium shadow-sm ${
+          dark ? 'bg-gray-800 border-gray-700 text-gray-200' : 'bg-white border-gray-300 text-gray-700'}`}
+      >
+        Done
+      </button>
+    )}
     {canLoadPdf && (
       /* Overlay, not flow: the textarea stays full-size and focusable, so
          tapping anywhere around the hint still puts the caret in the text. */
