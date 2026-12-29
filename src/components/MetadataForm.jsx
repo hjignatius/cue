@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { KEY_NAMES, MAX_CAPO, capoFrets } from '../utils/transpose.js';
 import { TIME_SIGNATURES } from '../utils/timeSig.js';
 import { playMetronome } from '../utils/metronome.js';
+import { useCompactChrome } from '../hooks/useCompactChrome.js';
+import SegmentedControl from './SegmentedControl.jsx';
 import { mmss } from '../utils/duration.js';
 import { VIDEO_WORDS, checkVideo } from '../utils/videoCheck.js';
 
@@ -24,7 +26,7 @@ const fieldMuted = 'placeholder-gray-400 dark:placeholder-gray-600';
 // 150% the inputs came to 50px beside selects stuck at 34, which is a good part
 // of what made the large sizes look broken rather than merely big.
 //
-// Native selects (and the Full Page button, which has no padding of its own)
+// Native selects (and the phone's SC / PG button, which has no padding of its own)
 // need it stated explicitly: a select renders ~1px shorter than an input at the
 // same padding, which is why matching by padding alone was never enough.
 const fieldHeight = 'h-[calc(2rem_+_2px)]';
@@ -172,6 +174,7 @@ function DurationStepper({ value, onChange }) {
 export default function MetadataForm({ metadata, onChange, fullPage = false, onFullPageChange }) {
   function set(key, val) { onChange(prev => ({ ...prev, [key]: val })); }
 
+  const compactChrome = useCompactChrome();
   const inputCls = `bg-transparent ${fieldCls} ${fieldFocus} px-2 py-1.5 ${fieldText} ${fieldMuted} w-full`;
 
   return (
@@ -252,23 +255,39 @@ export default function MetadataForm({ metadata, onChange, fullPage = false, onF
         <DurationStepper value={metadata.duration || ''} onChange={v => set('duration', v)} />
       </div>
 
-      {/* Display mode (per song). Off = continuous scroll (the default that gets
-          the most done). On = discrete full pages that fit the screen, turned one
-          at a time. Applies to text and PDF songs alike. The Screen-vs-Songs pedal
-          choice is a global setting (Settings), not per song. */}
+      {/* How the song moves in Present (per song). Scroll is the default. Page =
+          discrete pages that fit the screen, turned one at a time. Text and PDF
+          songs alike. The Screen-vs-Songs pedal choice is a global setting
+          (Settings), not per song. The song's field is still `fullPage`.
+
+          Both words show wherever there is room. A phone gets one button that
+          says what the song does now and changes it on a tap: the same rule as
+          its chord format, and the same letters as Present's own button. */}
       <div className="flex flex-col gap-0.5">
         <label className="text-xs text-gray-500 uppercase tracking-wide">Display</label>
-        <button
-          type="button"
-          title="Off = continuous scroll. On = a page at a time, or a screen at a time when the page is too big to read whole. Applies to text and PDF songs."
-          onClick={() => onFullPageChange?.(!fullPage)}
-          className={`${fieldHeight} px-4 text-sm rounded-md border transition-colors ${fullPage
-            ? 'bg-indigo-600 border-indigo-600 text-white'
-            : 'border-gray-300 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
-        >
-          {/* "Full Page" until 2026-12-27; the song's field is still fullPage. */}
-          Page
-        </button>
+        {compactChrome ? (
+          <button
+            type="button"
+            aria-label={fullPage ? 'Display: Page. Tap for Scroll' : 'Display: Scroll. Tap for Page'}
+            title={fullPage ? 'Page: moves a page or a screen at a time in Present. Tap for Scroll.' : 'Scroll: scrolls in Present. Tap for Page.'}
+            onClick={() => onFullPageChange?.(!fullPage)}
+            className={`${fieldHeight} w-12 text-sm font-medium text-center rounded-md border transition-colors ${fullPage
+              ? 'bg-indigo-600 border-indigo-600 text-white'
+              : 'border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300'}`}
+          >
+            {fullPage ? 'PG' : 'SC'}
+          </button>
+        ) : (
+          <div className={`${fieldHeight} flex items-center`} title="How the song moves in Present: Scroll, or a page (or a screen) at a time. Applies to text and PDF songs.">
+            <SegmentedControl
+              options={[{ id: 'scroll', label: 'Scroll' }, { id: 'page', label: 'Page' }]}
+              value={fullPage ? 'page' : 'scroll'}
+              onChange={id => { if ((id === 'page') !== fullPage) onFullPageChange?.(id === 'page'); }}
+              segmentPadX={10}
+              ariaLabel="Display in Present"
+            />
+          </div>
+        )}
       </div>
 
       {/* YouTube URL */}
