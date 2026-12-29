@@ -3,6 +3,16 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.2.8 — 2026-12-29
+
+- **Present's buttons stay at their edge when you turn the screen.** On a phone
+  or tablet turned sideways, the blue button used to end up in the middle of the
+  words. Turning back puts it where it was.
+- **A new video, Using Cue on a Phone**, for iPhone and Android, under the
+  graduation cap.
+- New recordings of **Editing Songs** and **Google Drive Sync**, with everything
+  that has changed.
+
 ## v2.2.7 — 2026-12-29
 
 - **The Text panel no longer shows the codes for bold, italic and color.** You
