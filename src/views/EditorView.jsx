@@ -9,6 +9,7 @@ import SettingsPanel from '../components/SettingsPanel.jsx';
 import SongPreview from '../components/SongPreview.jsx';
 import SongChordPanel from '../components/SongChordPanel.jsx';
 import ResizeHandle from '../components/ResizeHandle.jsx';
+import { useAutoHideOnScroll } from '../hooks/useAutoHideOnScroll.js';
 import SegmentedControl, { PILL_PAD, PILL_BOTTOM, PILL_CLEARANCE } from '../components/SegmentedControl.jsx';
 import AiRetryLink from '../components/AiRetryLink.jsx';
 import { useCompactChrome, usePhoneLandscape } from '../hooks/useCompactChrome.js';
@@ -666,6 +667,13 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   // what scrolls behind it needs clearance. Upright it rides above the keyboard;
   // sideways it would cover half of the few lines left, so it waits.
   const floatingPill = oneAtATime && !typing;
+  // It slides away as you scroll down and returns on the way up, as in the Library.
+  const [panesEl, setPanesEl] = useState(null);
+  const pillHidden = useAutoHideOnScroll(
+    () => (floatingPill ? panesEl : null),
+    `${floatingPill}:${!!panesEl}:${narrowTab}:${songId}`,
+    { within: true },
+  );
   // Sideways the Preview runs on behind the selector, as the text does: stopping
   // above it left two lines. A PDF's pages scroll in the outer box, which does already.
   const previewUnderPill = sideways && songType !== 'pdf';
@@ -3461,7 +3469,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
 
 
       {/* Main content */}
-      <div className="flex-1 flex overflow-hidden min-h-0">
+      <div ref={setPanesEl} className="flex-1 flex overflow-hidden min-h-0">
 
         {oneAtATime ? (
           /* ── One panel at a time (phones, either way up / narrow iPad) ── */
@@ -3638,10 +3646,9 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
         </div>
       )}
 
-      {/* Portrait phone: the panel selector floats at the bottom, matching the
-          Library / Sets / Setlist pill rather than taking a row of its own below
-          the toolbar. Landscape phones drop it — they use the Preview/Chords
-          toggles and the side-by-side layout.
+      {/* One panel at a time: the panel selector floats at the bottom, matching the
+          Library / Sets / Setlist pill, sliding away on a scroll down included,
+          rather than taking a row of its own below the toolbar.
 
           It RIDES ABOVE THE KEYBOARD rather than hiding under it. The old in-flow
           row sat near the top, so you could switch panes mid-type; a plain
@@ -3650,10 +3657,12 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
           below the dialog layer (z-50). */}
       {floatingPill && (
         <div
-          className="fixed left-1/2 z-30 w-max [transition:bottom_160ms_ease] motion-reduce:[transition:none]"
+          className="fixed left-1/2 z-30 w-max [transition:bottom_160ms_ease,transform_220ms_ease,opacity_160ms_ease] motion-reduce:[transition:none]"
           style={{
             bottom: `calc(${PILL_BOTTOM + kbInset}px + env(safe-area-inset-bottom))`,
-            transform: 'translateX(-50%)',
+            transform: pillHidden ? 'translateX(-50%) translateY(calc(100% + 16px))' : 'translateX(-50%)',
+            opacity: pillHidden ? 0 : 1,
+            pointerEvents: pillHidden ? 'none' : undefined,
           }}
         >
           <SegmentedControl

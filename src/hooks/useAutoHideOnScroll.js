@@ -17,9 +17,13 @@ import { useEffect, useState } from 'react';
 //   - it attaches to the panel's scroller, not window — the panels scroll
 //     internally, so window never fires.
 //
+// With `within`, getScrollEl gives a container instead, and whatever scrolls up
+// and down inside it counts. For the editor, whose panels swap their scrolling
+// element (a PDF, the words, a grid of shapes) without the panel changing.
+//
 // Under prefers-reduced-motion the hook attaches nothing and always reports
 // visible, so the control never moves.
-export function useAutoHideOnScroll(getScrollEl, key) {
+export function useAutoHideOnScroll(getScrollEl, key, { within = false } = {}) {
   const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
@@ -27,13 +31,21 @@ export function useAutoHideOnScroll(getScrollEl, key) {
     if (typeof window === 'undefined') return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-    const el = getScrollEl?.();
-    if (!el) return;
+    const root = getScrollEl?.();
+    if (!root) return;
+    let el = root;
 
     let last = Math.max(0, el.scrollTop);
     let ticking = false;
 
-    const onScroll = () => {
+    const onScroll = (e) => {
+      if (within && e.target !== el) {
+        // Something that only scrolls sideways says nothing about up or down.
+        if (e.target.scrollHeight <= e.target.clientHeight + 1) return;
+        el = e.target;
+        last = Math.max(0, el.scrollTop); // it may have been part-way down already
+        return;
+      }
       if (ticking) return;
       ticking = true;
       requestAnimationFrame(() => {
@@ -47,8 +59,9 @@ export function useAutoHideOnScroll(getScrollEl, key) {
       });
     };
 
-    el.addEventListener('scroll', onScroll, { passive: true });
-    return () => el.removeEventListener('scroll', onScroll);
+    // Scroll events don't bubble, but a capturing listener on a parent sees them.
+    root.addEventListener('scroll', onScroll, { passive: true, capture: within });
+    return () => root.removeEventListener('scroll', onScroll, { capture: within });
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return hidden;

@@ -692,7 +692,7 @@ G|----0------7----|</pre>
 
 <!-- 6 -->
 <h1>6. Chord Diagram Sidebar</h1>
-<p>The <strong>Chords</strong> panel shows a chord diagram for every chord detected in the current song, drawn for the instrument chosen in <strong>Settings → Chord instrument</strong> — Ukulele or Baritone (4 strings) or Guitar (6 strings). There is no separate switch for it: the panel is shown whenever an instrument is set, and setting the instrument to <strong>None</strong> hides it entirely. On a portrait phone it is one of the three panels on the <strong>Text / Preview / Chords</strong> selector instead.</p>
+<p>The <strong>Chords</strong> panel shows a chord diagram for every chord detected in the current song, drawn for the instrument chosen in <strong>Settings → Chord instrument</strong> — Ukulele or Baritone (4 strings) or Guitar (6 strings). There is no separate switch for it: the panel is shown whenever an instrument is set, and setting the instrument to <strong>None</strong> hides it entirely. On a phone it is one of the three panels on the floating <strong>Text / Preview / Chords</strong> selector instead. The selector slides out of the way as you scroll down, and comes back when you scroll up.</p>
 <ul>
   <li>Use <strong>−</strong> / <strong>+</strong> at the top to scale diagrams smaller or larger (5 size levels)</li>
   <li>When a chord has multiple voicings, all options are shown — tap one to select it as the preferred shape for that chord name. The preferred voicing is remembered per instrument.</li>
