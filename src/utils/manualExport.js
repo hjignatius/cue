@@ -602,9 +602,9 @@ G|----0------7----|</pre>
 </ul>
 <p>It works in every chord format. After you apply a style the selection clears, so to combine two, say bold <em>and</em> a color, select the words again between taps.</p>
 <h3>How styling is stored</h3>
-<p>Styling is saved as small markers inside the lyric text itself, which is why you'll see them in the text editor:</p>
+<p>Styling is saved as small codes inside the lyric text itself. The Text panel hides them, so you see only your words and chords, with the chords right above their words. When a song has styling, a <strong>Codes</strong> button beside <strong>&Omega;</strong> shows them, and hides them again:</p>
 <pre>**bold**   *italic*   {c=#dc2626}colored{/c}</pre>
-<p>Because the markers live with the words, your styling survives switching between Over-lyrics and Inline, and renders everywhere the song appears — the preview, Present mode, exported PDFs, and shared sets. The markers are only visible in the raw text editor.</p>
+<p>Because the markers live with the words, your styling survives switching between Over-lyrics and Inline, and renders everywhere the song appears — the preview, Present mode, exported PDFs, and shared sets. You can also type the codes yourself: they disappear, and the words take the style, as soon as you finish the pair.</p>
 <div class="tip"><strong>Note:</strong> ChordPro (<code>.cho</code>) export strips these markers so other apps see clean lyrics — the exported file keeps your chords and words but not the colors or bold/italic. Cue's own JSON and Backup exports keep the styling, since they re-import into Cue. See <em>File Formats</em>.</div>
 
 <h2>Toolbar Controls</h2>

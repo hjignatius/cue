@@ -31,7 +31,7 @@
 // about how many bytes were inserted where, which had its own failure (an
 // insertion landing inside a chord name split it — "Am" became "A  m").
 
-import { isChordLine } from './visualImport.js';
+import { isChordLine, sectionLabelOf } from './visualImport.js';
 
 const COLOR_OPEN = /^\{c=([^}]*)\}/;
 
@@ -63,7 +63,14 @@ function decorate(line) {
 // Cells -> a line, emitting each marker exactly once where the style changes.
 // Also returns where every original column ended up, which is what re-anchors
 // the chord line.
-function emit(cells) {
+export function emit(cells) {
+  // A chord's name takes the style of what comes before it, so a code never
+  // lands inside the brackets: "[**C]" names no chord at all.
+  const line = cells.map(c => c.ch).join('');
+  for (const m of line.matchAll(/\[[^\]]+\]/g)) {
+    const { bold = false, italic = false, color = null } = cells[m.index - 1] || {};
+    for (let i = m.index; i < m.index + m[0].length; i++) cells[i] = { ...cells[i], bold, italic, color };
+  }
   let out = '', bold = false, italic = false, color = null;
   const moved = [];
   for (const c of cells) {
@@ -139,6 +146,12 @@ function reanchorChordLine(chordLine, moved) {
   return out.replace(/[ \t]+$/, '');
 }
 
+// A `# heading`, a {directive} or a [Section] is read by how the line begins, so
+// a code in front of it turned the heading into a lyric reading "# Verse". A
+// selection dragged across one now steps over it. Clearing still reaches a line
+// styled before this, to put it right.
+const isHeading = (line) => line.startsWith('#') || /^\{[a-zA-Z][\w-]*:.*\}$/.test(line) || !!sectionLabelOf(line);
+
 // ---- The entry point ---------------------------------------------------------
 
 /**
@@ -166,6 +179,7 @@ export function styleRange(text, op, hex, start, end, over) {
     const b = Math.min(end, le) - ls;
     if (b <= a) continue;                                    // nothing on this line
     if (over && isChordLine(lines[i])) continue;             // never style a chord line
+    if (isHeading(lines[i])) continue;
 
     const cells = decorate(lines[i]);
     const sel = cells.filter(c => c.col >= a && c.col < b);
@@ -179,6 +193,9 @@ export function styleRange(text, op, hex, start, end, over) {
     applyOp(sel, op, hex);
     const { text: rebuilt, moved } = emit(cells);
     if (rebuilt === lines[i]) continue;                      // nothing actually changed
+    // The end of the line moves too: a chord past the last word is measured from
+    // there, closing codes included, or it drifts in toward the words.
+    moved.push([lines[i].length, rebuilt.length]);
     lines[i] = rebuilt;
     if (over && i > 0 && isChordLine(lines[i - 1])) {
       lines[i - 1] = reanchorChordLine(lines[i - 1], moved);

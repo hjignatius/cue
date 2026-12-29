@@ -39,6 +39,7 @@ import { extractPdfText } from '../utils/pdfjs.js';
 import { shapesForName, resolveChordShape } from '../utils/chordLookup.js';
 import { shapeNotes } from '../utils/notes.js';
 import { styleRange } from '../utils/styleText.js';
+import { hideCodes, editHidden, pasteHidden, spliceHidden, replaceAllHidden, shownStyles } from '../utils/styleHide.js';
 import { blankTab, tabStringNames, insertBlock } from '../utils/blankTab.js';
 import { chordChange } from '../utils/chordGuard.js';
 import { usePrefs } from '../context/PrefsContext.jsx';
@@ -484,7 +485,7 @@ function FormatIcon({ kind, size = 18 }) {
 }
 
 export default function EditorView({ song, onBack, onSaved, onPresent, onReturn, setlistSongs, setlistIdx, onSetlistNavigate, annotationStamp = 0, editorApi, backLabel = 'Back to Library' }) {
-  const { theme, chordColor, chordDiagramSize, accidentals, symbols, instrument, aiLevel, updatePref } = usePrefs();
+  const { theme, chordColor, chordDiagramSize, accidentals, symbols, instrument, aiLevel, showStyleCodes, updatePref } = usePrefs();
   // 'none' turns chord diagrams off entirely: no panel, no toggle, no Chords tab.
   const chordsAvailable = instrument !== 'none';
   const imbedAvailable  = chordsAvailable;
@@ -1586,6 +1587,60 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     setIsDirty(true);
   }
 
+  // ── What the Text panel shows ──────────────────────────────────────────────
+  // The song without its bold / italic / color codes, unless Codes is on. `text`
+  // always keeps them. Everything that reads a position from the textarea works
+  // in `shown` and goes through editShown, never setText.
+  const hidden = useMemo(() => hideCodes(text), [text]);
+  const hasCodes = hidden !== text && /[*{]/.test(text);
+  const shown = showStyleCodes ? text : hidden;
+  const caretAfter = useRef(null);
+  // Codes typed by hand vanish as the pair closes, which rewrites the box under
+  // the caret. Everything after it is unchanged, so count from the end.
+  useLayoutEffect(() => {
+    const fromEnd = caretAfter.current;
+    caretAfter.current = null;
+    const ta = textareaRef.current;
+    if (fromEnd == null || !ta) return;
+    const at = Math.max(0, ta.value.length - fromEnd);
+    if (ta.selectionEnd !== at) ta.setSelectionRange(at, at);
+  });
+  // ⌘Z puts back the words, but the box never held their style. So remember the
+  // coded song behind each recent view of it, for as long as only typing changes
+  // it: a new color, an AI rewrite or a transpose starts the memory again.
+  const undoRef = useRef({ last: null, songs: new Map() });
+  // The last passage copied from this box, with its style, for pasting it back.
+  const copiedRef = useRef(null);
+  const pasteAtRef = useRef(null);
+  function onCopyShown() {
+    const ta = textareaRef.current;
+    if (!ta || showStyleCodes) { copiedRef.current = null; return; }
+    const { selectionStart: a, selectionEnd: b } = ta;
+    copiedRef.current = b > a ? { str: shown.slice(a, b), styles: shownStyles(text).slice(a, b) } : null;
+  }
+  function editShown(next, caret, inputType) {
+    if (showStyleCodes) { setText(next); setIsDirty(true); return; }
+    const memory = undoRef.current;
+    if (memory.last !== text) memory.songs.clear();
+    memory.songs.set(shown, text);
+    const at = pasteAtRef.current, copied = copiedRef.current;
+    let song;
+    if ((inputType === 'historyUndo' || inputType === 'historyRedo') && memory.songs.has(next)) {
+      song = memory.songs.get(next);
+    } else if (at && copied && next === shown.slice(0, at.a) + copied.str + shown.slice(at.b)) {
+      song = spliceHidden(text, at.a, at.b, copied.str, copied.styles);
+    } else if (at && next.startsWith(shown.slice(0, at.a)) && next.endsWith(shown.slice(at.b)) && next.length >= at.a + shown.length - at.b) {
+      song = pasteHidden(text, at.a, at.b, next.slice(at.a, next.length - (shown.length - at.b)));
+    } else {
+      song = editHidden(text, next, caret);
+    }
+    if (memory.songs.size > 300) memory.songs.delete(memory.songs.keys().next().value);
+    memory.last = song;
+    if (hideCodes(song) !== next) caretAfter.current = next.length - caret;
+    setText(song);
+    setIsDirty(true);
+  }
+
   function openFR() {
     if (isNarrow) setNarrowTab('editor');
     setShowFR(true);
@@ -1612,8 +1667,8 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     if (!ta || !findText) return -1;
     const ef    = expandEscapes(findText);
     const start = fromPos ?? ta.selectionEnd ?? 0;
-    const idx   = text.indexOf(ef, start);
-    const found = idx !== -1 ? idx : text.indexOf(ef);
+    const idx   = shown.indexOf(ef, start);
+    const found = idx !== -1 ? idx : shown.indexOf(ef);
     if (found === -1) return -1;
     ta.focus();
     ta.setSelectionRange(found, found + ef.length);
@@ -1629,12 +1684,8 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     const er  = expandEscapes(replaceText);
     const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
     if (sel === ef) {
-      const before = text.slice(0, ta.selectionStart);
-      const after  = text.slice(ta.selectionEnd);
-      const next   = before + er + after;
-      setText(next);
-      setIsDirty(true);
       const nextPos = ta.selectionStart + er.length;
+      editShown(shown.slice(0, ta.selectionStart) + er + shown.slice(ta.selectionEnd), nextPos);
       requestAnimationFrame(() => { findNext(nextPos); });
     } else {
       findNext();
@@ -1645,8 +1696,8 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     if (!findText) return;
     const ef = expandEscapes(findText);
     const er = expandEscapes(replaceText);
-    if (text.split(ef).length - 1 === 0) return;
-    setText(text.split(ef).join(er));
+    if (!shown.includes(ef)) return;
+    setText(showStyleCodes ? text.split(ef).join(er) : replaceAllHidden(text, ef, er));
     setIsDirty(true);
   }
 
@@ -1673,12 +1724,10 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     }
     const ta = textareaRef.current;
     if (!ta) return;
-    const start = ta.selectionStart ?? text.length;
-    const end   = ta.selectionEnd ?? text.length;
-    const next  = text.slice(0, start) + str + text.slice(end);
-    setText(next);
-    setIsDirty(true);
+    const start = ta.selectionStart ?? shown.length;
+    const end   = ta.selectionEnd ?? shown.length;
     const pos = start + str.length;
+    editShown(shown.slice(0, start) + str + shown.slice(end), pos);
     requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(pos, pos); });
   }
 
@@ -1687,9 +1736,8 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   function insertTab() {
     const ta = textareaRef.current;
     if (!ta) return;
-    const { text: next, caret } = insertBlock(text, ta.selectionStart ?? text.length, ta.selectionEnd ?? text.length, blankTab(getActiveTuning(instrument)));
-    setText(next);
-    setIsDirty(true);
+    const { text: next, caret } = insertBlock(shown, ta.selectionStart ?? shown.length, ta.selectionEnd ?? shown.length, blankTab(getActiveTuning(instrument)));
+    editShown(next, caret);
     requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(caret, caret); });
   }
 
@@ -1755,7 +1803,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     // selection. v1 leaves it collapsed — reselect to combine styles.
   }
 
-  const matchCount = findText ? (text.split(expandEscapes(findText)).length - 1) : 0;
+  const matchCount = findText ? (shown.split(expandEscapes(findText)).length - 1) : 0;
 
   // ⌘F / Ctrl+F. Registered once and reaching the current openFR through a ref:
   // this used to re-register on every keystroke, keyed on `text`, which openFR
@@ -1833,15 +1881,18 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     <TargetLine textareaRef={textareaRef} target={LYRIC_TARGET_CHARS} dark={dark} />
     <textarea
       ref={textareaRef}
-      value={text}
+      value={shown}
+      onCopy={onCopyShown}
+      onCut={onCopyShown}
       onChange={e => {
         const next = e.target.value;
         const wasEmpty = text.trim() === '';
-        setText(next); setIsDirty(true);
+        editShown(next, e.target.selectionEnd ?? next.length, e.nativeEvent?.inputType);
+        pasteAtRef.current = null;
         // Sense the chord format on a paste, or when content first appears.
         if (pastedRef.current || (wasEmpty && next.trim() !== '')) { senseFormat(next); pastedRef.current = false; }
       }}
-      onPaste={() => { pastedRef.current = true; }}
+      onPaste={e => { pastedRef.current = true; pasteAtRef.current = { a: e.target.selectionStart, b: e.target.selectionEnd }; }}
       onFocus={() => { insertTargetRef.current = 'text'; setTextFocused(true); }}
       onBlur={() => setTextFocused(false)}
       onKeyDown={e => { if (e.key === 'Escape' && showFR) closeFR(); }}
@@ -2005,6 +2056,18 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   const styleBtn = 'w-7 h-7 flex items-center justify-center rounded text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors shrink-0';
   const symbolBar = (
     <div className="flex items-center gap-1 ml-auto" onMouseDown={e => e.preventDefault()}>
+      {/* Only when there is something to show, or it is on and must be turned off. */}
+      {(hasCodes || showStyleCodes) && (
+        <button
+          type="button"
+          onClick={() => updatePref('showStyleCodes', !showStyleCodes)}
+          title={showStyleCodes ? 'Hide the bold, italic and color codes' : 'Show the bold, italic and color codes'}
+          aria-pressed={showStyleCodes}
+          className={`h-7 px-2.5 rounded-full text-xs transition-colors ${showStyleCodes
+            ? 'bg-indigo-600 text-white'
+            : dark ? 'text-gray-400 hover:bg-gray-700' : 'text-gray-500 hover:bg-gray-200'}`}
+        >Codes</button>
+      )}
       {/* Insert-symbol palette (Ω is the conventional special-character glyph) */}
       <span className="relative inline-flex shrink-0">
         <button
@@ -3483,7 +3546,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
                 </div>
               )}
               {frBar}
-              {!typing && <CharRuler textareaRef={textareaRef} text={text} target={LYRIC_TARGET_CHARS} dark={dark} />}
+              {!typing && <CharRuler textareaRef={textareaRef} text={shown} target={LYRIC_TARGET_CHARS} dark={dark} />}
               {textarea}
             </div>
 
@@ -3544,7 +3607,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
                 {symbolBar}
               </div>
               {frBar}
-              <CharRuler textareaRef={textareaRef} text={text} target={LYRIC_TARGET_CHARS} dark={dark} />
+              <CharRuler textareaRef={textareaRef} text={shown} target={LYRIC_TARGET_CHARS} dark={dark} />
               {textarea}
             </div>
 
