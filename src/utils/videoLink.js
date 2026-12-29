@@ -39,7 +39,7 @@ export const GETTING_STARTED_VIDEO = 'https://youtu.be/VVmBNPqrxv8';
 export const SHARED_SET_VIDEO = 'https://youtu.be/QOZk9ldsMII';
 export const IMPORTING_VIDEO = 'https://youtu.be/NgsoBS4KjXE';
 export const BOOKS_VIDEO = 'https://youtu.be/429haHwE3q0';
-export const EDITING_VIDEO = 'https://youtu.be/744-pcqZCDY';
+export const EDITING_VIDEO = 'https://youtu.be/5WiRuOkysvY';
 export const AI_VIDEO = 'https://youtu.be/UX-wsav1NCE';
 export const INSTALL_VIDEO = 'https://youtu.be/zomANhzXZcA';
 export const EXPORT_VIDEO = 'https://youtu.be/uJnKSFpM7qI';
@@ -51,7 +51,7 @@ export const VIDEOS = [
   { title: 'Make Cue an App', minutes: 5, about: 'On an iPhone, iPad, Mac, Android or Windows', url: INSTALL_VIDEO },
   { title: 'Getting Started', minutes: 6, about: 'From your first song to playing on stage', url: GETTING_STARTED_VIDEO },
   { title: 'Bringing Songs into Cue', minutes: 10, about: 'Files, pasted songs, PDFs, songbooks and MobileSheets sets', url: IMPORTING_VIDEO },
-  { title: 'Editing Songs', minutes: 8, about: 'Words, chords, chord shapes and PDFs', url: EDITING_VIDEO },
+  { title: 'Editing Songs', minutes: 9, about: 'Words, chords, chord shapes and PDFs', url: EDITING_VIDEO },
   { title: 'Books, Shelves and My Songs', minutes: 4, about: 'Keeping a big library in order', url: BOOKS_VIDEO },
   { title: 'Playing from a Shared Set', minutes: 4, about: 'Copy its songs, follow or lead the band', url: SHARED_SET_VIDEO },
   { title: 'Exporting and Backups', minutes: 6, about: 'PDFs, files to send, and keeping your library safe', url: EXPORT_VIDEO },
