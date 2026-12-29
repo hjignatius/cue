@@ -7,21 +7,48 @@ import { usePrefs } from '../context/PrefsContext.jsx';
 import { useIsNarrow } from '../hooks/useIsNarrow.js';
 
 const SIZES    = { compact: { w: 320, h: 180 }, large: { w: 480, h: 270 } };
+// A phone held upright: two thirds of the width, or all of it. Until 2026-12-29
+// the video was pinned across the bottom there and could not be moved.
+function boxOf(size, phone) {
+  if (!phone) return SIZES[size];
+  const full = window.innerWidth;
+  const w = size === 'large' ? full : Math.min(full, Math.max(250, Math.round(full * 2 / 3)));
+  return { w, h: Math.round(w * 9 / 16) };
+}
+// What two stacked buttons and their message need, on a phone's small window.
+const PROBLEM_H = 176;
+// iOS washes out the top of an installed app (see the scroll edge effect), so
+// the title bar stays clear of it on a phone.
+const phoneTop = (phone) => (phone ? 20 : 0);
+
 const HEADER_H = 44;
 // The Watch-on-YouTube strip under the video. Counted in every position clamp
 // below, or the box hangs past the bottom of the screen by exactly this much —
 // it is only shown while the video is (so it disappears with it when collapsed).
 const FOOTER_H = 27;
 const POS_KEY  = 'cue:yt_player_pos';
+// Its own place upright: a spot chosen on a wide screen means nothing there.
+const PHONE_POS_KEY = 'cue:yt_player_pos_phone';
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
-function loadPersisted() {
-  try { return JSON.parse(localStorage.getItem(POS_KEY)) ?? {}; } catch { return {}; }
+function loadPersisted(phone) {
+  try { return JSON.parse(localStorage.getItem(phone ? PHONE_POS_KEY : POS_KEY)) ?? {}; } catch { return {}; }
 }
 
-function savePersisted(size, x, y) {
-  localStorage.setItem(POS_KEY, JSON.stringify({ size, x, y }));
+function savePersisted(phone, size, x, y) {
+  try { localStorage.setItem(phone ? PHONE_POS_KEY : POS_KEY, JSON.stringify({ size, x, y })); } catch { /* storage unavailable */ }
+}
+
+// Where the window was left, or its first place: the bottom right corner, and on
+// a phone just above the editor's Text / Preview / Chords buttons.
+function placeFor(phone) {
+  const s = loadPersisted(phone);
+  const size = SIZES[s.size] ? s.size : 'compact';
+  if (typeof s.x === 'number' && typeof s.y === 'number') return { size, x: s.x, y: s.y };
+  const { w, h } = boxOf(size, phone);
+  const [side, under] = phone ? [8, 84] : [16, 16];
+  return { size, x: window.innerWidth - w - side, y: window.innerHeight - h - HEADER_H - FOOTER_H - under };
 }
 
 export default function YouTubePlayer() {
@@ -30,26 +57,14 @@ export default function YouTubePlayer() {
   const dark     = theme === 'dark';
   const isMobile = useIsNarrow(640);
 
-  const [size, setSize] = useState(() => {
-    const s = loadPersisted();
-    return s.size && SIZES[s.size] ? s.size : 'compact';
-  });
-
-  const [pos, setPos] = useState(() => {
-    const s  = loadPersisted();
-    const sz = s.size && SIZES[s.size] ? s.size : 'compact';
-    const { w, h } = SIZES[sz];
-    if (typeof s.x === 'number' && typeof s.y === 'number') {
-      return {
-        x: clamp(s.x, 0, Math.max(0, window.innerWidth  - w)),
-        y: clamp(s.y, 0, Math.max(0, window.innerHeight - h - HEADER_H - FOOTER_H)),
-      };
-    }
-    return {
-      x: Math.max(0, window.innerWidth  - w  - 16),
-      y: Math.max(0, window.innerHeight - h  - HEADER_H - FOOTER_H - 16),
-    };
-  });
+  // The place the user chose. What is SHOWN is this kept on the screen (left/top
+  // below), so growing the window and shrinking it again, or turning the screen
+  // and back, returns it to where it was put.
+  const [place, setPlace] = useState(() => placeFor(isMobile));
+  const [placeIsPhone, setPlaceIsPhone] = useState(isMobile);
+  if (placeIsPhone !== isMobile) { setPlaceIsPhone(isMobile); setPlace(placeFor(isMobile)); }
+  const { size } = place;
+  const [, redraw] = useState(0);
 
   const [playing, setPlaying] = useState(true);
   // Why the video won't play (a VIDEO_WORDS key), or null. Reported by the player
@@ -105,18 +120,22 @@ export default function YouTubePlayer() {
     );
   }
 
-  // Clamp position when window resizes
+  // The screen changed size: draw again, which puts the window back on it.
   useEffect(() => {
-    function onResize() {
-      const { w, h } = SIZES[size];
-      setPos(p => ({
-        x: clamp(p.x, 0, Math.max(0, window.innerWidth  - w)),
-        y: clamp(p.y, 0, Math.max(0, window.innerHeight - h - HEADER_H - FOOTER_H)),
-      }));
-    }
+    const onResize = () => redraw(n => n + 1);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, [size]);
+  }, []);
+
+  const box    = boxOf(size, isMobile);
+  const videoW = box.w;
+  const videoH = problem && isMobile ? Math.max(box.h, PROBLEM_H) : box.h;
+  const totalH = HEADER_H + (collapsed ? 0 : videoH + FOOTER_H);
+  const minTop = phoneTop(isMobile);
+  const keepX  = (x) => clamp(x, 0, Math.max(0, window.innerWidth - videoW));
+  const keepY  = (y) => clamp(y, minTop, Math.max(minTop, window.innerHeight - totalH));
+  const left   = keepX(place.x);
+  const top    = keepY(place.y);
 
   function sendCmd(func) {
     iframeRef.current?.contentWindow?.postMessage(
@@ -137,55 +156,40 @@ export default function YouTubePlayer() {
   }
 
   function toggleSize() {
-    const newSize = size === 'compact' ? 'large' : 'compact';
-    const { w, h } = SIZES[newSize];
-    const newPos = {
-      x: clamp(pos.x, 0, Math.max(0, window.innerWidth  - w)),
-      y: clamp(pos.y, 0, Math.max(0, window.innerHeight - h - HEADER_H - FOOTER_H)),
-    };
-    setSize(newSize);
-    setPos(newPos);
-    savePersisted(newSize, newPos.x, newPos.y);
+    const next = { ...place, size: size === 'compact' ? 'large' : 'compact' };
+    setPlace(next);
+    savePersisted(isMobile, next.size, next.x, next.y);
   }
 
   function onPointerDown(e) {
-    if (isMobile) return;
     // Links as well as buttons: capturing the pointer sends the click that
     // follows to this box instead, so Watch on YouTube did nothing at all.
     if (e.target.closest('button, a') || e.target.tagName === 'IFRAME') return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { sx: e.clientX, sy: e.clientY, ox: pos.x, oy: pos.y };
+    dragRef.current = { sx: e.clientX, sy: e.clientY, ox: left, oy: top };
   }
 
   function onPointerMove(e) {
-    if (!dragRef.current) return;
-    const { w, h } = SIZES[size];
-    const totalH = (collapsed ? 0 : h + FOOTER_H) + HEADER_H;
-    const newPos = {
-      x: clamp(dragRef.current.ox + e.clientX - dragRef.current.sx, 0, Math.max(0, window.innerWidth  - w)),
-      y: clamp(dragRef.current.oy + e.clientY - dragRef.current.sy, 0, Math.max(0, window.innerHeight - totalH)),
-    };
-    dragRef.current.lastPos = newPos;
-    setPos(newPos);
+    const d = dragRef.current;
+    if (!d) return;
+    const x = keepX(d.ox + e.clientX - d.sx);
+    // At full width there is no sideways to move, so the small window's own
+    // place across the screen is kept for when it comes back.
+    d.last = { size, x: videoW >= window.innerWidth ? place.x : x, y: keepY(d.oy + e.clientY - d.sy) };
+    setPlace(d.last);
   }
 
   function onPointerUp() {
-    if (!dragRef.current) return;
-    const lastPos = dragRef.current.lastPos;
+    const last = dragRef.current?.last;
     dragRef.current = null;
-    if (lastPos) savePersisted(size, lastPos.x, lastPos.y);
+    if (last) savePersisted(isMobile, last.size, last.x, last.y);
   }
 
   if (!url || !embedUrl) return null;
 
-  const { w, h } = SIZES[size];
-  const videoW   = isMobile ? '100%' : w;
-  const videoH   = isMobile ? Math.round(window.innerWidth * 9 / 16) : h;
-
-  const containerStyle = isMobile
-    ? { position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 9980 }
-    : { position: 'fixed', left: pos.x, top: pos.y, width: w, zIndex: 9980 };
+  // touchAction: a finger on the title bar moves the window, never the page.
+  const containerStyle = { position: 'fixed', left, top, width: videoW, zIndex: 9980, touchAction: 'none' };
 
   const bg     = dark ? 'bg-gray-900'     : 'bg-white';
   const border = dark ? 'border-gray-700' : 'border-gray-200';
@@ -198,14 +202,15 @@ export default function YouTubePlayer() {
     <div
       ref={containerRef}
       style={containerStyle}
-      className={`${bg} border ${border} ${isMobile ? 'rounded-t-xl' : 'rounded-xl'} shadow-2xl overflow-hidden flex flex-col select-none`}
+      className={`${bg} border ${border} rounded-xl shadow-2xl overflow-hidden flex flex-col select-none`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
     >
       {/* Toolbar — always visible; content varies by state */}
       <div
-        className={`flex items-center gap-1 px-2 flex-shrink-0 ${!isMobile ? 'cursor-move' : ''}`}
+        className={`flex items-center gap-1 px-2 flex-shrink-0 cursor-move`}
         style={{ height: HEADER_H }}
       >
         <span className={`flex-1 truncate text-xs font-medium ${text} min-w-0 pr-1`} title={title || undefined}>
@@ -219,9 +224,9 @@ export default function YouTubePlayer() {
           </button>
         )}
 
-        {/* Size toggle — expanded + desktop only */}
-        {!collapsed && !isMobile && (
-          <button onClick={toggleSize} className={iconBtn} title={size === 'compact' ? 'Larger video' : 'Smaller video'}>
+        {/* Size toggle — expanded only */}
+        {!collapsed && (
+          <button onClick={toggleSize} className={iconBtn} title={size === 'compact' ? (isMobile ? 'Full width' : 'Larger video') : 'Smaller video'}>
             {size === 'compact' ? <Maximize2 size={12} strokeWidth={2.5} /> : <Minimize2 size={12} strokeWidth={2.5} />}
           </button>
         )}
