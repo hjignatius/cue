@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KEY_NAMES, MAX_CAPO, capoFrets } from '../utils/transpose.js';
 import { TIME_SIGNATURES } from '../utils/timeSig.js';
 import { playMetronome } from '../utils/metronome.js';
 import { mmss } from '../utils/duration.js';
+import { VIDEO_WORDS, checkVideo } from '../utils/videoCheck.js';
 
 const RESET_AFTER_MS = 3000;
 const MIN_TAPS = 2;
@@ -27,6 +28,33 @@ const fieldMuted = 'placeholder-gray-400 dark:placeholder-gray-600';
 // need it stated explicitly: a select renders ~1px shorter than an input at the
 // same padding, which is why matching by padding alone was never enough.
 const fieldHeight = 'h-[calc(2rem_+_2px)]';
+
+// Beside the YouTube URL label: the video's own title when the link is good, the
+// reason in red when it isn't, nothing while Cue doesn't know. In the label's
+// row, not under the box, so the form never changes height as answers arrive.
+function VideoNote({ url }) {
+  const link = (url || '').trim();
+  const [found, setFound] = useState(null); // { link, state, title }
+  useEffect(() => {
+    if (!link) return;
+    const stop = new AbortController();
+    // Long enough that a link being typed is asked about once, at the end.
+    const timer = setTimeout(async () => {
+      const answer = await checkVideo(link, stop.signal);
+      if (!stop.signal.aborted) setFound({ link, ...answer });
+    }, 700);
+    return () => { clearTimeout(timer); stop.abort(); };
+  }, [link]);
+
+  if (!found || found.link !== link || found.state === 'unknown') return null;
+  if (found.state === 'ok') {
+    return found.title
+      ? <span className="min-w-0 truncate text-xs text-gray-500 dark:text-gray-400" title={found.title}>{found.title}</span>
+      : null;
+  }
+  const words = VIDEO_WORDS[found.state];
+  return <span role="status" className="min-w-0 truncate text-xs font-medium text-red-600 dark:text-red-400" title={words.long}>{words.short}</span>;
+}
 
 function TapTempo({ bpm, onBpm, timeSig, onTimeSig }) {
   const tapsRef = useRef([]);
@@ -245,7 +273,11 @@ export default function MetadataForm({ metadata, onChange, fullPage = false, onF
 
       {/* YouTube URL */}
       <div className="flex flex-col gap-0.5 min-w-48 flex-1">
-        <label className="text-xs text-gray-500 uppercase tracking-wide">YouTube URL</label>
+        {/* w-0 min-w-full: a long title is cut to the box, never widens it. */}
+        <div className="flex items-baseline gap-2 w-0 min-w-full">
+          <label className="shrink-0 text-xs text-gray-500 uppercase tracking-wide">YouTube URL</label>
+          <VideoNote url={metadata.youtubeUrl} />
+        </div>
         <input
           value={metadata.youtubeUrl || ''}
           onChange={e => set('youtubeUrl', e.target.value)}

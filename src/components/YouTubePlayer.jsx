@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink, Maximize2, Minimize2, Pause, Play, X } from 'lucide-react';
 import { useYouTube } from '../context/YouTubeContext.jsx';
 import { youtubeEmbedUrl } from '../utils/youtubeEmbed.js';
+import { VIDEO_WORDS, isPlaylist, lookUpVideo, reasonFor } from '../utils/videoCheck.js';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import { useIsNarrow } from '../hooks/useIsNarrow.js';
 
@@ -51,9 +52,9 @@ export default function YouTubePlayer() {
   });
 
   const [playing, setPlaying] = useState(true);
-  // The video's owner does not allow playback outside YouTube. Reported by the
-  // player itself; see the listener below.
-  const [blocked, setBlocked] = useState(false);
+  // Why the video won't play (a VIDEO_WORDS key), or null. Reported by the player
+  // itself; see the listener below.
+  const [problem, setProblem] = useState(null);
   const iframeRef    = useRef(null);
   const containerRef = useRef(null);
   const dragRef      = useRef(null);
@@ -61,7 +62,7 @@ export default function YouTubePlayer() {
   const embedUrl = youtubeEmbedUrl(url);
 
   // Reset local playing state whenever a new video URL is loaded (autoplay starts)
-  useEffect(() => { if (url) setPlaying(true); setBlocked(false); }, [url]);
+  useEffect(() => { if (url) setPlaying(true); setProblem(null); }, [url]);
 
   // WHY THIS EXISTS: plenty of videos simply will not play in an iframe, and
   // official music videos — exactly what Fill in song details looks up — are the
@@ -71,24 +72,30 @@ export default function YouTubePlayer() {
   //
   // The embed already speaks this protocol — sendCmd below uses it to post
   // play/pause — but only ever talked. Asking to LISTEN as well gets errors back,
-  // and 101 and 150 both mean precisely "the owner disallows embedding". (2, 5 and
-  // 100 are a bad id, an HTML5 failure and a removed video: real failures, but not
-  // ones a link to YouTube would fix, so they are left to the frame to explain.)
+  // but the error alone doesn't say why: 150 means "the owner disallows embedding"
+  // AND "there is no such video". So Cue asks YouTube which it is (videoCheck.js)
+  // and says so over the frame, in place of YouTube's own black error.
   //
   // Belt and braces: the Watch on YouTube link below is shown ALWAYS, not only
   // when this fires. The handshake is an undocumented corner of the player API,
   // and a link that is always there cannot be broken by it changing.
   useEffect(() => {
+    let live = true;
     function onMessage(e) {
       if (e.origin !== 'https://www.youtube.com') return;
       if (e.source !== iframeRef.current?.contentWindow) return;
       let data;
       try { data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
-      if (data?.event === 'onError' && (data.info === 101 || data.info === 150)) setBlocked(true);
+      // Playing after all: a list moves on past a bad video by itself.
+      if (data?.info?.playerState === 1) setProblem(null);
+      if (data?.event === 'onError' && !isPlaylist(url)) {
+        const code = data.info;
+        lookUpVideo(url).then(({ state }) => { if (live) { setProblem(reasonFor(code, state)); setPlaying(false); } });
+      }
     }
     window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, []);
+    return () => { live = false; window.removeEventListener('message', onMessage); };
+  }, [url]);
 
   // Start the event stream. Until this is posted the player only receives.
   function startListening() {
@@ -239,6 +246,7 @@ export default function YouTubePlayer() {
       {/* iframe wrapper — always mounted; height:0 clips video while audio continues */}
       <div
         style={{
+          position: 'relative',
           width: videoW,
           height: collapsed ? 0 : videoH,
           overflow: 'hidden',
@@ -256,6 +264,22 @@ export default function YouTubePlayer() {
           allowFullScreen
           title="YouTube player"
         />
+        {problem && (
+          <div role="alert" className={`absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center ${bg}`}>
+            <p className={`text-sm ${text}`}>{VIDEO_WORDS[problem].long}</p>
+            {/* Opening YouTube helps only when there is a video to see there. */}
+            {(problem === 'blocked' || problem === 'failed') && (
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 h-11 px-4 rounded-full text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition-colors"
+              >
+                <ExternalLink size={16} /> Open in YouTube
+              </a>
+            )}
+          </div>
+        )}
       </div>
 
       {/* The way out. Always present while the video is showing: a blocked video
@@ -269,11 +293,6 @@ export default function YouTubePlayer() {
           }`}
           style={{ width: videoW }}
         >
-          {blocked && (
-            <span className="min-w-0 truncate text-amber-600 dark:text-amber-400" title="The owner of this video does not allow it to play outside YouTube.">
-              Owner blocks playback here
-            </span>
-          )}
           <a
             href={url}
             target="_blank"
