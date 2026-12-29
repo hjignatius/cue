@@ -1799,8 +1799,11 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     if (!res) return;
     setText(res.text);
     setIsDirty(true);
-    // The Preview DOM is rebuilt on setText; the browser collapses the old
-    // selection. v1 leaves it collapsed — reselect to combine styles.
+    // Styling part of a run rebuilds it, which drops the highlight. A whole run
+    // is kept, highlight and all, and the browser goes on painting the letters
+    // under it in their old color. So once the color changes, let go of it. Bold
+    // and italic do show under a highlight, and keeping it lets you add a color.
+    if (op === 'color' || op === 'clear') sel.removeAllRanges();
   }
 
   const matchCount = findText ? (shown.split(expandEscapes(findText)).length - 1) : 0;

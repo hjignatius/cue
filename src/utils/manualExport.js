@@ -600,7 +600,7 @@ G|----0------7----|</pre>
   <li><strong>Six color swatches</strong> — red, orange, yellow, green, blue, purple. Tapping the swatch that already matches the selection <em>clears</em> its color.</li>
   <li><strong>Eraser</strong> — removes bold, italic and color from the selection.</li>
 </ul>
-<p>It works in every chord format. After you apply a style the selection clears, so to combine two, say bold <em>and</em> a color, select the words again between taps.</p>
+<p>It works in every chord format. Picking a color clears the selection so you can see it. To combine two styles, say bold <em>and</em> a color, do the color last, and select the words again if the selection has cleared.</p>
 <h3>How styling is stored</h3>
 <p>Styling is saved as small codes inside the lyric text itself. The Text panel hides them, so you see only your words and chords, with the chords right above their words. When a song has styling, a <strong>Codes</strong> button beside <strong>&Omega;</strong> shows them, and hides them again:</p>
 <pre>**bold**   *italic*   {c=#dc2626}colored{/c}</pre>
