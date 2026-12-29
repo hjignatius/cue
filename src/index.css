@@ -55,6 +55,12 @@
 html { background-color: #ffffff; }
 html.dark { background-color: #0a0a0a; }
 
+/* Tells the browser which theme the page is in. Without it, the browser's own
+   parts stay in their light colors: on a Mac the scroll bar is dark grey, which
+   vanished against the dark panels (Howard, 2026-12-29). */
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+
 html, body {
   margin: 0;
   height: 100%;
