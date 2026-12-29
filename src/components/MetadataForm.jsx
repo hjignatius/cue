@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { KEY_NAMES, MAX_CAPO, capoFrets } from '../utils/transpose.js';
 import { TIME_SIGNATURES } from '../utils/timeSig.js';
 import { playMetronome } from '../utils/metronome.js';
-import { useCompactChrome } from '../hooks/useCompactChrome.js';
+import { useCompactChrome, usePhoneLandscape } from '../hooks/useCompactChrome.js';
 import SegmentedControl from './SegmentedControl.jsx';
 import { mmss } from '../utils/duration.js';
 import { VIDEO_WORDS, checkVideo, youtubeSearch } from '../utils/videoCheck.js';
@@ -188,7 +188,9 @@ function DurationStepper({ value, onChange }) {
 export default function MetadataForm({ metadata, onChange, fullPage = false, onFullPageChange }) {
   function set(key, val) { onChange(prev => ({ ...prev, [key]: val })); }
 
-  const compactChrome = useCompactChrome();
+  // One button on an upright phone; sideways there is the width for both words.
+  const compact = useCompactChrome();
+  const oneButton = !usePhoneLandscape() && compact;
   const inputCls = `bg-transparent ${fieldCls} ${fieldFocus} px-2 py-1.5 ${fieldText} ${fieldMuted} w-full`;
 
   return (
@@ -274,12 +276,12 @@ export default function MetadataForm({ metadata, onChange, fullPage = false, onF
           songs alike. The Screen-vs-Songs pedal choice is a global setting
           (Settings), not per song. The song's field is still `fullPage`.
 
-          Both words show wherever there is room. A phone gets one button that
+          Both words show wherever there is room. An upright phone gets one button that
           says what the song does now and changes it on a tap: the same rule as
           its chord format, and the same letters as Present's own button. */}
       <div className="flex flex-col gap-0.5">
         <label className="text-xs text-gray-500 uppercase tracking-wide">Display</label>
-        {compactChrome ? (
+        {oneButton ? (
           <button
             type="button"
             aria-label={fullPage ? 'Display: Page. Tap for Scroll' : 'Display: Scroll. Tap for Page'}

@@ -581,6 +581,46 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   const oneAtATime = compactChrome && !phoneLandscape;
   // Lifts the floating panel pill clear of the on-screen keyboard; 0 otherwise.
   const kbInset = useKeyboardInset();
+  // An iPhone held sideways: about 360px tall, of which the chrome used to take
+  // 300 and leave two lines of song (2026-12-29). There, and ONLY there, the
+  // metadata form waits behind a Details button; everywhere else it always
+  // shows, which is Howard's rule for it.
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  // Words on the buttons, if this phone is long enough sideways to hold them.
+  const shortSideways = useIsNarrow(700);
+  const roomy = phoneLandscape && !shortSideways;
+  // The height left above the on-screen keyboard while the song is being typed
+  // in sideways, else 0. The title row, the Text heading, the ruler and the side
+  // panels step aside for as long as it lasts.
+  const [textFocused, setTextFocused] = useState(false);
+  const [typingHeight, setTypingHeight] = useState(0);
+  const typing = typingHeight > 0;
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv || !phoneLandscape || !textFocused) { setTypingHeight(0); return; }
+    // Not useKeyboardInset's gap: that also counts how far iOS has slid the page,
+    // which changes as this very layout does, and the two would chase each other.
+    const update = () => setTypingHeight(window.innerHeight - vv.height > 80 ? Math.round(vv.height) : 0);
+    update();
+    vv.addEventListener('resize', update);
+    return () => vv.removeEventListener('resize', update);
+  }, [phoneLandscape, textFocused]);
+  useEffect(() => {
+    if (!typing) return;
+    // iOS slides the page up to show the caret where it WAS. The song has moved
+    // up since, so slide back, and bring the caret's line into the box instead.
+    const settle = () => {
+      window.scrollTo(0, 0);
+      const ta = textareaRef.current;
+      if (!ta) return;
+      const lineH = parseFloat(getComputedStyle(ta).lineHeight) || 23;
+      const y = TA_PAD + (ta.value.slice(0, ta.selectionStart).split('\n').length - 1) * lineH;
+      if (y < ta.scrollTop || y + lineH > ta.scrollTop + ta.clientHeight) ta.scrollTop = Math.max(0, y - ta.clientHeight / 2);
+    };
+    const frame = requestAnimationFrame(settle);
+    const later = setTimeout(settle, 350); // after the keyboard has finished rising
+    return () => { cancelAnimationFrame(frame); clearTimeout(later); };
+  }, [typing]);
   // Format toggle (OL/B) sits inline on the compact toolbar at every phone width
   // now that Find/Save/Revert are icon-only and free up the room — so it's no
   // longer tucked in the overflow menu (which then appears only for annotations).
@@ -696,8 +736,11 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   const { openPlayer } = useYouTube();
   const [findText, setFindText]     = useState('');
   const [replaceText, setReplaceText] = useState('');
-  const [previewWidth, previewHandleProps] = useResizePanel(400, 200, 700, 'cue:editor_preview_px');
-  const [chordsWidth,  chordsHandleProps]  = useResizePanel(208, 150, 450, 'cue:editor_chords_px');
+  // A phone sideways is some 740px long. At the desktop widths the two panels
+  // left the song a strip of fourteen characters.
+  const onPhone = Math.min(window.screen.width, window.screen.height) < 500;
+  const [previewWidth, previewHandleProps] = useResizePanel(onPhone ? 290 : 400, 200, 700, 'cue:editor_preview_px');
+  const [chordsWidth,  chordsHandleProps]  = useResizePanel(onPhone ? 150 : 208, 150, 450, 'cue:editor_chords_px');
 
   // Annotation overlay state
   const [hasAnnotation, setHasAnnotation]     = useState(false);
@@ -1746,7 +1789,8 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
         if (pastedRef.current || (wasEmpty && next.trim() !== '')) { senseFormat(next); pastedRef.current = false; }
       }}
       onPaste={() => { pastedRef.current = true; }}
-      onFocus={() => { insertTargetRef.current = 'text'; }}
+      onFocus={() => { insertTargetRef.current = 'text'; setTextFocused(true); }}
+      onBlur={() => setTextFocused(false)}
       onKeyDown={e => { if (e.key === 'Escape' && showFR) closeFR(); }}
       spellCheck={false}
       wrap="off"
@@ -2753,9 +2797,9 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   // --------------------------------------------------------------------------
 
   return (
-    <div className={`ios-glass-inset h-dvh ${rootBg} flex flex-col`}>
+    <div className={`ios-glass-inset h-dvh ${rootBg} flex flex-col`} style={typing ? { height: typingHeight } : undefined}>
       {/* Header */}
-      <header className={`px-4 py-2 border-b ${border} flex items-center gap-3 shrink-0`}>
+      <header className={`px-4 py-2 border-b ${border} ${typing ? 'hidden' : 'flex'} items-center gap-3 shrink-0`}>
         {/* THE WAY OUT, on the left. Back rather than close: an X says "discard",
             and this one raises the unsaved-changes prompt and returns you to the
             library, which is what a chevron says. Glass rather than indigo,
@@ -2848,7 +2892,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
             </RoundButton>
           ) : (
             <RoundButton
-              size={ROUND_SIZE_ACTION} pill={!isNarrow}
+              size={ROUND_SIZE_ACTION} pill={!isNarrow || roomy}
               label="Present" title="Present"
               fill={headerFill}
               onActivate={async () => {
@@ -2867,7 +2911,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
                 onPresent?.(setlistSongs.map((s, i) => (i === setlistIdx ? here : saved.find(x => x.id === s.id) ?? s)), setlistIdx);
               }}
             >
-              <Tv size={22} strokeWidth={2} />{!isNarrow && <PillLabel>Present</PillLabel>}
+              <Tv size={22} strokeWidth={2} />{(!isNarrow || roomy) && <PillLabel>Present</PillLabel>}
             </RoundButton>
           )}
 
@@ -2876,18 +2920,24 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
       </header>
 
       {/* Metadata form */}
-      <MetadataForm
-        metadata={metadata}
-        onChange={m => { setMetadata(m); setIsDirty(true); }}
-        fullPage={fullPage}
-        onFullPageChange={v => { setFullPage(v); setIsDirty(true); }}
-      />
+      {(!phoneLandscape || (detailsOpen && !typing)) && (
+        <MetadataForm
+          metadata={metadata}
+          onChange={m => { setMetadata(m); setIsDirty(true); }}
+          fullPage={fullPage}
+          onFullPageChange={v => { setFullPage(v); setIsDirty(true); }}
+        />
+      )}
 
       {/* Toolbar */}
       {/* py-1 in compact chrome: the overflow trigger pads its hit area to the
           44px minimum, which is 8px taller than the h-9 pills it replaces. The
           tighter padding absorbs that so the row is no taller than before. */}
-      <div className={`px-4 ${compactChrome ? 'py-1 gap-1' : 'py-2 gap-3'} border-b ${border} ${dark ? 'bg-gray-950' : 'bg-gray-50'} flex items-center shrink-0 ${compactChrome ? 'flex-nowrap' : 'flex-wrap'}`}>
+      <div className={`px-4 ${compactChrome ? 'py-1 gap-1' : 'py-2 gap-3'} border-b ${border} ${dark ? 'bg-gray-950' : 'bg-gray-50'} flex items-center shrink-0 ${compactChrome ? 'flex-nowrap' : 'flex-wrap'}`}
+        // While typing sideways a tap here must not take the keyboard away first:
+        // the title row would come back and move the button out from under it.
+        onMouseDown={typing ? (e => { if (!e.target.closest('select, input')) e.preventDefault(); }) : undefined}
+      >
 
         {/* Compact chrome keeps only Save + the overflow trigger in this row;
             everything else moves into the menu below. */}
@@ -2965,6 +3015,25 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
             toggles when there is room (landscape). Portrait keeps the toggles in
             the overflow menu. */}
         {compactChrome && (<>
+          {/* Sideways only: the form's fields, a tap away. The key is on the
+              button because it is the one you look for. */}
+          {phoneLandscape && (
+            <button
+              onClick={() => {
+                // From the keyboard, it means "show me the details": put the keyboard away.
+                if (typing) { textareaRef.current?.blur(); setDetailsOpen(true); } else setDetailsOpen(o => !o);
+              }}
+              aria-expanded={detailsOpen && !typing}
+              title="Artist, key, capo, tempo, duration, display and YouTube link"
+              className={`flex items-center gap-1 shrink-0 whitespace-nowrap ${toolCtl} ${
+                detailsOpen && !typing
+                  ? 'bg-indigo-600 border-indigo-600 text-white'
+                  : dark ? 'border-gray-700 text-gray-300' : 'border-gray-300 text-gray-600'
+              }`}
+            >
+              Details{metadata.key ? ` · ${metadata.key}` : ''}
+            </button>
+          )}
           {/* Transpose group — "Tr" key dropdown + the Transpose source icon,
               boxed together so they read as one linked control (same as wide). */}
           <div className={`flex items-center gap-1 shrink-0 rounded-lg border pl-1.5 pr-1 ${dark ? 'border-gray-700' : 'border-gray-300'}`}>
@@ -3004,7 +3073,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
             }`}
             title={showFR ? 'Close Find' : 'Find & Replace (Cmd+F)'}
           >
-            {showFR ? <X size={14} /> : <Search size={14} />}
+            {showFR ? <X size={14} /> : <Search size={14} />}{roomy && (showFR ? 'Done' : 'Find')}
           </button>
           <button
             onClick={handleSave}
@@ -3016,7 +3085,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
                 : dark ? 'border-gray-700 text-gray-600 cursor-not-allowed' : 'border-gray-300 text-gray-400 cursor-not-allowed'
             }`}
           >
-            <Save size={14} />
+            <Save size={14} />{roomy && 'Save'}
           </button>
           <button
             onClick={() => setShowRevertConfirm(true)}
@@ -3028,7 +3097,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
                 : dark ? 'border-gray-700 text-gray-600 cursor-not-allowed' : 'border-gray-300 text-gray-400 cursor-not-allowed'
             }`}
           >
-            <RotateCcw size={14} />
+            <RotateCcw size={14} />{roomy && 'Revert'}
           </button>
           {/* The phone's chord format: one button cycling IN -> OL -> IM. The
               three-segment switch does not fit here.
@@ -3037,7 +3106,22 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
               a 14px icon and the button matches its neighbours. It widens once for
               "Sense" on an empty song and settles as soon as you type, which is
               not worth 20px of permanent padding. */}
-          {formatsInline && (
+          {roomy && (
+            <span className="shrink-0">
+              <SegmentedControl
+                options={[
+                  { id: 'brackets', label: 'Inline' },
+                  { id: 'over',     label: 'Over' },
+                  ...(imbedAvailable ? [{ id: 'imbed', label: 'Imbed' }] : []),
+                ]}
+                value={embed && imbedAvailable ? 'imbed' : displayMode}
+                onChange={setChordFormat}
+                segmentPadX={6}
+                ariaLabel="Chord format"
+              />
+            </span>
+          )}
+          {formatsInline && !roomy && (
             <button
               onClick={cycleFormat}
               title={`Chord format: ${isEmptyText ? 'sensed from the song' : formatName}. Tap to cycle${imbedAvailable ? ' Inline, Over, Imbed' : ' Inline and Over'} — it converts the text and sets the preview to match.`}
@@ -3391,17 +3475,17 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
           <>
             {/* Text editor */}
             <div className="flex flex-col min-w-0 min-h-0 flex-1 overflow-hidden">
-              <div className={`px-3 py-1.5 border-b ${border} shrink-0 flex items-center gap-2`}>
+              <div className={`px-3 py-1.5 border-b ${border} shrink-0 ${typing ? 'hidden' : 'flex'} items-center gap-2`}>
                 <span className={`text-xs font-semibold uppercase tracking-wide ${mutedText}`}>Text</span>
                 {symbolBar}
               </div>
               {frBar}
-              <CharRuler textareaRef={textareaRef} text={text} target={LYRIC_TARGET_CHARS} dark={dark} />
+              {!typing && <CharRuler textareaRef={textareaRef} text={text} target={LYRIC_TARGET_CHARS} dark={dark} />}
               {textarea}
             </div>
 
             {/* Handle: editor / preview (or editor / chords when preview hidden) */}
-            {showPreview
+            {typing ? null : showPreview
               ? <ResizeHandle handleProps={previewHandleProps} dark={dark} grip hitWidth={EDITOR_HANDLE_HIT} />
               : chordsOn
                 ? <ResizeHandle handleProps={chordsHandleProps} dark={dark} grip hitWidth={EDITOR_HANDLE_HIT} />
@@ -3410,7 +3494,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
 
             {/* Preview panel */}
             {showPreview && (
-              <div ref={previewRef} className="shrink-0 min-h-0 p-4 overflow-y-auto" style={{ width: previewWidth }}>
+              <div ref={previewRef} className={`shrink-0 min-h-0 ${phoneLandscape ? 'p-2' : 'p-4'} overflow-y-auto ${typing ? 'hidden' : ''}`} style={{ width: previewWidth }}>
                 {songType === 'pdf' ? pdfPreview : (
                 <SongPreview
                   text={text}
@@ -3425,6 +3509,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
                   chordPrefs={chordPrefs}
                   condensed={condensed}
                   showMeta={false}
+                  hideLabel={phoneLandscape /* the colors need the room */}
                   headerRight={previewStyleBar}
                   overlay={hasAnnotation && songId ? (
                     // Canvas is mounted inside SongPreview's scrollable content wrapper
@@ -3450,13 +3535,13 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
             )}
 
             {/* Handle: preview / chords */}
-            {showPreview && chordsOn && (
+            {showPreview && chordsOn && !typing && (
               <ResizeHandle handleProps={chordsHandleProps} dark={dark} grip hitWidth={EDITOR_HANDLE_HIT} />
             )}
 
             {/* Chord reference panel */}
             {chordsOn && (
-              <div className={`shrink-0 flex flex-col overflow-hidden border-l ${border}`} style={{ width: chordsWidth }}>
+              <div className={`shrink-0 ${typing ? 'hidden' : 'flex'} flex-col overflow-hidden border-l ${border}`} style={{ width: chordsWidth }}>
                 <div className={`px-3 py-1.5 border-b ${border} shrink-0`}>
                   <span className={`text-xs font-semibold uppercase tracking-wide ${mutedText}`}>Chords</span>
                 </div>
