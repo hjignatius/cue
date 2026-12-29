@@ -328,15 +328,9 @@ const LYRIC_TARGET_CHARS = 65;
 const TA_PAD = 16;
 const TA_FONT = '14px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
 
-// Passive character ruler across the top of the editor's text area. Ticks every
-// 5 columns (labels every 10), plus a distinct marker at the target width. Stays
-// aligned to the textarea columns and scrolls horizontally with it.
-function CharRuler({ textareaRef, text, target, dark }) {
-  const trackRef = useRef(null);
+// The width of one character in the text box, measured from the real font.
+function useCharAdvance() {
   const [advance, setAdvance] = useState(8.4);
-  const [cols, setCols] = useState(target + 20);
-
-  // Measure the real monospace advance so ticks land on character cells.
   useEffect(() => {
     try {
       const ctx = document.createElement('canvas').getContext('2d');
@@ -345,6 +339,48 @@ function CharRuler({ textareaRef, text, target, dark }) {
       if (w > 0) setAdvance(w);
     } catch { /* keep fallback */ }
   }, []);
+  return advance;
+}
+
+// The ruler's target mark carried down the text box as a faint dotted line. It
+// sits BEHIND the textarea (which is see-through for it), so it can't be tapped
+// or selected and never crosses in front of a letter.
+function TargetLine({ textareaRef, target, dark }) {
+  const lineRef = useRef(null);
+  const advance = useCharAdvance();
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    const sync = () => {
+      if (lineRef.current) lineRef.current.style.transform = `translateX(${-ta.scrollLeft}px)`;
+    };
+    ta.addEventListener('scroll', sync);
+    sync();
+    return () => ta.removeEventListener('scroll', sync);
+  }, [textareaRef]);
+  const ink = dark ? 'rgba(129,140,248,0.45)' : 'rgba(99,102,241,0.45)'; // indigo-400 / indigo-500
+  return (
+    <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+      <div
+        ref={lineRef}
+        data-target-line
+        className="absolute inset-y-0"
+        style={{
+          left: TA_PAD + target * advance, width: 1,
+          backgroundImage: `repeating-linear-gradient(to bottom, ${ink} 0 2px, transparent 2px 6px)`,
+        }}
+      />
+    </div>
+  );
+}
+
+// Passive character ruler across the top of the editor's text area. Ticks every
+// 5 columns (labels every 10), plus a distinct marker at the target width. Stays
+// aligned to the textarea columns and scrolls horizontally with it.
+function CharRuler({ textareaRef, text, target, dark }) {
+  const trackRef = useRef(null);
+  const advance = useCharAdvance(); // so ticks land on character cells
+  const [cols, setCols] = useState(target + 20);
 
   // Keep the ruler aligned to horizontal scroll, and widen it to cover the
   // longest line so scrolling right never runs past the ticks.
@@ -1695,7 +1731,8 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   const canLoadPdf = songType === 'text' && text.trim() === '';
 
   const textarea = (
-    <div className="relative flex-1 flex flex-col min-h-0">
+    <div className={`relative flex-1 flex flex-col min-h-0 ${dark ? 'bg-gray-950' : 'bg-white'}`}>
+    <TargetLine textareaRef={textareaRef} target={LYRIC_TARGET_CHARS} dark={dark} />
     <textarea
       ref={textareaRef}
       value={text}
@@ -1712,7 +1749,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
       spellCheck={false}
       wrap="off"
       placeholder="Paste chords-over-lyrics or ChordPro text here…"
-      className={`flex-1 resize-none font-mono text-sm p-4 outline-none leading-relaxed whitespace-pre overflow-auto ${dark ? 'bg-gray-950 text-gray-100 placeholder-gray-800' : 'bg-white text-gray-900 placeholder-gray-400'}`}
+      className={`relative bg-transparent flex-1 resize-none font-mono text-sm p-4 outline-none leading-relaxed whitespace-pre overflow-auto ${dark ? 'text-gray-100 placeholder-gray-800' : 'text-gray-900 placeholder-gray-400'}`}
       // Room to scroll the last line out from under the floating pill.
       style={oneAtATime ? { paddingBottom: PILL_CLEARANCE } : undefined}
     />
