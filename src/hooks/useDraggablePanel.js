@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { placeFromHome } from '../utils/panelPlace.js';
 
 // A pointer that travels further than this is a drag, not a tap, so a tap on a
 // button is never misread as a drag of the panel.
@@ -9,12 +10,14 @@ export function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function loadPos(key) {
   try {
     const v = JSON.parse(localStorage.getItem(key));
-    return v && Number.isFinite(v.x) && Number.isFinite(v.y) ? { x: v.x, y: v.y } : null;
+    if (!v || !Number.isFinite(v.x) || !Number.isFinite(v.y)) return null;
+    // Saved before 2026-12-29: no word of the screen it was on.
+    return [v.w, v.h, v.vw, v.vh].every(Number.isFinite) ? v : { x: v.x, y: v.y };
   } catch { return null; }
 }
 
-function savePos(key, pos) {
-  try { localStorage.setItem(key, JSON.stringify({ x: Math.round(pos.x), y: Math.round(pos.y) })); }
+function savePos(key, home) {
+  try { localStorage.setItem(key, JSON.stringify(Object.fromEntries(Object.entries(home).map(([k, v]) => [k, Math.round(v)])))); }
   catch { /* quota / private mode — position just won't persist */ }
 }
 
@@ -22,7 +25,7 @@ function savePos(key, pos) {
  * Draggable, viewport-clamped, position-persisted floating panel.
  *
  * Generalises the pattern already used by the YouTube mini-player (pointer drag,
- * clamp to viewport, re-clamp on resize, persist to localStorage) and adds a
+ * clamp to viewport, keep to its edges on resize, persist to localStorage) and adds a
  * tap-vs-drag threshold plus a minimum edge margin.
  *
  * Drag may begin anywhere on the panel — including on a button — because motion
@@ -30,7 +33,7 @@ function savePos(key, pos) {
  * suppressed via onClickCapture. That keeps the whole surface grabbable without
  * buttons firing by accident.
  *
- * @param {string}   storageKey  localStorage key holding { x, y }
+ * @param {string}   storageKey  localStorage key holding { x, y } and the screen it was on
  * @param {number}   width       current panel width  (re-clamps when it changes)
  * @param {number}   height      current panel height (re-clamps when it changes)
  * @param {number}   margin      minimum gap from every viewport edge
@@ -70,14 +73,25 @@ export function useDraggablePanel({ storageKey, width, height, margin = 0, defau
 
   const apply = useCallback((p) => { posRef.current = p; setPos(p); }, []);
 
+  // Where it was last put, and on what screen (see panelPlace.js).
+  const homeRef = useRef(null);
+  const screen = () => ({ w: sizeRef.current.width, h: sizeRef.current.height, vw: window.innerWidth, vh: window.innerHeight });
+  const settle = useCallback(() => { homeRef.current = { ...posRef.current, ...screen() }; }, []);
+
   // Initial position: persisted if present, else the caller's default. Clamped
   // either way, so a stored position from a larger window still lands on-screen.
   useEffect(() => {
     const { width: w, height: h } = sizeRef.current;
-    const base = loadPos(storageKey)
-      ?? defaultRef.current({ vw: window.innerWidth, vh: window.innerHeight, width: w, height: h, margin });
-    apply(clampPos(base));
-  }, [storageKey, margin, apply, clampPos]);
+    const saved = loadPos(storageKey);
+    if (saved?.vw) {
+      homeRef.current = saved;
+      apply(clampPos(placeFromHome(saved, screen(), anchorX)));
+      return;
+    }
+    apply(clampPos(saved
+      ?? defaultRef.current({ vw: window.innerWidth, vh: window.innerHeight, width: w, height: h, margin })));
+    settle();
+  }, [storageKey, margin, apply, clampPos, settle, anchorX]);
 
   // Re-clamp when the panel resizes (collapse/expand) so it can't hang off-edge.
   // With anchorX 'right', shift x by the width change first so the right edge —
@@ -90,20 +104,24 @@ export function useDraggablePanel({ storageKey, width, height, margin = 0, defau
         p = { x: p.x + (prevWidthRef.current - width), y: p.y };
       }
       apply(clampPos(p));
+      // Opened or folded on another screen than home, home stands: turning back
+      // still returns there.
+      const home = homeRef.current;
+      if (home && home.vw === window.innerWidth && home.vh === window.innerHeight) settle();
     }
     prevWidthRef.current = width;
-  }, [width, height, apply, clampPos, anchorX]);
+  }, [width, height, apply, clampPos, settle, anchorX]);
 
-  // Re-clamp on resize and rotation.
+  // Keep to its edges on resize and rotation.
   useEffect(() => {
-    function reclamp() { if (posRef.current) apply(clampPos(posRef.current)); }
+    function reclamp() { if (homeRef.current) apply(clampPos(placeFromHome(homeRef.current, screen(), anchorX))); }
     window.addEventListener('resize', reclamp);
     window.addEventListener('orientationchange', reclamp);
     return () => {
       window.removeEventListener('resize', reclamp);
       window.removeEventListener('orientationchange', reclamp);
     };
-  }, [apply, clampPos]);
+  }, [apply, clampPos, anchorX]);
 
   // Listeners are attached imperatively rather than in an effect keyed on
   // `dragging`, so a fast flick can't slip through before the effect runs.
@@ -129,12 +147,12 @@ export function useDraggablePanel({ storageKey, width, height, margin = 0, defau
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       setDragging(false);
-      if (draggedRef.current && posRef.current) savePos(storageKey, posRef.current);
+      if (draggedRef.current && posRef.current) { settle(); savePos(storageKey, homeRef.current); }
     }
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
-  }, [apply, clampPos, storageKey]);
+  }, [apply, clampPos, settle, storageKey]);
 
   // Swallow the click a real drag generates, so releasing over a button after
   // repositioning never triggers it. Reset here and on the next pointerdown.
