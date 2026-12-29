@@ -163,7 +163,7 @@ function BracketsLine({ segments, semitones, chordColor, useFlats }) {
   );
 }
 
-export default function SongPreview({ text, metadata, displayMode = 'over', displayKey, overlay, showMeta = true, headerRight = null, diagramMode = false, chordPrefs = {}, condensed = false, hideLabel = false }) {
+export default function SongPreview({ text, metadata, displayMode = 'over', displayKey, overlay, showMeta = true, headerRight = null, diagramMode = false, chordPrefs = {}, condensed = false, hideHeader = false }) {
   const { theme, chordColor: rawChordColor, chordLabelScale, accidentals, instrument } = usePrefs();
   const dark = theme === 'dark';
   // Flip a default black/white chord color to stay readable on this theme.
@@ -204,8 +204,9 @@ export default function SongPreview({ text, metadata, displayMode = 'over', disp
   return (
     <div className={`flex flex-col h-full rounded-lg overflow-hidden ${dark ? 'bg-gray-900' : 'bg-white border border-gray-200'}`}>
       {/* Preview header */}
+      {!hideHeader && (
       <div className={`px-3 py-2 border-b flex items-center justify-between shrink-0 ${dark ? 'border-gray-800' : 'border-gray-200'}`}>
-        {!hideLabel && <span className={`text-xs font-semibold uppercase tracking-wide ${dark ? 'text-gray-500' : 'text-gray-400'}`}>Preview</span>}
+        <span className={`text-xs font-semibold uppercase tracking-wide ${dark ? 'text-gray-500' : 'text-gray-400'}`}>Preview</span>
         <div className="flex items-center gap-2 min-w-0">
           {displayKey && displayKey !== metadata?.key && (
             <span className="text-xs text-indigo-400 font-mono shrink-0">
@@ -215,6 +216,7 @@ export default function SongPreview({ text, metadata, displayMode = 'over', disp
           {headerRight}
         </div>
       </div>
+      )}
 
       {/* Content — when an overlay canvas is provided, the overlay wrapper below
           gains `position: relative; min-h-full` so the canvas (position:absolute
