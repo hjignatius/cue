@@ -589,45 +589,67 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   // Words on the buttons, if this phone is long enough sideways to hold them.
   const shortSideways = useIsNarrow(700);
   const roomy = sideways && !shortSideways;
-  // The height left above the on-screen keyboard while the song is being typed
-  // in sideways, else 0. The title row, the Text heading, the ruler and the
-  // panel selector step aside for as long as it lasts.
+  // Typing in the song sideways. An iPhone's keyboard and the ✓ bar above it leave
+  // some 120px of 400 (his screenshot, 2026-12-29), so everything but the words
+  // steps aside: title, toolbar, heading, ruler, panel selector. ✓ closes the
+  // keyboard, which brings it all back.
+  //   null, or { height, top }: the strip left to draw in. height 0 = not known.
   const [textFocused, setTextFocused] = useState(false);
-  const [typingHeight, setTypingHeight] = useState(0);
-  const typing = typingHeight > 0;
+  const [typingBox, setTypingBox] = useState(null);
+  const typing = !!typingBox;
+  useEffect(() => {
+    if (!sideways || !textFocused) { setTypingBox(null); return; }
+    const vv = window.visualViewport;
+    // The full height, from whichever source still knows it. innerHeight alone
+    // was not enough: on a real iPhone it shrank along with the keyboard, the
+    // two agreed, and nothing ever happened.
+    const before = vv?.height || 0;
+    const full = () => Math.max(window.innerHeight, document.documentElement.clientHeight, before);
+    const update = () => {
+      if (!vv || full() - vv.height <= 80) return false;
+      const height = Math.round(vv.height), top = Math.round(vv.offsetTop);
+      setTypingBox(b => (b && b.height === height && b.top === top ? b : { height, top }));
+      return true;
+    };
+    update();
+    vv?.addEventListener('resize', update);
+    vv?.addEventListener('scroll', update);
+    // No sign of a keyboard, but the song has the caret: make the room anyway.
+    const anyway = setTimeout(() => { if (!update()) setTypingBox(b => b || { height: 0, top: 0 }); }, 700);
+    return () => {
+      clearTimeout(anyway);
+      vv?.removeEventListener('resize', update);
+      vv?.removeEventListener('scroll', update);
+    };
+  }, [sideways, textFocused]);
+  // Keep the caret's line in the part that is certainly clear of the keyboard and
+  // its bar, whatever height the phone reports: the first four lines or so.
+  function keepCaretInView() {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    const css = getComputedStyle(ta);
+    const lineH = parseFloat(css.lineHeight) || 23;
+    const y = parseFloat(css.paddingTop) + (ta.value.slice(0, ta.selectionEnd).split('\n').length - 1) * lineH;
+    const clear = Math.min(ta.clientHeight, lineH * 4.5);
+    if (y < ta.scrollTop) ta.scrollTop = Math.max(0, y - lineH);
+    else if (y + lineH > ta.scrollTop + clear) ta.scrollTop = y - lineH * 2;
+  }
+  useEffect(() => {
+    if (!typing) return;
+    // iOS slides the page up to show the caret where it WAS. The song has moved
+    // up since, so slide back and bring the caret's line into the strip instead.
+    const settle = () => { window.scrollTo(0, 0); keepCaretInView(); };
+    const frame = requestAnimationFrame(settle);
+    const later = setTimeout(settle, 350); // after the keyboard has finished rising
+    return () => { cancelAnimationFrame(frame); clearTimeout(later); };
+  }, [typing]); // eslint-disable-line react-hooks/exhaustive-deps
   // The panel selector floats at the bottom, whichever way the phone is held, and
   // what scrolls behind it needs clearance. Upright it rides above the keyboard;
-  // sideways it would cover half of the four lines left, so it waits.
+  // sideways it would cover half of the few lines left, so it waits.
   const floatingPill = oneAtATime && !typing;
   // Sideways the Preview runs on behind the selector, as the text does: stopping
   // above it left two lines. A PDF's pages scroll in the outer box, which does already.
   const previewUnderPill = sideways && songType !== 'pdf';
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv || !sideways || !textFocused) { setTypingHeight(0); return; }
-    // Not useKeyboardInset's gap: that also counts how far iOS has slid the page,
-    // which changes as this very layout does, and the two would chase each other.
-    const update = () => setTypingHeight(window.innerHeight - vv.height > 80 ? Math.round(vv.height) : 0);
-    update();
-    vv.addEventListener('resize', update);
-    return () => vv.removeEventListener('resize', update);
-  }, [sideways, textFocused]);
-  useEffect(() => {
-    if (!typing) return;
-    // iOS slides the page up to show the caret where it WAS. The song has moved
-    // up since, so slide back, and bring the caret's line into the box instead.
-    const settle = () => {
-      window.scrollTo(0, 0);
-      const ta = textareaRef.current;
-      if (!ta) return;
-      const lineH = parseFloat(getComputedStyle(ta).lineHeight) || 23;
-      const y = TA_PAD + (ta.value.slice(0, ta.selectionStart).split('\n').length - 1) * lineH;
-      if (y < ta.scrollTop || y + lineH > ta.scrollTop + ta.clientHeight) ta.scrollTop = Math.max(0, y - ta.clientHeight / 2);
-    };
-    const frame = requestAnimationFrame(settle);
-    const later = setTimeout(settle, 350); // after the keyboard has finished rising
-    return () => { cancelAnimationFrame(frame); clearTimeout(later); };
-  }, [typing]);
   // Format toggle (OL/B) sits inline on the compact toolbar at every phone width
   // now that Find/Save/Revert are icon-only and free up the room — so it's no
   // longer tucked in the overflow menu (which then appears only for annotations).
@@ -1801,7 +1823,10 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
       placeholder="Paste chords-over-lyrics or ChordPro text here…"
       className={`relative bg-transparent flex-1 resize-none font-mono text-sm p-4 outline-none leading-relaxed whitespace-pre overflow-auto ${dark ? 'text-gray-100 placeholder-gray-800' : 'text-gray-900 placeholder-gray-400'}`}
       // Room to scroll the last line out from under the floating pill.
-      style={floatingPill ? { paddingBottom: PILL_CLEARANCE } : undefined}
+      // While typing sideways, room below so the last lines can come up clear
+      // of it. Never more than the strip: padding holds a textarea open.
+      style={typing ? { paddingTop: 4, paddingBottom: typingBox.height ? Math.round(typingBox.height / 2) : '70vh' } : floatingPill ? { paddingBottom: PILL_CLEARANCE } : undefined}
+      onSelect={typing ? keepCaretInView : undefined}
     />
     {canLoadPdf && (
       /* Overlay, not flow: the textarea stays full-size and focusable, so
@@ -2801,7 +2826,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   // --------------------------------------------------------------------------
 
   return (
-    <div className={`ios-glass-inset h-dvh ${rootBg} flex flex-col`} style={typing ? { height: typingHeight } : undefined}>
+    <div className={`ios-glass-inset h-dvh ${rootBg} flex flex-col`} style={typingBox?.height ? { height: typingBox.height, transform: typingBox.top ? `translateY(${typingBox.top}px)` : undefined } : undefined}>
       {/* Header */}
       <header className={`px-4 py-2 border-b ${border} ${typing ? 'hidden' : 'flex'} items-center gap-3 shrink-0`}>
         {/* THE WAY OUT, on the left. Back rather than close: an X says "discard",
@@ -2937,10 +2962,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
       {/* py-1 in compact chrome: the overflow trigger pads its hit area to the
           44px minimum, which is 8px taller than the h-9 pills it replaces. The
           tighter padding absorbs that so the row is no taller than before. */}
-      <div className={`px-4 ${compactChrome ? 'py-1 gap-1' : 'py-2 gap-3'} border-b ${border} ${dark ? 'bg-gray-950' : 'bg-gray-50'} flex items-center shrink-0 ${compactChrome ? 'flex-nowrap' : 'flex-wrap'}`}
-        // While typing sideways a tap here must not take the keyboard away first:
-        // the title row would come back and move the button out from under it.
-        onMouseDown={typing ? (e => { if (!e.target.closest('select, input')) e.preventDefault(); }) : undefined}
+      <div className={`px-4 ${compactChrome ? 'py-1 gap-1' : 'py-2 gap-3'} border-b ${border} ${dark ? 'bg-gray-950' : 'bg-gray-50'} ${typing ? 'hidden' : 'flex'} items-center shrink-0 ${compactChrome ? 'flex-nowrap' : 'flex-wrap'}`}
       >
 
         {/* Compact chrome keeps only Save + the overflow trigger in this row;
@@ -3023,14 +3045,11 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
               button because it is the one you look for. */}
           {sideways && (
             <button
-              onClick={() => {
-                // From the keyboard, it means "show me the details": put the keyboard away.
-                if (typing) { textareaRef.current?.blur(); setDetailsOpen(true); } else setDetailsOpen(o => !o);
-              }}
-              aria-expanded={detailsOpen && !typing}
+              onClick={() => setDetailsOpen(o => !o)}
+              aria-expanded={detailsOpen}
               title="Artist, key, capo, tempo, duration, display and YouTube link"
               className={`flex items-center gap-1 shrink-0 whitespace-nowrap ${toolCtl} ${
-                detailsOpen && !typing
+                detailsOpen
                   ? 'bg-indigo-600 border-indigo-600 text-white'
                   : dark ? 'border-gray-700 text-gray-300' : 'border-gray-300 text-gray-600'
               }`}

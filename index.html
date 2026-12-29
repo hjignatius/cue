@@ -27,6 +27,16 @@
          status-bar-style="black-translucent" AND explicit top padding — and
          re-tested by rotating a home-screen app both directions. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- An iPhone zooms the page in when you tap into text under 16px, which is
+         most of Cue's: the song's text, the search boxes. It cut the right side
+         of the editor off and stayed that way (2026-12-29). maximum-scale stops
+         that and nothing else there: iOS still lets you pinch. iPhone only,
+         because on Android the same words would stop the pinch too. -->
+    <script>
+      if (/iPhone|iPod/.test(navigator.userAgent)) {
+        document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1';
+      }
+    </script>
 
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#4f46e5" />
