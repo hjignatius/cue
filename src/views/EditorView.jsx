@@ -579,10 +579,6 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   // (Howard, 2026-12-29).
   const oneAtATime = compactChrome;
   const sideways   = compactChrome && phoneLandscape;
-  // Upright the panel selector floats at the bottom, and what scrolls behind it
-  // needs clearance. Sideways it would cover two of seven lines, so there it sits
-  // in the heading row instead.
-  const floatingPill = oneAtATime && !sideways;
   // Lifts the floating panel pill clear of the on-screen keyboard; 0 otherwise.
   const kbInset = useKeyboardInset();
   // An iPhone held sideways: about 360px tall, of which the chrome used to take
@@ -594,11 +590,18 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   const shortSideways = useIsNarrow(700);
   const roomy = sideways && !shortSideways;
   // The height left above the on-screen keyboard while the song is being typed
-  // in sideways, else 0. The title row, the panel row and the ruler step
-  // aside for as long as it lasts.
+  // in sideways, else 0. The title row, the Text heading, the ruler and the
+  // panel selector step aside for as long as it lasts.
   const [textFocused, setTextFocused] = useState(false);
   const [typingHeight, setTypingHeight] = useState(0);
   const typing = typingHeight > 0;
+  // The panel selector floats at the bottom, whichever way the phone is held, and
+  // what scrolls behind it needs clearance. Upright it rides above the keyboard;
+  // sideways it would cover half of the four lines left, so it waits.
+  const floatingPill = oneAtATime && !typing;
+  // Sideways the Preview runs on behind the selector, as the text does: stopping
+  // above it left two lines. A PDF's pages scroll in the outer box, which does already.
+  const previewUnderPill = sideways && songType !== 'pdf';
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv || !sideways || !textFocused) { setTypingHeight(0); return; }
@@ -3409,21 +3412,6 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
 
 
       {/* Main content */}
-      {/* Sideways: which panel, and that panel's own tools beside it. */}
-      {sideways && !typing && (
-        <div className={`px-4 py-1 border-b ${border} shrink-0 flex items-center gap-2`}>
-          <SegmentedControl
-            ariaLabel="Editor panel"
-            options={panelOptions.map(({ id, label }) => ({ id, label }))}
-            value={narrowTab === 'editor' ? 'text' : narrowTab}
-            onChange={setPanelFromOption}
-            segmentPadX={16}
-          />
-          <div className="ml-auto">
-            {narrowTab === 'editor' ? symbolBar : narrowTab === 'preview' && songType !== 'pdf' ? previewStyleBar : null}
-          </div>
-        </div>
-      )}
       <div className="flex-1 flex overflow-hidden min-h-0">
 
         {oneAtATime ? (
@@ -3431,7 +3419,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
           <>
             {/* Text editor — always mounted (preserves cursor/scroll); hidden via CSS when inactive */}
             <div className={`flex-col min-w-0 min-h-0 flex-1 overflow-hidden ${narrowTab === 'editor' ? 'flex' : 'hidden'}`}>
-              {!sideways && (
+              {!typing && (
                 <div className={`px-3 py-1.5 border-b ${border} shrink-0 flex items-center gap-2`}>
                   <span className={`text-xs font-semibold uppercase tracking-wide ${mutedText}`}>Text</span>
                   {symbolBar}
@@ -3443,7 +3431,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
             </div>
 
             {narrowTab === 'preview' && (
-              <div ref={previewRef} className={`flex-1 min-h-0 overflow-y-auto ${sideways ? 'p-2' : 'p-4'}`} style={floatingPill ? { paddingBottom: PILL_CLEARANCE } : undefined}>
+              <div ref={previewRef} className={`flex-1 min-h-0 overflow-y-auto ${sideways ? 'p-2' : 'p-4'}`} style={floatingPill && !previewUnderPill ? { paddingBottom: PILL_CLEARANCE } : undefined}>
                 {songType === 'pdf' ? pdfPreview : (
                 <SongPreview
                   text={text}
@@ -3458,8 +3446,8 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
                   chordPrefs={chordPrefs}
                   condensed={condensed}
                   showMeta={false}
+                  bottomInset={previewUnderPill ? PILL_CLEARANCE : undefined}
                   headerRight={previewStyleBar}
-                  hideHeader={sideways}
                   overlay={hasAnnotation && songId ? (
                     <AnnotationCanvas
                       key={`editor-annot-narrow-${songId}-${annotationStamp}`}
@@ -3480,11 +3468,9 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
 
             {chordsAvailable && narrowTab === 'chords' && (
               <div className="flex-1 flex flex-col overflow-hidden">
-                {!sideways && (
-                  <div className={`px-3 py-1.5 border-b ${border} shrink-0`}>
-                    <span className={`text-xs font-semibold uppercase tracking-wide ${mutedText}`}>Chords</span>
-                  </div>
-                )}
+                <div className={`px-3 py-1.5 border-b ${border} shrink-0`}>
+                  <span className={`text-xs font-semibold uppercase tracking-wide ${mutedText}`}>Chords</span>
+                </div>
                 <div className="flex-1 overflow-hidden">
                   {chordPanel}
                 </div>
