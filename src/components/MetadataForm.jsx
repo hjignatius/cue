@@ -5,7 +5,7 @@ import { playMetronome } from '../utils/metronome.js';
 import { useCompactChrome } from '../hooks/useCompactChrome.js';
 import SegmentedControl from './SegmentedControl.jsx';
 import { mmss } from '../utils/duration.js';
-import { VIDEO_WORDS, checkVideo } from '../utils/videoCheck.js';
+import { VIDEO_WORDS, checkVideo, youtubeSearch } from '../utils/videoCheck.js';
 
 const RESET_AFTER_MS = 3000;
 const MIN_TAPS = 2;
@@ -34,8 +34,8 @@ const fieldHeight = 'h-[calc(2rem_+_2px)]';
 // Beside the YouTube URL label: the video's own title when the link is good, the
 // reason in red when it isn't, nothing while Cue doesn't know. In the label's
 // row, not under the box, so the form never changes height as answers arrive.
-function VideoNote({ url }) {
-  const link = (url || '').trim();
+function VideoNote({ metadata }) {
+  const link = (metadata.youtubeUrl || '').trim();
   const [found, setFound] = useState(null); // { link, state, title }
   useEffect(() => {
     if (!link) return;
@@ -55,7 +55,21 @@ function VideoNote({ url }) {
       : null;
   }
   const words = VIDEO_WORDS[found.state];
-  return <span role="status" className="min-w-0 truncate text-xs font-medium text-red-600 dark:text-red-400" title={words.long}>{words.short}</span>;
+  return (
+    <>
+      <span role="status" className="min-w-0 truncate text-xs font-medium text-red-600 dark:text-red-400" title={words.long}>{words.short}</span>
+      {/* The padding is a bigger target for a finger; the margin takes it back. */}
+      <a
+        href={youtubeSearch(metadata)}
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Look for another video on YouTube, then paste its link here"
+        className="shrink-0 -my-2 -mx-1 px-1 py-2 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+      >
+        Find another
+      </a>
+    </>
+  );
 }
 
 function TapTempo({ bpm, onBpm, timeSig, onTimeSig }) {
@@ -295,7 +309,7 @@ export default function MetadataForm({ metadata, onChange, fullPage = false, onF
         {/* w-0 min-w-full: a long title is cut to the box, never widens it. */}
         <div className="flex items-baseline gap-2 w-0 min-w-full">
           <label className="shrink-0 text-xs text-gray-500 uppercase tracking-wide">YouTube URL</label>
-          <VideoNote url={metadata.youtubeUrl} />
+          <VideoNote metadata={metadata} />
         </div>
         <input
           value={metadata.youtubeUrl || ''}

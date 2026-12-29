@@ -2,7 +2,7 @@
 //
 // Run: node scripts/videoCheckCheck.mjs
 
-import { videoPage, isPlaylist, stateOfStatus, reasonFor, lookUpVideo, VIDEO_WORDS } from '../src/utils/videoCheck.js';
+import { youtubeSearch, videoPage, isPlaylist, stateOfStatus, reasonFor, lookUpVideo, VIDEO_WORDS } from '../src/utils/videoCheck.js';
 
 let pass = 0, fail = 0;
 function check(label, got, want) {
@@ -22,6 +22,10 @@ check('half typed',        videoPage('https://youtu'), null);
 check('nothing',           videoPage(''), null);
 check('in a playlist',     isPlaylist(`${W}&list=PL1`), true);
 check('not in one',        isPlaylist(W), false);
+
+check('search by song',    youtubeSearch({ artist: 'Eagles ', title: 'Desperado' }), 'https://www.youtube.com/results?search_query=Eagles%20Desperado');
+check('title alone',       youtubeSearch({ title: 'Me & You' }), 'https://www.youtube.com/results?search_query=Me%20%26%20You');
+check('no name yet',       youtubeSearch({}), 'https://www.youtube.com/');
 
 check('200',               stateOfStatus(200), 'ok');
 check('404',               stateOfStatus(404), 'gone');

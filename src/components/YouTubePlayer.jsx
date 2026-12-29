@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, ExternalLink, Maximize2, Minimize2, Pause, Play, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, ExternalLink, Maximize2, Minimize2, Pause, Play, Search, X } from 'lucide-react';
 import { useYouTube } from '../context/YouTubeContext.jsx';
 import { youtubeEmbedUrl } from '../utils/youtubeEmbed.js';
 import { VIDEO_WORDS, isPlaylist, lookUpVideo, reasonFor } from '../utils/videoCheck.js';
@@ -25,7 +25,7 @@ function savePersisted(size, x, y) {
 }
 
 export default function YouTubePlayer() {
-  const { url, title, collapsed, closePlayer, collapsePlayer, expandPlayer } = useYouTube();
+  const { url, title, searchUrl, collapsed, closePlayer, collapsePlayer, expandPlayer } = useYouTube();
   const { theme } = usePrefs();
   const dark     = theme === 'dark';
   const isMobile = useIsNarrow(640);
@@ -191,6 +191,7 @@ export default function YouTubePlayer() {
   const border = dark ? 'border-gray-700' : 'border-gray-200';
   const text   = dark ? 'text-gray-100'   : 'text-gray-800';
   const hover  = dark ? 'hover:bg-white/10' : 'hover:bg-black/10';
+  const pill    = 'inline-flex items-center gap-1.5 h-11 px-4 rounded-full text-sm font-medium transition-colors';
   const iconBtn = `flex items-center justify-center w-11 h-11 rounded-lg transition-colors shrink-0 ${text} ${hover}`;
 
   return (
@@ -267,17 +268,25 @@ export default function YouTubePlayer() {
         {problem && (
           <div role="alert" className={`absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center ${bg}`}>
             <p className={`text-sm ${text}`}>{VIDEO_WORDS[problem].long}</p>
-            {/* Opening YouTube helps only when there is a video to see there. */}
-            {(problem === 'blocked' || problem === 'failed') && (
+            <div className="flex flex-wrap justify-center gap-2">
+              {/* Opening the video helps only when there is one to see there. */}
+              {(problem === 'blocked' || problem === 'failed') && (
+                <a href={url} target="_blank" rel="noopener noreferrer" className={`${pill} bg-indigo-600 hover:bg-indigo-500 text-white`}>
+                  <ExternalLink size={16} /> Open in YouTube
+                </a>
+              )}
               <a
-                href={url}
+                href={searchUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 h-11 px-4 rounded-full text-sm font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition-colors"
+                title="Look for another video of this song on YouTube"
+                className={`${pill} ${problem === 'blocked' || problem === 'failed'
+                  ? `border ${border} ${text} ${hover}`
+                  : 'bg-indigo-600 hover:bg-indigo-500 text-white'}`}
               >
-                <ExternalLink size={16} /> Open in YouTube
+                <Search size={16} /> Find another
               </a>
-            )}
+            </div>
           </div>
         )}
       </div>

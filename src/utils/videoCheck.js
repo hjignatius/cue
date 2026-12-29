@@ -33,6 +33,13 @@ export function isPlaylist(rawUrl) {
   return !!embed && new URL(embed).searchParams.has('list');
 }
 
+// YouTube's own search, already filled in with the song; its front page when the
+// song has no name yet.
+export function youtubeSearch(metadata) {
+  const words = [metadata?.artist, metadata?.title].map(v => (v || '').trim()).filter(Boolean).join(' ');
+  return words ? `${YT}/results?search_query=${encodeURIComponent(words)}` : `${YT}/`;
+}
+
 export function stateOfStatus(status) {
   if (status === 200) return 'ok';
   if (status === 400 || status === 404) return 'gone';
@@ -52,7 +59,7 @@ export function reasonFor(code, listed) {
 export const VIDEO_WORDS = {
   gone:    { short: 'No such video',         long: 'This video is gone, or its link is wrong.' },
   private: { short: 'Private video',         long: 'This video is private.' },
-  blocked: { short: 'Plays only on YouTube', long: 'The owner of this video lets it play only on YouTube.' },
+  blocked: { short: 'Only on YouTube', long: 'The owner of this video lets it play only on YouTube.' },
   failed:  { short: 'Won’t play here',       long: 'YouTube can’t play this video here.' },
   link:    { short: 'Cue can’t play this link', long: 'Cue can’t play this link.' },
 };

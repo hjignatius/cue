@@ -3,6 +3,7 @@ import { Save, Search, Trash2, X, ChevronLeft, RotateCcw, Tv, Undo2, Bold, Itali
 import { CloseCircle } from '../components/CornerClose.jsx';
 import { useYouTube } from '../context/YouTubeContext.jsx';
 import { youtubeEmbedUrl } from '../utils/youtubeEmbed.js';
+import { youtubeSearch } from '../utils/videoCheck.js';
 import MetadataForm from '../components/MetadataForm.jsx';
 import SettingsPanel from '../components/SettingsPanel.jsx';
 import SongPreview from '../components/SongPreview.jsx';
@@ -2233,7 +2234,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
               <span className={`text-[0.6875rem] uppercase tracking-wide ${mutedText}`}>YouTube</span>
               <span className={`text-sm ${mutedText}`}>No video found — a link has to be copied from a real search result, so it says nothing rather than guessing.</span>
               <a
-                href={`https://www.youtube.com/results?search_query=${encodeURIComponent(ytQuery)}`}
+                href={youtubeSearch(metadata)}
                 target="_blank" rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
               >
@@ -2820,7 +2821,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
                 label={hasYT ? 'Play YouTube' : 'No YouTube URL saved'}
                 title={hasYT ? 'Play YouTube' : 'No YouTube URL saved'}
                 fill={headerFill} disabled={!hasYT}
-                onActivate={() => openPlayer(metadata.youtubeUrl, metadata.title)}
+                onActivate={() => openPlayer(metadata.youtubeUrl, metadata)}
               >
                 {/* Red brand mark (editor-header override). Present keeps its
                     white currentColor because it sits over lyrics; here the mark's

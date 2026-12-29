@@ -1735,7 +1735,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
           label={hasYT ? 'Play YouTube' : 'No YouTube URL for this song'}
           fill={actionFill}
           disabled={!hasYT}
-          onActivate={() => openPlayer(meta.youtubeUrl, meta.title)}
+          onActivate={() => openPlayer(meta.youtubeUrl, meta)}
         >
           {/* Red brand mark, matching the editor header. #ff0033 reads on
               both the night and day action-button fills. RoundButton's opacity
