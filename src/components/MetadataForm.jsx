@@ -5,7 +5,7 @@ import { playMetronome } from '../utils/metronome.js';
 import { useCompactChrome, usePhoneLandscape } from '../hooks/useCompactChrome.js';
 import SegmentedControl from './SegmentedControl.jsx';
 import { mmss } from '../utils/duration.js';
-import { VIDEO_WORDS, checkVideo, youtubeSearch } from '../utils/videoCheck.js';
+import { VIDEO_WORDS, canSearch, checkVideo, youtubeSearch } from '../utils/videoCheck.js';
 
 const RESET_AFTER_MS = 3000;
 const MIN_TAPS = 2;
@@ -31,8 +31,26 @@ const fieldMuted = 'placeholder-gray-400 dark:placeholder-gray-600';
 // same padding, which is why matching by padding alone was never enough.
 const fieldHeight = 'h-[calc(2rem_+_2px)]';
 
+// YouTube's search for this song, in the browser.
+function SearchLink({ metadata, title, children }) {
+  return (
+    // The padding is a bigger target for a finger; the margin takes it back.
+    <a
+      href={youtubeSearch(metadata)}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={title}
+      className="shrink-0 -my-2 -mx-1 px-1 py-2 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+    >
+      {children}
+    </a>
+  );
+}
+
 // Beside the YouTube URL label: the video's own title when the link is good, the
-// reason in red when it isn't, nothing while Cue doesn't know. In the label's
+// reason in red when it isn't, nothing while Cue doesn't know. With no link at
+// all it says so, once there is a title and an artist to search for; in grey,
+// since a song without a video isn't a fault. In the label's
 // row, not under the box, so the form never changes height as answers arrive.
 function VideoNote({ metadata }) {
   const link = (metadata.youtubeUrl || '').trim();
@@ -48,6 +66,15 @@ function VideoNote({ metadata }) {
     return () => { clearTimeout(timer); stop.abort(); };
   }, [link]);
 
+  if (!link) {
+    if (!canSearch(metadata)) return null;
+    return (
+      <>
+        <span className="min-w-0 truncate text-xs text-gray-500 dark:text-gray-400">No link yet</span>
+        <SearchLink metadata={metadata} title="Look for this song on YouTube, then paste the link here">Find one</SearchLink>
+      </>
+    );
+  }
   if (!found || found.link !== link || found.state === 'unknown') return null;
   if (found.state === 'ok') {
     return found.title
@@ -58,16 +85,7 @@ function VideoNote({ metadata }) {
   return (
     <>
       <span role="status" className="min-w-0 truncate text-xs font-medium text-red-600 dark:text-red-400" title={words.long}>{words.short}</span>
-      {/* The padding is a bigger target for a finger; the margin takes it back. */}
-      <a
-        href={youtubeSearch(metadata)}
-        target="_blank"
-        rel="noopener noreferrer"
-        title="Look for another video on YouTube, then paste its link here"
-        className="shrink-0 -my-2 -mx-1 px-1 py-2 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
-      >
-        Find another
-      </a>
+      <SearchLink metadata={metadata} title="Look for another video on YouTube, then paste its link here">Find another</SearchLink>
     </>
   );
 }

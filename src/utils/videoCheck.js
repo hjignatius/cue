@@ -40,6 +40,11 @@ export function youtubeSearch(metadata) {
   return words ? `${YT}/results?search_query=${encodeURIComponent(words)}` : `${YT}/`;
 }
 
+// Enough to look a song up by: a title alone finds too many others.
+export function canSearch(metadata) {
+  return !!((metadata?.title || '').trim() && (metadata?.artist || '').trim());
+}
+
 export function stateOfStatus(status) {
   if (status === 200) return 'ok';
   if (status === 400 || status === 404) return 'gone';

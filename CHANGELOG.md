@@ -3,6 +3,15 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.2.9 — 2026-12-30
+
+- **The editor says when a song has no YouTube link.** Once a song has a title
+  and an artist, **No link yet** shows beside YouTube URL, and **Find one**
+  searches YouTube for the song. Copy a link you like and paste it in.
+- **Scroll bars show in dark mode.** They used to disappear against the dark.
+- In Settings, the sign-in is now headed **Share your sets**, and says who needs
+  it. It has nothing to do with backups or Google Drive Sync.
+
 ## v2.2.8 — 2026-12-29
 
 - **Present's buttons stay at their edge when you turn the screen.** On a phone
