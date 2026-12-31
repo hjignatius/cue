@@ -610,6 +610,13 @@ export async function setsWithUnsentChanges() {
     .map((set) => set.name);
 }
 
+// Is this one of your published sets, as far as this device knows? The same
+// cache the set rows read, refreshed from the cloud when you're signed in.
+export function isPublishedSet(setId) {
+  if (!setId) return false;
+  try { return !!JSON.parse(localStorage.getItem('cue:published_sets') || '{}')[setId]; } catch { return false; }
+}
+
 // Per-share viewer state, cleared when the share goes.
 //
 // ONE PLACE THAT KNOWS THE KEY. The shared-set page writes it and two different

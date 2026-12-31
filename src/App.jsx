@@ -12,7 +12,7 @@ import SheetChartDialog from './components/SheetChartDialog.jsx';
 import PagePicker from './components/PagePicker.jsx';
 import CornerClose from './components/CornerClose.jsx';
 import BookChoice, { startBook, bookChoice } from './components/BookChoice.jsx';
-import { loadSongs, loadSets, saveSong, saveSet, deleteSong, removeSongFromAllSets, clearDraft, clearLibrary, savePdfBlob, restorePdfBackup, loadBooks, saveBookRecord, saveBookChoice, putSongsInBooks, dropEmptyBooks, collectPdfBackups } from './utils/storage.js';
+import { loadSongs, loadSets, saveSong, saveSet, deleteSong, removeSongFromAllSets, clearDraft, clearLibrary, isPublishedSet, savePdfBlob, restorePdfBackup, loadBooks, saveBookRecord, saveBookChoice, putSongsInBooks, dropEmptyBooks, collectPdfBackups } from './utils/storage.js';
 import { APP_VERSION, isNewerVersion } from './utils/appVersion.js';
 import { normalizeTitle } from './utils/contentHash.js';
 import { addToBookPlan, bookName } from './utils/books.js';
@@ -1351,7 +1351,8 @@ export default function App() {
           onSaveDuration={handleSavePresentDuration}
           onSetFullPage={handleSetFullPage}
           onNavigate={song => sessionStorage.setItem('cue:setlist_selected_id', song.id)}
-          band={presenting.setId ? { setId: presenting.setId, role: 'lead' } : null}
+          // Only a published set can have a band following it (Howard, 2026-12-31).
+          band={isPublishedSet(presenting.setId) ? { setId: presenting.setId, role: 'lead' } : null}
         />
       )}
 

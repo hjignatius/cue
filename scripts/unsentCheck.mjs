@@ -19,7 +19,7 @@ globalThis.localStorage = {
   get length() { return mem.size; },
 };
 
-const { saveSong, saveSet, setsWithUnsentChanges } = await import('../src/utils/storage.js');
+const { saveSong, saveSet, setsWithUnsentChanges, isPublishedSet } = await import('../src/utils/storage.js');
 
 let pass = 0, fail = 0;
 const check = (label, got, want) => {
@@ -36,6 +36,14 @@ const songId = await saveSong({ metadata: { title: 'Quiet' }, text: 'G', created
 // saveSet returns the whole entry, not the id — unlike saveSong, which returns
 // the id. Worth the note: assuming they matched is what broke this check first.
 const setId  = (await saveSet({ id: null, name: 'Friday', songIds: [songId], sortMode: 'custom', createdAt: OLD, updatedAt: OLD, preserveTimestamps: true })).id;
+
+// The Lead button in Present shows only for these.
+publish({ [setId]: PUB });
+check('a published set is published', isPublishedSet(setId), true);
+check('another set is not', isPublishedSet('other'), false);
+check('songs presented without a set are not', isPublishedSet(undefined), false);
+localStorage.setItem('cue:published_sets', '{oops');
+check('an unreadable list says no', isPublishedSet(setId), false);
 
 publish({});
 check('nothing published, nothing to warn about', await setsWithUnsentChanges(), []);

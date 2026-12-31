@@ -756,7 +756,7 @@ Bb,8-10-11-10,1243</pre>
   <tr><td><strong>YouTube</strong></td><td>Opens the song's YouTube URL in a small window over the song. Drag it by its title bar; the arrows make it larger or smaller (full width on an upright iPhone), and <strong>⌄</strong> folds it down to the bar while the sound keeps playing. If the video won't play there, tap <strong>Watch on YouTube</strong> under it. Dimmed when the song has no URL saved.</td></tr>
   <tr><td><strong>Ink</strong></td><td>Toggles annotation mode so you can draw over the song — see <em>Annotations</em>. An Apple Pencil always draws even when this is off. It switches itself off in two places: when you move to the <strong>Controls</strong> tab, since the button that armed it is no longer on screen, and when you clear every stroke, since there is nothing left to draw on. Hidden on the shared-set viewer.</td></tr>
   <tr><td><strong>Chords</strong></td><td>Shows or hides the chord diagram panel. A song with no chord names keeps the panel closed, since it would have nothing to list. Press <strong>C</strong> to open it for that song only.</td></tr>
-  <tr><td><strong>Lead</strong> (a dot with waves)</td><td>Leads the band: every tablet following this set moves with yours — see <em>Leading the Band</em>. Shown when you present one of your sets.</td></tr>
+  <tr><td><strong>Lead</strong> (a dot with waves)</td><td>Leads the band: every tablet following this set moves with yours — see <em>Leading the Band</em>. Shown when you present a set you have published.</td></tr>
 </table>
 
 <h3>Moving, hiding and fading</h3>
