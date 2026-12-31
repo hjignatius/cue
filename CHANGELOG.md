@@ -3,6 +3,15 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.2.12 — 2026-12-31
+
+- **Import from SongbookPro.** Tap **Import** and pick a set it shared (`.sbp`)
+  or a backup (`.sbpbackup`). From a backup, tick the sets you want or bring in
+  every song. Charts, PDFs, keys, capos, tempos, lengths and YouTube links come
+  too, with the chords shown over the words.
+- Drawings don't come across, so the songs that had them go in a set called
+  **Had drawings in SongbookPro**, to mark up again.
+
 ## v2.2.11 — 2026-12-31
 
 - **Choose where the pedal stops on a PDF.** Tap **Page stops** above the PDF in
