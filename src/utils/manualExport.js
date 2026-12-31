@@ -393,6 +393,7 @@ function manualHTML() {
   <li><code>.pdf</code> — a lead sheet or a whole songbook (see <em>Importing PDFs</em> below)</li>
   <li><code>.msf</code> — a set list exported from MobileSheets (see <em>Importing from MobileSheets</em> below)</li>
   <li><code>.onsong</code> and <code>.backup</code> — a song, a set or a whole library from OnSong (see <em>Importing from OnSong</em> below)</li>
+  <li><code>.sbp</code> and <code>.sbpbackup</code> — a set or a whole library from SongbookPro (see <em>Importing from SongbookPro</em> below)</li>
 </ul>
 <p><strong>Watch it:</strong> a 10-minute <a href="${IMPORTING_VIDEO}" target="_blank" rel="noopener noreferrer">video on bringing songs into Cue</a> (${IMPORTING_VIDEO.replace(/^https:\/\//, '')}) shows each of these, pasting a song into New Song, a songbook PDF going through the page picker, and a set from MobileSheets.</p>
 <p>When importing a JSON set bundle, Cue brings in the set and all its songs in a single step.</p>
@@ -432,6 +433,23 @@ function manualHTML() {
 </ul>
 <p>Each song comes in once, however many sets it is in, with its title, artist, key and chart, and its tempo, time signature, length and capo when OnSong has them. The chart keeps the key it was written in, and Cue shows it in the key you had it transposed to. A Cue song has one key everywhere, so if OnSong had it in different keys in the sets you ticked, Cue uses the song’s own and tells you which songs those are. A PDF with a chord chart in it asks whether to load it as text or keep it as a page.</p>
 <div class="tip"><strong>Note:</strong> Drawings, pictures and audio from OnSong don’t come across. Cue tells you about any song it had to leave out, such as one whose PDF isn’t in the backup.</div>
+
+<h2>Importing from SongbookPro</h2>
+<p>Tap <strong>Import</strong> and pick a file from SongbookPro. Cue takes two kinds:</p>
+<ul>
+  <li><strong>A shared set</strong> (<code>.sbp</code>). Cue makes the set and its songs, in the same order.</li>
+  <li><strong>A backup</strong> (<code>.sbpbackup</code>), which holds your whole library. Cue lists its sets, newest first, and you tick the ones you want. Their songs come with them. Tick <strong>Bring in every song, in a set or not</strong> for the whole library.</li>
+</ul>
+<p>The other choices are the same as for OnSong, above. What to expect:</p>
+<ul>
+  <li><strong>Songs</strong> come with their title, artist, chart and length, and their tempo, time signature, key and YouTube link when SongbookPro has them. A song you had transposed is shown in that key.</li>
+  <li><strong>Keys.</strong> SongbookPro calls a song in A minor C, so Cue looks at the chords to tell which it is. It also says A for a song whose key was never set. When the chords don’t agree, Cue leaves the key empty.</li>
+  <li><strong>Capo.</strong> SongbookPro’s capo setting becomes Cue’s, and shows the same chords. When it isn’t set but a line in the song says only the capo, such as <em>Capo 3</em>, Cue sets its capo to that and still shows the chords as they were written. If the line says more, or you had moved the song to another key, it is left as words.</li>
+  <li><strong>Chords</strong> are shown over the words, as in SongbookPro. In the editor’s Text pane you’ll see them in brackets, which is how SongbookPro stores them. Choose <strong>Inline</strong> to show them that way everywhere.</li>
+  <li><strong>Sets with the same name</strong> get their date added, such as <em>Songbirds (Sep 4, 2026)</em>, so you can tell them apart.</li>
+  <li><strong>A song listed twice in one set</strong> is in Cue’s set once, and songs you had deleted in SongbookPro are left out.</li>
+</ul>
+<div class="tip"><strong>Note:</strong> Drawings from SongbookPro don’t come across. Cue puts the songs that had them in a set called <em>Had drawings in SongbookPro</em>, so you know which to mark up again. Take each song out of the set as you finish it; when you’re done, delete the set. Your songs stay in the Library. The subtitle, tags, notes, section order, song number, copyright and links to sites other than YouTube are left behind too.</div>
 
 <h2>Importing PDFs</h2>
 <p>Cue reads a PDF before it brings it in, and what happens next depends on what it finds. Every one of these windows is left with the X in its corner.</p>

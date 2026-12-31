@@ -1590,7 +1590,8 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     if (!displayKey || semis === 0) return;
     const bracketed = convertToBrackets(text);
     const transposed = transposeText(bracketed, semis, chordUseFlats);
-    setText(displayMode === 'over' ? convertToOver(transposed) : transposed);
+    // Chords in brackets stay in them, shown as Over or not (a SongbookPro song).
+    setText(displayMode === 'over' && detectChordStyle(text) !== 'brackets' ? convertToOver(transposed) : transposed);
     setMetadata(m => ({ ...m, key: displayKey }));
     setDisplayKey('');
     setIsDirty(true);

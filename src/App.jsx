@@ -4,7 +4,8 @@ import EditorView from './views/EditorView.jsx';
 import PresentationView from './views/PresentationView.jsx';
 import UpdateButton from './components/UpdateButton.jsx';
 import { isMsf, isOtherMobileSheets, readMsf } from './utils/mobileSheets.js';
-import { isOnSong, isOnSongBackup, keyIn, onSongSet, onSongToCue, readOnSongBackup, readOnSongText, sameSongs, songsOf } from './utils/onSong.js';
+import { drawnSongs, isOnSong, isOnSongBackup, keyIn, onSongSet, onSongToCue, readOnSongBackup, readOnSongText, sameSongs, songsOf } from './utils/onSong.js';
+import { chordsOver, isOneSet, isSongbookPro, readSongbookPro, withCapo } from './utils/songbookPro.js';
 import OnSongDialog from './components/OnSongDialog.jsx';
 import { noteBackup } from './utils/backupReminder.js';
 import SongbookDialog from './components/SongbookDialog.jsx';
@@ -19,7 +20,7 @@ import { addToBookPlan, bookName } from './utils/books.js';
 import { asSounding } from './utils/printedCapo.js';
 import { parseCho, titleFromFileName, mergeCustomChords, replaceCustomChords, restoreChordLibraries } from './utils/fileIO.js';
 import { pickFiles } from './utils/pickFiles.js';
-import { restoreAnnotations, importInk, sameSheet, inkFor } from './utils/annotations.js';
+import { loadAnnotatedSongIds, restoreAnnotations, importInk, sameSheet, inkFor } from './utils/annotations.js';
 import { restoreSavedShares } from './utils/sharedBookmarks.js';
 import { CHORD_LIBRARIES } from './data/chordLibraries.js';
 import { usePrefs } from './context/PrefsContext.jsx';
@@ -492,9 +493,13 @@ export default function App() {
   // find it even when another song has its title. A book of OnSong's becomes one
   // of Cue's; a song in none you ticked goes where you said. An .onsong file holding one
   // song isn't a set, and is imported as any chart is (handleImport).
-  async function importOnSong(file, library, backup) {
+  // SongbookPro's backups (songbookPro.js) come in the same way: `from` is the
+  // app's name, and `mark` the field of a song's source its id there is kept in.
+  // Its shared set (.sbp) has ids too, which an .onsong file doesn't.
+  async function importOnSong(file, library, backup, from = 'OnSong', mark = 'onsong') {
+    const hasIds = backup || mark !== 'onsong';
     const setNames = (await loadSets()).map(s => s.name);
-    const choice = await new Promise(resolve => setOnSongDialog({ fileName: file.name, library: { ...library, backup }, setNames, resolve }));
+    const choice = await new Promise(resolve => setOnSongDialog({ fileName: file.name, library: { ...library, backup }, from, setNames, resolve }));
     setOnSongDialog(null);
     if (!choice) return;
     const { sets, theirBooks, everything, reuse, replace, book } = choice;
@@ -507,11 +512,15 @@ export default function App() {
     // versions of a song under one title stay two.
     const twins = sameSongs([...library.songs.values()]);
     const one = (id) => twins.get(id) || id;
-    const fromHere = (s) => backup && library.songs.has(s.source?.onsong);
-    const byOnSong = new Map(here.filter(fromHere).map(s => [one(s.source.onsong), s]));
+    const fromHere = (s) => hasIds && library.songs.has(s.source?.[mark]);
+    const byOnSong = new Map(here.filter(fromHere).map(s => [one(s.source[mark]), s]));
     const byTitle = new Map(here.filter(s => !fromHere(s)).map(s => [normalizeTitle(s.metadata?.title), s]));
     const ids = new Map(), todo = [], missed = [], otherKeys = [];
     let reused = 0, added = 0, loose = 0, bookId = null;
+    // Their drawings stay behind, so they go in a set to be marked up from. The
+    // whole library is every set's drawings too, ticked or not.
+    const drawn = drawnSongs(wanted, everything ? library.sets : sets), drawnSet = `Had drawings in ${from}`;
+    let toMark = 0;
     unsavedPdfs.current = 0;
     try {
       for (const [i, s] of wanted.entries()) {
@@ -546,7 +555,7 @@ export default function App() {
         if (i % 20 === 0) setSongbook({ fileName: file.name, reading: { done: i, total: todo.length, saving: true } });
         const into = firstBook(s) || bookId;
         if (!firstBook(s)) loose++;
-        const source = { book: file.name, page: 1, ...(backup ? { onsong: s.id } : {}) };
+        const source = { book: file.name, page: 1, ...(hasIds && !s.passing ? { [mark]: s.id } : {}) };
         try {
           const own = s.chart();
           if (pdf) for (const f of ['artist', 'key', 'youtubeUrl']) if (chart?.[f] && !own.metadata[f]) own.metadata[f] = chart[f];
@@ -558,12 +567,13 @@ export default function App() {
           } else {
             const { key, differ } = keyIn(s, sets);
             if (differ) otherKeys.push(s.title);
-            id = await saveSong({ id: null, ...onSongToCue(own, key), source, ...inBook(into) });
+            const cue = withCapo(s, sets, (c) => onSongToCue(c, key));
+            id = await saveSong({ id: null, ...(mark === 'songbookpro' ? chordsOver(cue) : cue), source, ...inBook(into) });
           }
           ids.set(s.id, id);
           added++;
         } catch (e) {
-          console.error('[onsong]', s.title, e);
+          console.error(`[${mark}]`, s.title, e);
           missed.push(s.title);
         }
       }
@@ -574,12 +584,24 @@ export default function App() {
 
       // Oldest first, so the newest ends up on top as it was in OnSong.
       const mySets = await loadSets();
-      for (const set of [...sets].reverse()) {
+      // A millisecond apart: hundreds are saved faster than the clock ticks, and
+      // those with the same time would come out in no order.
+      const start = Date.now() - sets.length;
+      for (const [i, set] of [...sets].reverse().entries()) {
         const songIds = [...new Set(set.items.map(i => ids.get(i.id)).filter(Boolean))];
         const at = replace ? mySets.findIndex(m => normalizeTitle(m.name) === normalizeTitle(set.name)) : -1;
         // Taken out as it is used: two sets of one name don't replace the same one.
         const old = at >= 0 && songIds.length ? mySets.splice(at, 1)[0] : null;
-        if (songIds.length) await saveSet({ markUsed: false, id: old?.id || null, name: set.name, songIds, sortMode: set.byTitle ? 'alpha' : 'custom' });
+        // The day it was made there is kept: once the import is done nothing else knows it.
+        if (songIds.length) await saveSet({ markUsed: false, id: old?.id || null, name: set.name, songIds, sortMode: set.byTitle ? 'alpha' : 'custom', ...(set.made ? { createdAt: set.made.toISOString() } : {}), updatedAt: new Date(start + i).toISOString(), preserveTimestamps: true });
+      }
+      // One set, which another import adds to; not a song you have inked since.
+      if (drawn.length) {
+        const inked = await loadAnnotatedSongIds();
+        const songIds = [...new Set(drawn.map(s => ids.get(s.id)).filter(id => id && !inked.has(id)))];
+        const old = (await loadSets()).find(m => m.name === drawnSet);
+        toMark = songIds.length;
+        if (toMark) await saveSet({ markUsed: false, id: old?.id || null, name: drawnSet, songIds: [...new Set([...(old?.songIds || []), ...songIds])], sortMode: 'alpha' });
       }
     } finally { setSongbook(null); setSheetOffer(null); }
 
@@ -588,13 +610,14 @@ export default function App() {
     const gone = sets.reduce((k, s) => k + s.missing, 0);
     const lost = unsavedPdfs.current;
     alert([
-      sets.length ? `OnSong ${sets.length === 1 ? `set imported: “${sets[0].name}”` : `import done: ${sets.length} sets`}.` : 'OnSong import done.',
+      sets.length ? `${from} ${sets.length === 1 ? `set imported: “${sets[0].name}”` : `import done: ${sets.length} sets`}.` : `${from} import done.`,
       theirBooks.length && `${theirBooks.length === 1 ? 'Book' : 'Books'}: ${some(theirBooks.map(b => `“${b.name}”`))}.`,
       `${n(added)} added${bookId && loose < added ? `, ${loose.toLocaleString()} of them` : ''}${toBook(bookId, { name: book?.name || books.find(b => b.id === bookId)?.name })}${reused ? `, ${reused.toLocaleString()} already in your library and reused` : ''}.`,
-      added > 0 && twin.size && `\n${n(twin.size)} OnSong had twice, exactly the same, came in once.`,
+      added > 0 && twin.size && `\n${n(twin.size)} ${from} had twice, exactly the same, came in once.`,
       otherKeys.length && `\nIn a different key from one set to another, so shown in the song’s own key: ${some(otherKeys)}.`,
       missed.length && `\nLeft out, because the file for them isn’t in the backup or Cue can’t read it: ${some(missed)}.`,
-      gone && `\n${n(gone)} listed in ${sets.length === 1 ? 'the set' : 'these sets'} ${gone === 1 ? 'is' : 'are'} no longer in OnSong.`,
+      gone && `\n${n(gone)} listed in ${sets.length === 1 ? 'the set' : 'these sets'} ${gone === 1 ? 'is' : 'are'} no longer in ${from}.`,
+      toMark && `\n${n(toMark)} had drawings in ${from}, which don’t come across. You’ll find ${toMark === 1 ? 'it' : 'them'} in the set “${drawnSet}”, to mark up again.`,
       lost && `\n${n(lost)} couldn’t be stored on this device, and will lose the PDF when Cue reloads.`,
     ].filter(Boolean).join('\n'));
   }
@@ -810,7 +833,7 @@ export default function App() {
 
       // Several song files (.cho / .txt) at once are a group of songs, asked
       // about as a book like any other; each still asks about its own duplicate.
-      const textFiles = files.filter(f => !isPdf(f) && !/\.(json|html?|ms[fsb])$/i.test(f.name) && !isOnSongBackup(f.name));
+      const textFiles = files.filter(f => !isPdf(f) && !/\.(json|html?|ms[fsb])$/i.test(f.name) && !isOnSongBackup(f.name) && !isSongbookPro(f.name));
       let textBookId = null, textCancelled = false;
       if (textFiles.length > 1) {
         const { mode, book } = await askSetsImportMode(`Import ${textFiles.length} songs`, 'Imported songs', false);
@@ -847,6 +870,18 @@ export default function App() {
             continue;
           }
           await importOnSong(file, library, true);
+          continue;
+        }
+
+        if (isSongbookPro(file.name)) {
+          let library;
+          try { library = readSongbookPro(await file.arrayBuffer(), bookName(file.name.replace(/\.sbp(?:backup)?$/i, ''))); } catch (e) {
+            console.error('[songbookpro]', e);
+            alert(`Cue couldn’t find a SongbookPro library in “${file.name}”.`);
+            continue;
+          }
+          // One set shared, and nothing else in the file: there is nothing to choose from.
+          await importOnSong(file, library, !isOneSet(library), 'SongbookPro', 'songbookpro');
           continue;
         }
 
@@ -1400,7 +1435,7 @@ export default function App() {
 
       {/* Bulk import dialog: keep as a book, and what to do with duplicates */}
       {onSongDialog && (
-        <OnSongDialog dark={dark} fileName={onSongDialog.fileName} library={onSongDialog.library} setNames={onSongDialog.setNames} records={books}
+        <OnSongDialog dark={dark} from={onSongDialog.from} fileName={onSongDialog.fileName} library={onSongDialog.library} setNames={onSongDialog.setNames} records={books}
           onImport={onSongDialog.resolve} onCancel={() => onSongDialog.resolve(null)} />
       )}
       {setsImportDialog && (() => {

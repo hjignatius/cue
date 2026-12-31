@@ -7,7 +7,7 @@ import { bookNamed } from '../utils/books.js';
 import { normalizeTitle } from '../utils/contentHash.js';
 import { songsOf } from '../utils/onSong.js';
 
-// What to bring in from OnSong. A backup lists its sets, none ticked and the
+// What to bring in from OnSong, or from SongbookPro (`from` is its name). A backup lists its sets, none ticked and the
 // newest first, since a library of years of them would bury your own; and it
 // can bring every song, in a set or not. A set file has just the one, so it is
 // asked only the rest: where the songs go, whether ones you have are used again,
@@ -18,15 +18,15 @@ import { songsOf } from '../utils/onSong.js';
 // go is asked only for the ones in no book you ticked.
 //
 // onImport({ sets, theirBooks, everything, reuse, replace, book })
-export default function OnSongDialog({ dark, fileName, library, records, setNames, onImport, onCancel }) {
+export default function OnSongDialog({ dark, from = 'OnSong', fileName, library, records, setNames, onImport, onCancel }) {
   const backup = library.backup;
   const [kind, setKind] = useState(library.sets.length ? 'sets' : 'books');
   const [ticked, setTicked] = useState(() => new Set(backup ? [] : library.sets.map(s => s.id)));
-  const [everything, setEverything] = useState(false);
+  const [everything, setEverything] = useState(library.sets.length + library.books.length === 0);
   const [reuse, setReuse] = useState(true);
   const [replace, setReplace] = useState(false);
   const [find, setFind] = useState('');
-  const [book, setBook] = useState(() => startBook(true, backup ? 'OnSong' : library.sets[0].name));
+  const [book, setBook] = useState(() => startBook(true, backup ? from : library.sets[0].name));
 
   const mine = useMemo(() => new Set(setNames.map(normalizeTitle)), [setNames]);
   const have = (s) => mine.has(normalizeTitle(s.name));
@@ -55,11 +55,11 @@ export default function OnSongDialog({ dark, fileName, library, records, setName
   const row = `flex items-center gap-2 text-sm ${strong}`;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div role="dialog" aria-label="Import from OnSong" className={`relative w-[28rem] max-w-full rounded-2xl shadow-2xl ${dark ? 'bg-gray-900 border border-gray-700' : 'bg-white border border-gray-200'}`}>
+      <div role="dialog" aria-label={`Import from ${from}`} className={`relative w-[28rem] max-w-full rounded-2xl shadow-2xl ${dark ? 'bg-gray-900 border border-gray-700' : 'bg-white border border-gray-200'}`}>
         <CornerClose dark={dark} label="Cancel" onClick={onCancel} />
         <div className="max-h-[90dvh] overflow-y-auto rounded-2xl p-5 flex flex-col gap-4">
           <div className="pr-9">
-            <h2 className={`text-base font-semibold ${strong}`}>{backup ? 'Import from OnSong' : 'Import OnSong set'}</h2>
+            <h2 className={`text-base font-semibold ${strong}`}>{backup ? `Import from ${from}` : `Import ${from} set`}</h2>
             <p className={`text-xs break-words ${muted}`}>{fileName} · {n(library.songs.size, 'song')}{backup ? `, ${n(library.sets.length, 'set')}` : ''}{library.books.length ? `, ${n(library.books.length, 'book')}` : ''}</p>
           </div>
 

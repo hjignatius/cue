@@ -193,6 +193,15 @@ export function songsOf(library, sets, everything = false) {
   return [...ids].map(id => library.songs.get(id));
 }
 
+/**
+ * The songs, A to Z, that had drawings, which stay behind: on the song itself,
+ * or on it in one of `sets`. Only SongbookPro's say (songbookPro.js).
+ */
+export function drawnSongs(songs, sets) {
+  const inSets = new Set(sets.flatMap(s => s.items).filter(i => i.drawn).map(i => i.id));
+  return songs.filter(s => s.drawn || inSets.has(s.id)).sort((a, z) => a.title.localeCompare(z.title, undefined, { numeric: true }));
+}
+
 /** Songs that are the same twice over in OnSong → id to the first one's id. */
 export function sameSongs(songs) {
   const first = new Map(), same = new Map();
