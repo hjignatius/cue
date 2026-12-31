@@ -34,6 +34,7 @@ const full = panelMetrics(100);
 check('full: the layout it always had', full, {
   size: 100, scale: 1, button: 54, gap: 12, padding: 12,
   toggleW: 80, toggleH: 40, toggleHitH: 44, handleH: 24, saveRowH: 40,
+  pill: 54, openerH: 44,
 });
 check('junk lays out as full', panelMetrics('rubbish'), full);
 
@@ -44,6 +45,7 @@ check('80%: gap', small.gap, 10);
 check('80%: padding', small.padding, 10);
 check('80%: toggle pill', [small.toggleW, small.toggleH], [64, 32]);
 check('80%: toggle hit box keeps its touch height', small.toggleHitH, 44);
+check('80%: both halves of the blue button sit on the touch minimum', [small.pill, small.openerH], [44, 44]);
 check('80%: save row floored for its label', small.saveRowH, 36);
 
 // ---- 5. the sums the panel makes ------------------------------------------

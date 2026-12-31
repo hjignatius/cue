@@ -97,7 +97,7 @@ export default function PresentSettings({ onClose }) {
                 className={`${seg(panelSize === val)} ${i > 0 ? `border-l ${border}` : ''}`}>{text}</button>
             ))}
           </div>
-          <p className={`text-xs ${muted}`}>The size of the floating controls and tools panel. Set on this device only.</p>
+          <p className={`text-xs ${muted}`}>The size of the floating controls and tools panel, and of its blue button. Set on this device only.</p>
         </div>
 
         {/* Scroll lead-in */}

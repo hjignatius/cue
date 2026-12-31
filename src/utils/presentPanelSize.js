@@ -30,6 +30,8 @@ const FULL = {
   toggleH:  40,
   handleH:  24,  // the bare collapse chevron, when there are no tools
   saveRowH: 40,  // the "Save speed" row under the grid
+  pill:     54,  // the collapsed blue button; its Scroll/Pause half is this tall
+  openerH:  44,  // the half above it that opens the panel
 };
 
 // A stored value we are willing to apply. Anything else reads as full size,
@@ -57,6 +59,10 @@ export function panelMetrics(value) {
     handleH:  px(FULL.handleH),
     // Already below the touch minimum at full size; 36 keeps its label legible.
     saveRowH: Math.max(36, px(FULL.saveRowH)),
+    // Two buttons one on the other, so neither half can borrow room for its hit
+    // box: at 80% both sit at the touch minimum.
+    pill:     Math.max(TOUCH_MIN, px(FULL.pill)),
+    openerH:  Math.max(TOUCH_MIN, px(FULL.openerH)),
   };
 }
 

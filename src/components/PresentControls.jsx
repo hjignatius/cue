@@ -52,16 +52,14 @@ const FLASH_MS          = 180;
 
 const GRID_ROWS = 4; // A−/A+ · Prev/Next · D−/D+ · Count-in/Scroll
 
-// The collapsed pill does NOT follow the Panel size setting. It is the only way
-// back to the controls and already ghosts when idle; a smaller ghost on a bright
-// stage is easy to lose.
-const COLLAPSED_W = PRESENT_CONTROL_BUTTON_SIZE;
-const COLLAPSED_H = PRESENT_CONTROL_BUTTON_SIZE;
+// The collapsed pill follows the Panel size setting too (Howard, 2026-12-31; it
+// used to stay full size, being the only way back to the controls). Its idle
+// opacity keeps the higher floor above, so the smaller one is still findable.
+//
 // Where auto-scroll is available the pill grows a second half: the arrow that
 // opens the panel on top, Scroll/Pause below it (Howard, 2026-11-24). Pausing
 // mid-song is one tap instead of two, and the way to the panel stays in sight.
 // Where it isn't (Full Page, pedal paging) the pill is the opener alone, as ever.
-const OPENER_H = 44;
 
 // Which tab the panel is showing. Persisted: between songs you carry on where
 // you left off, rather than the panel resetting under you every time.
@@ -341,10 +339,10 @@ export default function PresentControls(props) {
   const headerH = hasTools ? m.toggleH : m.handleH;
   const expandedH = headerH + m.gap + bodyH + m.padding * 2 + PANEL_BORDER * 2;
   const expandedW = m.button * 2 + m.gap + m.padding * 2;
-  const width  = collapsed ? COLLAPSED_W : expandedW;
+  const width  = collapsed ? m.pill : expandedW;
   const toggleW = Math.min(m.toggleW, expandedW - PANEL_BORDER * 2 - m.padding - 1 - CARET_HIT - CARET_CLEAR);
   const scrollPill = !props.scrollDisabled;
-  const height = collapsed ? COLLAPSED_H + (scrollPill ? OPENER_H : 0) : expandedH;
+  const height = collapsed ? m.pill + (scrollPill ? m.openerH : 0) : expandedH;
 
   const defaultPos = useCallback(
     ({ vw, vh, width: w, height: h, margin }) => ({ x: vw - w - margin, y: vh - h - margin }),
@@ -446,8 +444,8 @@ export default function PresentControls(props) {
                 is where it takes you. Not a chevron — a down one over the scroll's
                 ↓ reads as the same thing twice (Howard, 2026-11-24). */}
             {showTools
-              ? <Wrench size={scrollPill ? 24 : 28} strokeWidth={2} />
-              : <Gauge  size={scrollPill ? 24 : 28} strokeWidth={2} />}
+              ? <Wrench size={panelGlyph(scrollPill ? 24 : 28, m)} strokeWidth={2} />
+              : <Gauge  size={panelGlyph(scrollPill ? 24 : 28, m)} strokeWidth={2} />}
           </button>
           {scrollPill && (
             <button
@@ -457,12 +455,12 @@ export default function PresentControls(props) {
               onClick={() => pulsePill(props.onToggleScroll)}
               className="w-full flex items-center justify-center shrink-0 border-t"
               style={{
-                height: COLLAPSED_H - PANEL_BORDER, borderColor: PILL_BORDER,
+                height: m.pill - PANEL_BORDER, borderColor: PILL_BORDER,
                 background: pillFlash ? 'rgba(255,255,255,0.28)' : 'transparent',
                 touchAction: 'none', WebkitTapHighlightColor: 'transparent',
               }}
             >
-              {props.scrolling ? <Pause size={26} fill="currentColor" /> : <ArrowDown size={28} strokeWidth={2.5} />}
+              {props.scrolling ? <Pause size={panelGlyph(26, m)} fill="currentColor" /> : <ArrowDown size={panelGlyph(28, m)} strokeWidth={2.5} />}
             </button>
           )}
         </div>
