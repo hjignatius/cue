@@ -781,7 +781,7 @@ Bb,8-10-11-10,1243</pre>
 <h3>Moving, hiding and fading</h3>
 <ul>
   <li><strong>Drag it anywhere.</strong> Press and drag from any part of the panel — including the buttons. A tap is never mistaken for a drag. Its position is saved on this device and stays on-screen if you rotate or resize.</li>
-  <li><strong>Collapse it.</strong> The up arrow in the panel's top-right corner shrinks it to a small blue button with two halves. The <strong>dial</strong> or <strong>wrench</strong> on top brings the panel back, on the controls or the tools, whichever you were last on; below it, <strong>↓ / ❚❚</strong> starts and pauses auto-scroll, so pausing mid-song is one tap. On a song in Page mode, or with pedal paging set to Screen, there is no auto-scroll, so it is a single round button, the dial or wrench alone. Collapsed or expanded is remembered.</li>
+  <li><strong>Collapse it.</strong> The up arrow in the panel's top-right corner shrinks it to a small blue button with two halves. The <strong>dial</strong> or <strong>wrench</strong> on top brings the panel back, on the controls or the tools, whichever you were last on; below it, <strong>↓ / ❚❚</strong> starts and pauses auto-scroll, so pausing mid-song is one tap. On a song in Page mode, or with Pedal paging mode on, there is no auto-scroll, so it is a single round button, the dial or wrench alone. Collapsed or expanded is remembered.</li>
   <li><strong>It fades when idle.</strong> After a few seconds without input (<strong>Controls fade delay</strong> in Present settings) the panel collapses to the blue button and dims, so it does not compete with the lyrics. Any touch brings the button back to full strength; its dial or wrench brings back the panel.</li>
 </ul>
 <p>The keyboard shortcuts still work too: <code>+</code> / <code>−</code> for text size, the arrow keys (or Page Up / Page Down) for songs, and <code>space</code> for auto-scroll. A page-turner pedal uses these same keys — see <em>Page-Turner Pedals</em>.</p>
@@ -867,7 +867,7 @@ Bb,8-10-11-10,1243</pre>
 <p>When a line is wider than the screen, Cue wraps it and continues on the next line, <strong>indented</strong> so you can see at a glance that it's the rest of the line above rather than a new one. It breaks <strong>between words</strong>, keeping a chord welded to the syllable it sits above — so a chord written inside a word, like <code>won[G]derful</code>, can never split the word across two lines. The same applies to exported PDFs. A single stretch with no spaces in it that is wider than the screen is the one case that still can't be broken anywhere.</p>
 
 <h2>Present Settings</h2>
-<p>The settings that only matter while you are presenting live <em>in</em> Present, not in the main Settings panel — you cannot sensibly judge a page-turn glide or a fade delay from a settings screen. Tap the <strong>wrench</strong> in the left-hand gutter to open the tool tray, then the <strong>gear</strong>:</p>
+<p>The settings that only matter while you are presenting live <em>in</em> Present, not in the main Settings panel — you cannot sensibly judge a page-turn glide or a fade delay from a settings screen. Tap the <strong>wrench</strong> on the floating panel, then the <strong>gear</strong>:</p>
 <table>
   <tr><th>Setting</th><th>What it does</th></tr>
   <tr><td><strong>Controls fade delay</strong></td><td>0–5 seconds before the floating controls and side buttons dim and collapse. 0 hides them straight away. <strong>Keep controls up (practice mode)</strong> stops them fading at all.</td></tr>
@@ -879,15 +879,15 @@ Bb,8-10-11-10,1243</pre>
 </table>
 <p>These are <strong>global</strong> — they apply to every song, exactly as they did when they lived in Settings. Changing one here changes it everywhere.</p>
 
-<h3>Foot pedal advances by — global (Present settings)</h3>
+<h3>Pedal paging mode — global (Present settings)</h3>
 <p>For songs that <em>aren't</em> in Page mode (ordinary scrolling songs, text or PDF), this one global setting decides what the pedal / ◀ ▶ / keys do:</p>
 <ul>
-  <li><strong>Songs</strong> (default) — Next / Previous jump song-to-song; you read each song by scrolling, and auto-scroll is available.</li>
-  <li><strong>Screen</strong> — Next moves down the current song by about one screen (keeping a line or two of overlap so you don't lose your place); Previous moves back up. At the bottom it rolls to the next song, at the top to the previous — no wrap-around. Auto-scroll is off in this mode. You can still move the song with a finger to bring a verse into view; the next press pages on from wherever you left it.</li>
+  <li><strong>Off</strong> (default) — Next / Previous jump song-to-song; you read each song by scrolling, and auto-scroll is available.</li>
+  <li><strong>On</strong> — Next moves down the current song by about one screen (keeping a line or two of overlap so you don't lose your place); Previous moves back up. At the bottom it rolls to the next song, at the top to the previous — no wrap-around. Auto-scroll is off in this mode. You can still move the song with a finger to bring a verse into view; the next press pages on from wherever you left it.</li>
 </ul>
 <p>A <strong>PDF</strong> stops in the white space between two lines of music here too, as it does in Page mode.</p>
-<p>In <strong>Screen</strong> mode two extra controls appear in the same panel: <strong>Page turn size</strong> (full / three-quarter / half screen) and <strong>Page turn glide</strong> (0–2000&nbsp;ms — 0 jumps instantly, higher glides smoothly; default 550&nbsp;ms). Crossing into a new song is always an instant cut.</p>
-<div class="tip"><strong>Note:</strong> A song in <strong>Page mode</strong> always moves by the page or the screen, whatever the Screen/Songs setting. The global setting applies to the on-screen ◀ / ▶ and the keyboard too, not just a pedal. Leave it on <strong>Songs</strong> for the usual scroll-and-skip behavior.</div>
+<p>When it is <strong>On</strong>, two more settings appear under it: <strong>Page turn size</strong> (full / three-quarter / half screen) and <strong>Page turn glide</strong> (0–2000&nbsp;ms — 0 jumps instantly, higher glides smoothly; default 550&nbsp;ms). Crossing into a new song is always an instant cut.</p>
+<div class="tip"><strong>Note:</strong> A song in <strong>Page mode</strong> always moves by the page or the screen, whether Pedal paging mode is on or off. The setting applies to the on-screen ◀ / ▶ and the keyboard too, not just a pedal. Leave it <strong>Off</strong> for the usual scroll-and-skip behavior.</div>
 
 <h2>Editing During Performance</h2>
 <p>Tap <strong>E</strong> on the panel's Tools tab to open the current song directly in the editor without leaving your performance session. Present mode closes and the editor opens with the song ready to edit.</p>
