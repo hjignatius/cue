@@ -3,6 +3,17 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.2.11 — 2026-12-31
+
+- **Choose where the pedal stops on a PDF.** Tap **Page stops** above the PDF in
+  the editor, then tap the line of music you want at the top of the screen after
+  a press. For PDFs too big for the screen, as on a tablet held sideways.
+- **Better stops without setting any.** A page starts at its title, not the white
+  space above it, and the last press starts on a whole line of music more often.
+  A page number no longer takes a press of its own.
+- **Import on larger Android tablets** should open your files, not the camera.
+- The Lead button in Present shows only for a published set.
+
 ## v2.2.10 — 2026-12-31
 
 - **Panel size now sets the blue button too.** In Present settings, 80% makes
