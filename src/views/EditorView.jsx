@@ -22,6 +22,7 @@ import PdfPageStack from '../components/PdfPageStack.jsx';
 import { chordListText } from '../utils/pdfChordPaint.js';
 import { songHasChords } from '../utils/chordPanelOpen.js';
 import { nextPageTurns, hasPageTurns } from '../utils/pageTurns.js';
+import { stopCount } from '../utils/pageStops.js';
 import PdfAnnotationCanvas from '../components/PdfAnnotationCanvas.jsx';
 import { AiWaiting, AiCaution, AiProgress, AiInlineProgress } from '../components/AiCaution.jsx';
 import { KEY_NAMES, semitonesBetween, flatsForKey, spellingKey, transposeText, transposeChord, displaySemitones, chordId } from '../utils/transpose.js';
@@ -511,6 +512,10 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   // with the song; Present, the preview and PDF exports all draw it turned.
   const [pdfRotate, setPdfRotate] = useState(song?.pdfRotate || 0);
   const [pdfPageTurns, setPdfPageTurns] = useState(song?.pdfPageTurns || {});
+  // Where a pedal press stops on its pages (pageStops.js), and whether they are
+  // being set. Measured down the page as shown, so turning one takes its stops.
+  const [pdfStops, setPdfStops] = useState(song?.pdfStops || {});
+  const [settingStops, setSettingStops] = useState(false);
   const [pdfPages, setPdfPages] = useState(0);
   // The chords Cue found printed in the PDF's text, so it can show the page in
   // another key. None for a scan; null until the PDF has opened.
@@ -830,6 +835,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     condensed,
     pdfRotate,
     pdfPageTurns,
+    pdfStops,
   });
 
   // Re-check annotation existence whenever the song changes OR when returning from
@@ -893,6 +899,8 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     setPendingPdf(file);
     setPdfRotate(0);   // a new sheet starts the way up it was made
     setPdfPageTurns({});
+    setPdfStops({});
+    setSettingStops(false);
     setSongType('pdf');
     setIsDirty(true);
     // Name the song after the file, as Import does — but never overwrite a
@@ -961,7 +969,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     // A freshly picked PDF carries its own reference record; otherwise saveSong
     // keeps whatever the song already had.
     const pdfMeta = pendingPdf ? { filename: pendingPdf.name, importedAt: new Date().toISOString() } : undefined;
-    const id = await saveSong({ id: songId, metadata, text, chordStyle: displayMode, previewMode: previewFormat, diagramScale: chordDiagramSize, chordPrefs, displayKey, type: songType, pdf: pdfMeta, fullPage, embed, condensed, pdfRotate: songType === 'pdf' ? pdfRotate : undefined, pdfPageTurns: songType === 'pdf' ? pdfPageTurns : undefined });
+    const id = await saveSong({ id: songId, metadata, text, chordStyle: displayMode, previewMode: previewFormat, diagramScale: chordDiagramSize, chordPrefs, displayKey, type: songType, pdf: pdfMeta, fullPage, embed, condensed, pdfRotate: songType === 'pdf' ? pdfRotate : undefined, pdfPageTurns: songType === 'pdf' ? pdfPageTurns : undefined, pdfStops: songType === 'pdf' ? pdfStops : undefined });
     if (pendingPdf) {
       await savePdfBlob(id, pendingPdf);
       // Nothing to do about the cloud flag: the pdf record written just above is
@@ -985,7 +993,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     setAiRetry(null);
     setAiMsg('');
     baselineRef.current = snapshotState(); // Revert target becomes the just-saved state
-    onSaved?.({ id, metadata, text, chordStyle: displayMode, previewMode: previewFormat, diagramScale: chordDiagramSize, chordPrefs, displayKey, type: songType, fullPage, embed, condensed, pdfRotate, pdfPageTurns });
+    onSaved?.({ id, metadata, text, chordStyle: displayMode, previewMode: previewFormat, diagramScale: chordDiagramSize, chordPrefs, displayKey, type: songType, fullPage, embed, condensed, pdfRotate, pdfPageTurns, pdfStops });
     return id; // callers that need the id of a just-created song (see Present)
   }
 
@@ -1012,6 +1020,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
     if (b.condensed !== undefined) setCondensed(b.condensed);
     if (b.pdfRotate !== undefined) setPdfRotate(b.pdfRotate);
     if (b.pdfPageTurns !== undefined) setPdfPageTurns(b.pdfPageTurns);
+    if (b.pdfStops !== undefined) setPdfStops(b.pdfStops);
     // Discard a PDF picked since the baseline — the bytes were never written.
     if (b.songType !== undefined) setSongType(b.songType);
     setPendingPdf(null);
@@ -1955,7 +1964,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
   // `pendingPdf` renders a file Save has not written to the pdfs store yet.
   const pdfPreview = (
     <>
-      <div className="flex items-center justify-end gap-2 mb-2">
+      <div className="flex flex-wrap items-center justify-end gap-2 mb-2">
         {/* Why Transpose isn't moving the page, when it can't. */}
         {displayKey && pdfChordCount === 0 && (
           <span className={`mr-auto text-xs ${dark ? 'text-amber-400' : 'text-amber-600'}`}>This PDF is a picture of the page, so Cue can’t move its chords</span>
@@ -1983,7 +1992,19 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
         )}
         <button
           type="button"
-          onClick={() => { setPdfRotate(r => (r + 90) % 360); setIsDirty(true); }}
+          aria-pressed={settingStops}
+          onClick={() => setSettingStops(on => !on)}
+          title="Choose where the pedal stops on each page in Present"
+          className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded border text-xs tabular-nums transition-colors ${
+            settingStops ? 'border-indigo-600 bg-indigo-600 text-white'
+              : dark ? 'border-gray-700 text-gray-300 hover:text-white hover:border-gray-600'
+                     : 'border-gray-300 text-gray-600 hover:text-gray-900 hover:border-gray-400'}`}
+        >
+          <ArrowDownToLine size={14} className="opacity-70" /> Page stops{stopCount(pdfStops) ? ` · ${stopCount(pdfStops)}` : ''}
+        </button>
+        <button
+          type="button"
+          onClick={() => { setPdfRotate(r => (r + 90) % 360); setPdfStops({}); setIsDirty(true); }}
           title="Turn every page a quarter turn clockwise. Twice turns an upside-down sheet the right way up."
           /* Fixed width: tapped several times in a row, and a label that grew
              with "· 90°" walked the button out from under the finger. */
@@ -1994,6 +2015,15 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
           <RotateCw size={14} className="opacity-70" /> Rotate{pdfPages > 1 ? ' all' : ''}{pdfRotate ? ` · ${pdfRotate}°` : ''}
         </button>
       </div>
+      {settingStops && (
+        <div className={`mb-2 px-3 py-2 rounded-lg text-xs leading-relaxed ${dark ? 'bg-gray-800 text-gray-300' : 'bg-indigo-50 text-gray-700'}`}>
+          Tap the line of music you want at the top of the screen after a press. Drag a number to move its stop, or tap ✕ to remove it. Pages without stops turn where Cue finds best.
+          {!fullPage && ' Set Display to Page to use them in Present.'}
+          {stopCount(pdfStops) > 0 && (
+            <button type="button" onClick={() => { setPdfStops({}); setIsDirty(true); }} className={`ml-2 underline ${dark ? 'text-indigo-300' : 'text-indigo-700'}`}>Remove all</button>
+          )}
+        </div>
+      )}
       {/* Laid out as in Present: the ink has to share a relative box with the
           pages it finds by data-page, so that it scrolls with them. The stamp is
           in the key because this view stays mounted under Present, and the
@@ -2005,7 +2035,9 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
           blob={pendingPdf}
           turn={pdfRotate}
           pageTurns={pdfPageTurns}
-          onTurnPage={(n) => { setPdfPageTurns(t => nextPageTurns(t, n)); setIsDirty(true); }}
+          onTurnPage={(n) => { setPdfPageTurns(t => nextPageTurns(t, n)); setPdfStops(({ [n]: _turned, ...rest }) => rest); setIsDirty(true); }}
+          stops={pdfStops}
+          onStops={settingStops ? (change) => { setPdfStops(change); setIsDirty(true); } : undefined}
           onReady={setPdfPages}
           semitones={pdfSemitones}
           useFlats={chordUseFlats}
@@ -3018,7 +3050,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
               fill={headerFill}
               onActivate={async () => {
                 const id = pendingPdf ? await handleSave() : songId; // as Present, below
-                onReturn({ id, metadata, text, chordStyle: displayMode, previewMode: previewFormat, diagramScale: chordDiagramSize, chordPrefs, displayKey, type: songType, fullPage, embed, condensed, pdfRotate, pdfPageTurns, unsavedFrom: isDirty && !pendingPdf ? baselineRef.current : undefined });
+                onReturn({ id, metadata, text, chordStyle: displayMode, previewMode: previewFormat, diagramScale: chordDiagramSize, chordPrefs, displayKey, type: songType, fullPage, embed, condensed, pdfRotate, pdfPageTurns, pdfStops, unsavedFrom: isDirty && !pendingPdf ? baselineRef.current : undefined });
               }}
             >
               <Undo2 size={22} strokeWidth={2} />
@@ -3034,7 +3066,7 @@ export default function EditorView({ song, onBack, onSaved, onPresent, onReturn,
                 // has no id to key it under), so Present would show the missing
                 // placeholder. Save first, and present the id that comes back.
                 const id = pendingPdf ? await handleSave() : songId;
-                const here = { id, metadata, text, chordStyle: displayMode, previewMode: previewFormat, diagramScale: chordDiagramSize, displayKey, chordPrefs, type: songType, fullPage, embed, condensed, pdfRotate, pdfPageTurns, unsavedFrom: isDirty && !pendingPdf ? baselineRef.current : undefined };
+                const here = { id, metadata, text, chordStyle: displayMode, previewMode: previewFormat, diagramScale: chordDiagramSize, displayKey, chordPrefs, type: songType, fullPage, embed, condensed, pdfRotate, pdfPageTurns, pdfStops, unsavedFrom: isDirty && !pendingPdf ? baselineRef.current : undefined };
                 if (!inSetlist) { onPresent?.([here], 0); return; }
                 // Opened from a list: Present the list, from this song, so ◀/▶
                 // go on through it as they do from the Library. This song as it

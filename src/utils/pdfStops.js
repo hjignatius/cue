@@ -7,6 +7,8 @@
 // strips that have something on them. Paging then works in the scroll area's own
 // pixels (bandsIn), with nothing left to read.
 
+import { cleanStops } from './pageStops.js';
+
 const drawn = new WeakMap();        // a page's canvas → its strips, 0–1 down the page
 const SCAN_W = 480, SCAN_H = 1400;  // plenty to tell ink from paper
 let scratch = null;
@@ -45,9 +47,11 @@ export function inkBands(data, w, h) {
     } else bands.push({ top: y, bottom: y + 1, left, right });
   }
   // A page number by itself at the foot of the page isn't worth a press: a
-  // short mark, right at the bottom, with a clear space above it.
-  const foot = bands[bands.length - 1], above = bands[bands.length - 2];
-  if (above && foot.right - foot.left < w * 0.08 && foot.top > h * 0.88 && foot.top - above.bottom > h * 0.03) bands.pop();
+  // short mark, right at the bottom, with a clear space above it. A thin one is
+  // read as two or three pieces.
+  let foot = bands.length;
+  while (foot > 0 && bands[foot - 1].right - bands[foot - 1].left < w * 0.08 && bands[foot - 1].top > h * 0.88) foot--;
+  if (foot > 0 && foot < bands.length && bands[foot].top - bands[foot - 1].bottom > h * 0.03) bands.length = foot;
   return bands.map(b => ({ top: b.top / h, bottom: b.bottom / h }));
 }
 
@@ -88,6 +92,62 @@ export function bandsIn(el) {
 
 const PAD = 12;      // white left above the line a screen starts with
 
+/** The strips read on one page's canvas, 0–1 down it. */
+export const bandsOn = (canvas) => drawn.get(canvas) || null;
+
+/**
+ * Where the first page in a scroll area begins: at what is printed on it, not
+ * the white above, which can push the first line of music off the screen
+ * (a tester's songs, 2026-12-31). 0 until it has been read.
+ */
+export function pageStart(el) {
+  const canvas = el?.querySelector('canvas[data-page]'), first = drawn.get(canvas)?.[0];
+  if (!first) return 0;
+  const r = canvas.getBoundingClientRect(), top = r.top - el.getBoundingClientRect().top + el.scrollTop;
+  return Math.max(0, Math.floor(top + first.top * r.height - PAD));
+}
+
+/** The stops set by hand (pageStops.js) on the pages in a scroll area, in its pixels. */
+export function marksIn(el, stops) {
+  const byPage = cleanStops(stops), zero = el.getBoundingClientRect().top - el.scrollTop, out = [];
+  for (const canvas of el.querySelectorAll('canvas[data-page]')) {
+    const r = canvas.getBoundingClientRect();
+    for (const f of byPage[canvas.dataset.page] || []) out.push(Math.floor(r.top - zero + f * r.height));
+  }
+  return out;
+}
+
+/**
+ * How much white to add under a song `height` tall so that its last stop can be
+ * reached. Without it the last screen can't start where it should: it backed up
+ * into the line before.
+ */
+export function roomBelow(bands, { view, height, start = 0, ...how }) {
+  let at = start;
+  for (let i = 0; i < 1000; i++) {
+    const next = nextStop(bands, { ...how, at, view, max: Infinity }) ?? at + (how.step || view * 0.9);
+    if (next === 'end' || next <= at) break;
+    at = next;
+  }
+  return Math.max(0, Math.ceil(at + view - height));
+}
+
+/** Give a scroll area that room, on `box`, and return how far it scrolls then. */
+export function makeRoom(el, box, bands, how) {
+  const had = Number(box.dataset.room) || 0, view = el.clientHeight, height = el.scrollHeight - had;
+  const room = bands && height - view > 1 ? roomBelow(bands, { ...how, view, height }) : 0;
+  if (room !== had) {
+    box.style.paddingBottom = room ? `${(parseFloat(getComputedStyle(box).paddingBottom) || 0) - had + room}px` : '';
+    box.dataset.room = room;
+  }
+  return el.scrollHeight - view;
+}
+export function clearRoom(box) {
+  if (!box?.dataset.room) return;
+  box.style.paddingBottom = '';
+  delete box.dataset.room;
+}
+
 // The gaps, and how wide one between two lines of music is on this PDF: the
 // narrower ones, from a staff to its words or a chord to its lyric, don't
 // count unless there is nothing better.
@@ -98,7 +158,7 @@ function gapsOf(bands) {
     gaps.push({ from: a.bottom, to: b.top, size: b.top - a.bottom, turn: a.page !== b.page });
   }
   const inside = gaps.filter(g => !g.turn).map(g => g.size).sort((x, y) => x - y);
-  return { gaps, wide: inside.length ? inside[Math.floor(inside.length * 0.8)] : 0 };
+  return { gaps, wide: inside.length ? inside[Math.floor((inside.length - 1) * 0.8)] : 0 };
 }
 
 // Whole pixels, as the browser scrolls, so going back finds the same places.
@@ -115,9 +175,24 @@ function lastGood(offered) {
  * The next stop down from `at`, or 'end' when the last line is already on
  * screen, or null when there's no clear gap (the caller moves its usual
  * distance). `view` is the height of the screen, `reach` how far down it a press
- * may go (all of it, three quarters, half), `max` the furthest it scrolls.
+ * may go (all of it, three quarters, half), `max` the furthest it scrolls,
+ * `marks` the stops set by hand (marksIn).
  */
-export function nextStop(bands, { at, view, reach = view, max }) {
+export function nextStop(bands, how) {
+  const { at, view, max, marks = [] } = how;
+  // A stop set by hand comes before any of Cue's own, however near it is, unless
+  // something above it hasn't been shown whole yet, as on a smaller screen: then
+  // Cue's stops, up to it.
+  const mark = marks.find(m => m > at + 2);
+  if (mark === undefined || mark > max) return ownStop(bands, how);
+  const unseen = bands?.some(b => b.top < mark - 1 && b.bottom > at + view * 1.02);
+  if (!unseen) return mark;
+  const own = ownStop(bands, how);
+  if (own === null) return at + view * 0.9 < mark ? null : mark;
+  return own === 'end' ? mark : Math.min(own, mark);
+}
+
+function ownStop(bands, { at, view, reach = view, max }) {
   if (!bands?.length) return null;
   const last = bands[bands.length - 1].bottom;
   if (last <= at + view + 1 || at >= max - 1) return 'end';
@@ -170,14 +245,15 @@ function partStop(bands, gaps, { at, view, reach, max, last }) {
 /**
  * The stop before `at`: back through the places Next stops at from the top, so
  * Previous lands where you were. `step` is the usual distance, for the places
- * with no clear gap. Null when there's nothing to go by.
+ * with no clear gap, `start` where the song begins (pageStart). Null when
+ * there's nothing to go by.
  */
-export function previousStop(bands, { at, view, reach = view, max, step = reach }) {
+export function previousStop(bands, { at, view, reach = view, max, step = reach, marks, start = 0 }) {
   if (!bands?.length) return null;
-  const stops = [0];
+  const stops = [start];
   for (;;) {
     const here = stops[stops.length - 1];
-    const next = nextStop(bands, { at: here, view, reach, max }) ?? Math.min(max, here + step);
+    const next = nextStop(bands, { at: here, view, reach, max, marks }) ?? Math.min(max, here + step);
     if (next !== 'end' && Math.abs(next - at) <= 2) return here;    // on a stop itself
     if (next === 'end' || next >= at - 2 || next <= here) break;
     stops.push(next);

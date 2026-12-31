@@ -336,7 +336,7 @@ const KNOWN_SONG_FIELDS = new Set([
 let _lastWrite = 0;
 export const lastWriteAt = () => _lastWrite;
 
-export async function saveSong({ id, metadata, text, chordStyle, previewMode, diagramScale, chordPrefs, displayKey, createdAt: givenCreatedAt, updatedAt: givenUpdatedAt, copiedFrom, type, pedalActive, pdf, fullPage, embed, condensed, source, bookId, moreBooks, mine, pdfRotate, pdfPageTurns }) {
+export async function saveSong({ id, metadata, text, chordStyle, previewMode, diagramScale, chordPrefs, displayKey, createdAt: givenCreatedAt, updatedAt: givenUpdatedAt, copiedFrom, type, pedalActive, pdf, fullPage, embed, condensed, source, bookId, moreBooks, mine, pdfRotate, pdfPageTurns, pdfStops }) {
   const d = await getDB();
   _lastWrite = Date.now();
   const songId = id || crypto.randomUUID();
@@ -377,6 +377,8 @@ export async function saveSong({ id, metadata, text, chordStyle, previewMode, di
   if (pdfRotate    !== undefined) entry.pdfRotate    = pdfRotate;
   // Turns for single pages, on top of that (pageTurns.js). Carried the same way.
   if (pdfPageTurns !== undefined) entry.pdfPageTurns = pdfPageTurns;
+  // Where the pedal stops on its pages, set by hand (pageStops.js). The same.
+  if (pdfStops     !== undefined) entry.pdfStops     = pdfStops;
   if (chordStyle   !== undefined) entry.chordStyle   = chordStyle;
   if (previewMode  !== undefined) entry.previewMode  = previewMode;
   if (diagramScale !== undefined) entry.diagramScale = diagramScale;

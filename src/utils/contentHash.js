@@ -7,6 +7,7 @@
 // Shared between SharedSetView (which writes the baseline) and LibraryView (which
 // reads it) so both compute an identical hash — they MUST agree byte-for-byte.
 import { cleanPageTurns, hasPageTurns } from './pageTurns.js';
+import { cleanStops, stopCount } from './pageStops.js';
 
 export function contentSig(song) {
   const m = song?.metadata || {};
@@ -19,6 +20,7 @@ export function contentSig(song) {
     // hash (and its copies' baselines keep matching).
     ...(song?.pdfRotate ? { rot: song.pdfRotate } : {}),
     ...(hasPageTurns(song?.pdfPageTurns) ? { pageRot: cleanPageTurns(song.pdfPageTurns) } : {}),
+    ...(stopCount(song?.pdfStops) ? { stops: cleanStops(song.pdfStops) } : {}),
   });
 }
 
@@ -57,6 +59,7 @@ const SIG_FIELDS = [
   ['the chord diagrams',   (s) => String(!!s?.embed)],
   ['the song type',        (s) => s?.type || 'text'],
   ['which way up the PDF is', (s) => `${s?.pdfRotate || 0} ${JSON.stringify(cleanPageTurns(s?.pdfPageTurns))}`],
+  ['the page stops',       (s) => JSON.stringify(cleanStops(s?.pdfStops))],
 ];
 
 export function contentDiffFields(a, b) {

@@ -2743,6 +2743,7 @@ export default function LibraryView({ songs, sets, books = [], onNewSong, onOpen
       pdf: song.pdf,
       pdfRotate: song.pdfRotate,
       pdfPageTurns: song.pdfPageTurns,
+      pdfStops: song.pdfStops,
     });
     // A pdf song's bytes live in a separate local store — copy them to the new id
     // so the duplicate renders. (Stage 1a: purely local.)

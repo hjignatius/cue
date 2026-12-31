@@ -34,7 +34,7 @@ import { usePrefs, PRESENT_NO_FADE } from '../context/PrefsContext.jsx';
 import { useIsNarrow } from '../hooks/useIsNarrow.js';
 import { isPdfSong } from '../utils/songType.js';
 import { pdfTurn } from '../utils/pdfTurn.js';
-import { bandsIn, nextStop, previousStop } from '../utils/pdfStops.js';
+import { bandsIn, nextStop, previousStop, pageStart, marksIn, makeRoom, clearRoom } from '../utils/pdfStops.js';
 import { songBodyWidthChars, songHeaderWidthChars } from '../utils/songWidth.js';
 import { mmss } from '../utils/duration.js';
 
@@ -958,6 +958,19 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   const onSheetTouchStart = useCallback(() => { if (followingRef.current) peekNowRef.current(); else takeOverFromGlide(); }, [takeOverFromGlide]);
   const onSheetTouchMove = useCallback(() => { if (followingRef.current && !peekNowRef.current()) nudge(); }, [nudge]);
   const sheetHandlers = { onWheel: onSheetWheel, onTouchStart: onSheetTouchStart, onTouchMove: onSheetTouchMove };
+  // A PDF paged by the screen, but not in Page mode, starts at what is printed
+  // too, once its first page is up, unless it has been moved by then.
+  const pdfStartedAt = useRef(0);
+  const pdfStackDrawn = (n) => {
+    const el = scrollRef.current;
+    if (n !== 1 || !el || !advancesWithinSong || followingRef.current) return;
+    // Drawn again at another width, as when the chord panel opens: still there.
+    if (el.scrollTop >= 1 && Math.abs(el.scrollTop - pdfStartedAt.current) > 2) return;
+    el.scrollTop = pageStart(el);
+    pdfStartedAt.current = el.scrollTop;
+  };
+  // The room a PDF was given below (makeRoom) is that song's.
+  useEffect(() => { clearRoom(scrollRef.current); }, [index, mode, advancesWithinSong]);
   // A song change resets the destination and cancels any glide — the new song
   // loads at its top (an instant cut). PDF paging resets to page 1.
   useEffect(() => {
@@ -987,8 +1000,19 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   const pageStep = useCallback((dir) => {
     const el = scrollRef.current;
     if (!el) return;
-    const maxScroll = el.scrollHeight - el.clientHeight;
     const overlap   = Math.round(fontPx * 2.5); // ~2 lines kept on screen
+    // Full page keeps a ~2-line overlap; a fractional page moves that share of
+    // the viewport (its larger overlap already keeps plenty of context).
+    const amount    = pageFraction == null || mode === 'page'
+      ? Math.max(1, el.clientHeight - overlap)
+      : Math.max(1, Math.round(el.clientHeight * pageFraction));
+    // Where the press goes from `from`. A PDF stops between two lines of music, or
+    // where the song says (pdfStops.js), and is at its end once its last line
+    // shows. Everything else, and a PDF still being drawn or with no clear gap,
+    // moves the usual amount.
+    const bands = songIsPdf ? bandsIn(el) : null;
+    const how = bands && { reach: el.clientHeight * (pageFraction ?? 1), step: amount, start: pageStart(el), marks: marksIn(el, song?.pdfStops) };
+    const maxScroll = bands ? makeRoom(el, el, bands, how) : el.scrollHeight - el.clientHeight;
     // On a Full Page song the last line on screen is the end: the blank space
     // below it isn't a page, so a song that fits goes straight to the next.
     const end = mode === 'page' ? maxScroll - BELOW_LAST_LINE_PX : maxScroll - 1;
@@ -996,16 +1020,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       goTo(index - 1);
       if (mode === 'page' && previousToLast) pdfLastPageOf.current = songs[index - 1]?.id ?? null;
     };
-    // Full page keeps a ~2-line overlap; a fractional page moves that share of
-    // the viewport (its larger overlap already keeps plenty of context).
-    const amount    = pageFraction == null || mode === 'page'
-      ? Math.max(1, el.clientHeight - overlap)
-      : Math.max(1, Math.round(el.clientHeight * pageFraction));
-    // Where the press goes from `from`. A PDF stops between two lines of music
-    // (pdfStops.js), and is at its end once its last line shows. Everything else,
-    // and a PDF still being drawn or with no clear gap, moves the usual amount.
-    const bands = songIsPdf ? bandsIn(el) : null;
-    const where = (from) => ({ at: from, view: el.clientHeight, reach: el.clientHeight * (pageFraction ?? 1), max: maxScroll, step: amount });
+    const where = (from) => ({ ...how, at: from, view: el.clientHeight, max: maxScroll });
     // What would be left over for a press of its own, a line or two at the end of
     // the song or its top, goes with this one, if all of it is on screen now.
     const whole = (left) => (left <= el.clientHeight && left - amount < el.clientHeight * 0.15 ? left : Math.min(left, amount));
@@ -1013,6 +1028,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       const stop = nextStop(bands, where(from));
       return stop === 'end' || from >= end ? null : stop ?? from + whole(maxScroll - from);
     };
+    const top = how ? Math.min(how.start, maxScroll) : 0;
     const up = (from) => previousStop(bands, where(from)) ?? from - whole(from);
 
     if (glideMs <= 0) {
@@ -1022,7 +1038,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
         if (target !== null) el.scrollTop = target;
         else if (index < total - 1) goTo(index + 1);
       } else {
-        if (el.scrollTop > 0) el.scrollTop = up(el.scrollTop);
+        if (el.scrollTop > top) el.scrollTop = up(el.scrollTop);
         else if (index > 0) back();
       }
       return;
@@ -1042,7 +1058,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
         armPagingIdleReset();
       }
     } else {
-      if (base <= 0) {
+      if (base <= top) {
         if (index > 0) { cancelAnimationFrame(pageAnimRef.current); pagingTargetRef.current = null; back(); }
       } else {
         const target = up(base);
@@ -1051,7 +1067,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
         armPagingIdleReset();
       }
     }
-  }, [glideMs, pageFraction, fontPx, index, total, songs, songIsPdf, mode, previousToLast, goTo, animatePageTo, armPagingIdleReset]);
+  }, [glideMs, pageFraction, fontPx, index, total, songs, songIsPdf, mode, previousToLast, goTo, animatePageTo, armPagingIdleReset, song?.pdfStops]);
 
   // Back into a Full Page chart with Previous set to the last page: its last
   // screen. A PDF does this once it knows its pages (pdfReady), and a scrolling
@@ -1081,6 +1097,13 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
   // skip the song. An iPad takes long enough for this to matter. The wait has a
   // limit, so a PDF that never finishes opening can't leave the button dead.
   // Previous to the top needs no wait: a song that has just opened is on page 1.
+  // What the page on screen in a Full Page PDF is paged by (pdfStops.js).
+  const pdfHow = useCallback((el) => {
+    const bands = bandsIn(el);
+    const how = { step: Math.round(el.clientHeight * 0.9), start: pageStart(el), marks: marksIn(el, song?.pdfStops) };
+    return { ...how, bands, max: makeRoom(el, el.firstElementChild, bands, how) };
+  }, [song?.pdfStops]);
+
   // One screenful within the page of a Full Page PDF, to a clean stop
   // (pdfStops.js). False when there is no more of the page that way, or it is
   // shown whole: the caller then turns it. A press made while the page is being
@@ -1092,19 +1115,19 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       if (pdfPresses.current.length < 5) pdfPresses.current.push({ dir, tap });
       return true;
     }
-    const view = el.clientHeight, max = el.scrollHeight - view, step = Math.round(view * 0.9);
+    const { bands, max, ...how } = pdfHow(el), view = el.clientHeight;
     const from = pagingTargetRef.current ?? el.scrollTop;
-    if (max <= 1 || (dir < 0 && from <= 0) || (dir > 0 && from >= max - 1)) return false;
-    const bands = bandsIn(el), where = { at: from, view, max, step };
+    if (max <= 1 || (dir < 0 && from <= how.start) || (dir > 0 && from >= max - 1)) return false;
+    const where = { ...how, at: from, view, max };
     const stop = dir > 0 ? nextStop(bands, where) : previousStop(bands, where);
     if (stop === 'end') return false;
-    const target = stop ?? Math.max(0, Math.min(max, from + dir * step));
+    const target = stop ?? Math.max(0, Math.min(max, from + dir * how.step));
     if (glideMs <= 0) { el.scrollTop = target; return true; }
     pagingTargetRef.current = target;
     animatePageTo(el, target);
     armPagingIdleReset();
     return true;
-  }, [glideMs, animatePageTo, armPagingIdleReset]);
+  }, [glideMs, animatePageTo, armPagingIdleReset, pdfHow]);
 
   const pdfAdvance = useCallback((dir) => {
     if ((dir > 0 || previousToLast) && pdfCount === null && performance.now() - pdfOpenedAt.current < PDF_OPEN_WAIT_MS) {
@@ -1136,13 +1159,14 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
     const el = scrollRef.current;
     const max = el ? el.scrollHeight - el.clientHeight : 0;
     if (n && pdfLandEnd.current && max > 1) {
-      el.scrollTop = previousStop(bandsIn(el), { at: Infinity, view: el.clientHeight, max, step: Math.round(el.clientHeight * 0.9) }) ?? max;
+      const { bands, max: furthest, ...how } = pdfHow(el);
+      el.scrollTop = previousStop(bands, { ...how, at: Infinity, view: el.clientHeight, max: furthest }) ?? furthest;
     }
     pdfLandEnd.current = false;
     pdfDrawing.current = 0;
     setPdfBig(max > 1);
     setPdfDrawn(t => t + 1);
-  }, []);
+  }, [pdfHow]);
 
   // PDF tap zones: pure page turn for manual reading — clamp at the ends (tapping
   // never jumps you into another song; the ◀/▶ buttons or the pedal do that).
@@ -1917,7 +1941,7 @@ export default function PresentationView({ songs, startIndex = 0, onExit, onEdit
       {songIsPdf && mode === 'scroll' && (
         <div ref={scrollRef} onTouchStart={onSheetTouchStart} onTouchMove={onSheetTouchMove} onWheel={onSheetWheel} className={`absolute inset-0 ${following && !canPeek ? 'overflow-y-hidden' : 'overflow-y-auto'} px-4 md:px-8 py-4`}>
           <div className="relative">
-            <PdfPageStack songId={song?.id} turn={song?.pdfRotate} pageTurns={song?.pdfPageTurns} onReady={setPdfCount} semitones={semitones} useFlats={useFlats} onChords={onPdfChords} chordShapes={pdfChordShapes} dark={dark} />
+            <PdfPageStack songId={song?.id} turn={song?.pdfRotate} pageTurns={song?.pdfPageTurns} onReady={setPdfCount} onDrawn={pdfStackDrawn} semitones={semitones} useFlats={useFlats} onChords={onPdfChords} chordShapes={pdfChordShapes} dark={dark} />
             {song?.id && !inkOff && (
               <PdfAnnotationCanvas key={`pdf-${song.id}`} songId={song.id} annotating={annotating} dark={dark} onCleared={stopAnnotating} />
             )}

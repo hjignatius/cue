@@ -3,6 +3,7 @@ import { FileWarning, RotateCw } from 'lucide-react';
 import { pageRotation } from '../utils/pdfjs.js';
 import { pageLinks } from '../utils/pdfLinks.js';
 import PdfLinkLayer from './PdfLinkLayer.jsx';
+import PdfStopLines from './PdfStopLines.jsx';
 import { pageTurn } from '../utils/pageTurns.js';
 import { readBands, forgetBands } from '../utils/pdfStops.js';
 import { loadPdfBlob } from '../utils/storage.js';
@@ -25,13 +26,16 @@ import { useAuth } from '../context/AuthContext.jsx';
 // `onTurnPage(n)` is the editor's: it puts a rotate button on each page of a PDF
 // with more than one. A PDF with one has the Rotate above it, which does the same.
 //
+// `onStops` is the editor's too, given while the song's page stops (`stops`,
+// pageStops.js) are being set. `onDrawn(n)` says page n is on screen.
+//
 // `semitones` shows the page in another key: its printed chords are covered and
 // drawn again, moved, and its printed chord diagrams hidden (pdfChordPaint.js).
 // `chordShapes` ({ shapeOf, strings, key }) says which shapes to draw where a
 // page's chords are only diagrams, which are drawn again in the new key.
 // `onChords(names)` reports the chords Cue found to move, none for a scan, once
 // the document has opened.
-export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pageTurns, onTurnPage, onReady, semitones = 0, useFlats = false, onChords, chordShapes, dark }) {
+export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pageTurns, onTurnPage, onReady, onDrawn, stops, onStops, semitones = 0, useFlats = false, onChords, chordShapes, dark }) {
   const { user } = useAuth();
   const wrapRef = useRef(null);
   const docRef  = useRef(null);
@@ -140,6 +144,7 @@ export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pag
           await paintTransposed(page, ctx, viewport, semitones, useFlats, chordShapes);
           drawnRef.current.set(n, drawing);
           readBands(canvas);     // where the pedal may stop
+          onDrawn?.(n);
           const found = await pageLinks(doc, page, viewport);
           if (!cancelled) setLinks(prev => (found.length || prev[n] ? { ...prev, [n]: found } : prev));
         } catch (err) {
@@ -193,7 +198,8 @@ export default function PdfPageStack({ songId, blob: blobOverride, turn = 0, pag
           <div key={n} className="relative max-w-full">
             <canvas data-page={n} className="block max-w-full shadow-sm" />
             <PdfLinkLayer links={links[n]} onGoPage={goPage} />
-            {onTurnPage && numPages > 1 && <button
+            {onStops && <PdfStopLines page={n} stops={stops} onChange={onStops} />}
+            {onTurnPage && !onStops && numPages > 1 && <button
               type="button"
               onClick={() => onTurnPage(n)}
               title={`Turn page ${n} a quarter turn clockwise`}

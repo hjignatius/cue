@@ -103,6 +103,7 @@ export async function applyPulledSet({ set, songs }, localSongIds, userId) {
       pdf: c.pdf,
       pdfRotate: c.pdfRotate,
       pdfPageTurns: c.pdfPageTurns,
+      pdfStops: c.pdfStops,
       createdAt: toIsoTs(row.created_at),
       updatedAt: toIsoTs(row.updated_at),
     });
