@@ -3,6 +3,12 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.2.10 — 2026-12-31
+
+- **Panel size now sets the blue button too.** In Present settings, 80% makes
+  the small blue button with the dial or wrench and Scroll / Pause smaller, along
+  with the panel it opens.
+
 ## v2.2.9 — 2026-12-30
 
 - **The editor says when a song has no YouTube link.** Once a song has a title
