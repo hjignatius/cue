@@ -10,11 +10,17 @@
 // pictures, video or sound, which is what keeps the camera out of it. Android
 // calls a file it doesn't know (.cho, .onsong) application/octet-stream, so
 // those are still offered.
-const isAndroid = (ua) => /Android/i.test(ua || '');
+//
+// Chrome on the bigger Android tablets asks for desktop sites, and then says it
+// is a Linux computer, with no "Android" anywhere (the same tablet, 2026-12-31).
+// The touch screen gives it away. A Linux laptop with one is asked this way too,
+// which does it no harm.
+const isAndroid = ({ userAgent = '', maxTouchPoints = 0 }) =>
+  /Android/i.test(userAgent) || (/X11; Linux/i.test(userAgent) && maxTouchPoints > 0);
 const ANDROID_TYPES = 'application/*,text/*';
 
 export function pickFiles(onFiles, win = window) {
-  const android = isAndroid(win.navigator.userAgent);
+  const android = isAndroid(win.navigator);
   if (android && win.showOpenFilePicker) {
     return win.showOpenFilePicker({ multiple: true })
       .then(handles => Promise.all(handles.map(h => h.getFile())))

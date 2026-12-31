@@ -13,15 +13,16 @@ function check(label, got, want) {
 }
 
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36';
+const TABLET = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';   // Android, asking for desktop sites
 const IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/27.0 Safari/605.1.15';
 const MAC_CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36';
 
 // A stand-in browser. `picker` is what showOpenFilePicker does, if it has one.
-function browser(userAgent, picker) {
+function browser(userAgent, picker, maxTouchPoints = 0) {
   const seen = { inputs: [], asked: [] };
   const body = [];
   const win = {
-    navigator: { userAgent },
+    navigator: { userAgent, maxTouchPoints },
     document: {
       createElement() {
         const el = { style: {}, remove() { const i = body.indexOf(el); if (i >= 0) body.splice(i, 1); }, click() { seen.attached = body.includes(el); } };
@@ -71,8 +72,17 @@ const names = (files) => files.map(f => f.name);
   pickFiles(() => {}, win);
   check('older android: no pictures, video or sound', seen.inputs[0].accept, 'application/*,text/*');
 }
-for (const [label, ua, picker] of [['ipad', IPAD, null], ['mac chrome', MAC_CHROME, async () => [handle('x')]]]) {
-  const { win, seen, body } = browser(ua, picker);
+{ // a tablet that says it is a Linux computer
+  const { win, seen } = browser(TABLET, async () => [handle('a.pdf')], 10);
+  let got = null;
+  await pickFiles(f => { got = names(f); }, win);
+  check('tablet as desktop: the file list, no input', [got, seen.inputs.length], [['a.pdf'], 0]);
+  const older = browser(TABLET, null, 10);
+  pickFiles(() => {}, older.win);
+  check('tablet as desktop, no picker: no camera', older.seen.inputs[0].accept, 'application/*,text/*');
+}
+for (const [label, ua, picker, touch] of [['linux, no touch', TABLET, async () => [handle('x')]], ['ipad', IPAD, null, 5], ['mac chrome', MAC_CHROME, async () => [handle('x')]]]) {
+  const { win, seen, body } = browser(ua, picker, touch);
   let got = null;
   pickFiles(f => { got = names(f); }, win);
   const [input] = seen.inputs;
