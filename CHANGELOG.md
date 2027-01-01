@@ -3,6 +3,15 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.2.15 — 2027-01-01
+
+- **Import a ZIP of songs.** Tap **Import** and pick a ZIP: one Cue exported,
+  one from another app that uses ChordPro, or your own folder of charts. Cue
+  looks in every folder inside and brings in each song. It asks once whether to
+  keep them as a book and what to do about songs you already have, and tells you
+  if anything in the ZIP wasn't a song.
+- Cue now carries the license notice for Lyric-app, the project it began from.
+
 ## v2.2.14 — 2027-01-01
 
 - **Imported sets come out newest first,** as they were in SongbookPro or OnSong.
