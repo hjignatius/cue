@@ -224,3 +224,9 @@ npm run dev       # start dev server
 npm run build     # production build → dist/
 vercel --prod     # deploy to production
 ```
+
+---
+
+## Credits
+
+Cue began as a fork of [Lyric-app](https://github.com/mwazl/Lyric-app) by mwazl. The parts that remain are used under the MIT License; its copyright and permission notice is in [third-party-notices.txt](public/third-party-notices.txt), which also ships with the app. That license covers those parts only, not the rest of Cue.
