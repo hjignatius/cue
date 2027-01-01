@@ -103,6 +103,7 @@ All export functions read fresh data from IndexedDB at export time, so recently 
 - **PDF** (`.pdf`) — read before it comes in: a chord chart can be loaded as text or kept as a page, and a songbook gets a report and a page picker to split it into songs. Artist, YouTube link, capo and a printed key ("Key: G") are filled in
 - **MobileSheets set list** (`.msf`) — the set and its songs. Snippets come in as only their own pages; chord charts and whole songbooks ask, as a PDF does
 - **OnSong** (`.onsong`, `.backup`) — a song, a set, or a library backup whose sets and books you choose from. Reads the backup's SQLite database itself (`sqliteRead.js`); keeps each song's written key and shows the key OnSong had it in
+- **SongbookPro** (`.sbp`, `.sbpbackup`) — a shared set, or a library backup whose sets you choose from. Chords are shown over the words; drawings don't come across, so the songs that had them go in a set named *Had drawings in SongbookPro*
 - Multi-file import: select multiple files at once; each is processed in turn
 
 ### AI Assistant (optional, bring-your-own-key)
@@ -117,8 +118,8 @@ Opt-in Claude-powered helpers, gated on a user-supplied Anthropic API key saved 
 ### Supporting Cue and suggestions
 - A card at the foot of Settings has a **Support Cue** button, which opens PayPal in the browser, and a **Send a suggestion** button, which starts an email to usecueapp@gmail.com. Each also has a QR code to scan with a phone. Cue takes no payment, runs no payment code and stores nothing — both are outbound links and nothing more.
 
-### Onboarding Tour
-A 7-step spotlight tour runs on first launch, covering the library, import, sets, setlist, and editor features. Dismissed once and never shown again (stored in `localStorage`).
+### Welcome and Cue University
+The first time Cue opens, a welcome window offers the Getting Started video, the Make It an App video (unless Cue is already installed) and **Cue University**, the list of narrated videos. It shows once (remembered in `localStorage`); the graduation cap in the Library header opens the videos at any time.
 
 ---
 
