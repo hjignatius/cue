@@ -3,6 +3,17 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.2.14 — 2027-01-01
+
+- **Imported sets come out newest first,** as they were in SongbookPro or OnSong.
+  They could land in the Sets list in a mixed order. Sets you have already
+  imported stay as they are.
+- **New Getting Started video.** It shows how to make a pedal page through a
+  song, and what Import can bring in.
+- **New Bringing Songs into Cue video,** with SongbookPro and OnSong added.
+- The manual is up to date with Page mode, Google Drive Sync and the welcome
+  window.
+
 ## v2.2.13 — 2027-01-01
 
 - **No more flash as Cue opens** with Google Drive Sync on. The Library could
