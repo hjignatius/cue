@@ -395,7 +395,7 @@ function manualHTML() {
   <li><code>.onsong</code> and <code>.backup</code> — a song, a set or a whole library from OnSong (see <em>Importing from OnSong</em> below)</li>
   <li><code>.sbp</code> and <code>.sbpbackup</code> — a set or a whole library from SongbookPro (see <em>Importing from SongbookPro</em> below)</li>
 </ul>
-<p><strong>Watch it:</strong> a 10-minute <a href="${IMPORTING_VIDEO}" target="_blank" rel="noopener noreferrer">video on bringing songs into Cue</a> (${IMPORTING_VIDEO.replace(/^https:\/\//, '')}) shows each of these, pasting a song into New Song, a songbook PDF going through the page picker, and a set from MobileSheets.</p>
+<p><strong>Watch it:</strong> an 11-minute <a href="${IMPORTING_VIDEO}" target="_blank" rel="noopener noreferrer">video on bringing songs into Cue</a> (${IMPORTING_VIDEO.replace(/^https:\/\//, '')}) shows each of these, pasting a song into New Song, a songbook PDF going through the page picker, a set from MobileSheets, and backups from SongbookPro and OnSong.</p>
 <p>When importing a JSON set bundle, Cue brings in the set and all its songs in a single step.</p>
 <p>You can select multiple files in the picker and Cue imports them all in sequence.</p>
 <p><strong>The title.</strong> A ChordPro file names its song with a <code>{title:}</code> line, and fills in the artist and key the same way. A file with no title line, such as a plain text chart, is named after the file: <em>Red River Valley.txt</em> comes in as <em>Red River Valley</em>. Change it in the editor if you like.</p>
