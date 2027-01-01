@@ -20,6 +20,7 @@ import { addToBookPlan, bookName } from './utils/books.js';
 import { asSounding } from './utils/printedCapo.js';
 import { parseCho, titleFromFileName, mergeCustomChords, replaceCustomChords, restoreChordLibraries } from './utils/fileIO.js';
 import { pickFiles } from './utils/pickFiles.js';
+import { openZips } from './utils/zipImport.js';
 import { loadAnnotatedSongIds, restoreAnnotations, importInk, sameSheet, inkFor } from './utils/annotations.js';
 import { restoreSavedShares } from './utils/sharedBookmarks.js';
 import { CHORD_LIBRARIES } from './data/chordLibraries.js';
@@ -783,7 +784,9 @@ export default function App() {
   const toBook = (bookId, book) => (bookId ? ` to the book “${book.name}”` : '');
 
   function handleImport() {
-    pickFiles(async (files) => {
+    pickFiles(async (picked) => {
+      // A ZIP of songs is opened first, and its songs go in as if picked themselves.
+      const { files, zips, notes } = await openZips(picked);
       let lastImportedSong = null;
 
       // The song fields a BUNDLE (.json song/set file) carries. Deliberately not
@@ -835,11 +838,16 @@ export default function App() {
 
       // Several song files (.cho / .txt) at once are a group of songs, asked
       // about as a book like any other; each still asks about its own duplicate.
+      // Out of a ZIP there can be hundreds, so there it is asked once for all of
+      // them, as it is for a songs .json.
       const textFiles = files.filter(f => !isPdf(f) && !/\.(json|html?|ms[fsb])$/i.test(f.name) && !isOnSongBackup(f.name) && !isSongbookPro(f.name));
       let textBookId = null, textCancelled = false;
+      let textBook = null, textMode = null, textAdded = 0, textSkipped = 0;
       if (textFiles.length > 1) {
-        const { mode, book } = await askSetsImportMode(`Import ${textFiles.length} songs`, 'Imported songs', false);
+        const { mode, book } = await askSetsImportMode(`Import ${textFiles.length} songs`, zips.length === 1 ? bookName(zips[0].replace(/\.zip$/i, '')) : 'Imported songs', zips.length > 0);
         textCancelled = mode === 'cancel';
+        textMode = mode;
+        textBook = book;
         if (book && !textCancelled) textBookId = await makeBook(book);
       }
 
@@ -1185,7 +1193,8 @@ export default function App() {
           if (!metadata.title) metadata.title = titleFromFileName(file.name);
           const existing = songs.find(s => normalizeTitle(s.metadata?.title) === normalizeTitle(metadata?.title));
           let importId = null;
-          if (existing) {
+          if (existing && textMode === 'skip') { textSkipped++; continue; }
+          if (existing && textMode !== 'allow') {
             const choice = await askConflict(metadata?.title || 'Untitled');
             if (choice === 'cancel') continue;
             if (choice === 'overwrite') importId = existing.id;
@@ -1193,8 +1202,14 @@ export default function App() {
           // A song you chose to overwrite keeps the place it already had.
           const id = await saveSong({ id: importId, metadata, text, ...rest, ...(importId ? {} : inBook(textBookId)) });
           lastImportedSong = { id, metadata, text };
+          textAdded++;
         }
       }
+
+      if (zips.length && textFiles.length > 1 && !textCancelled) {
+        notes.unshift(`Songs imported.\n${textAdded} added${toBook(textBookId, textBook)}${textSkipped ? `, ${textSkipped} skipped (already in library)` : ''}`);
+      }
+      if (notes.length) alert(notes.join('\n\n'));
 
       await refresh();
       // Ink and Shared with me live outside the song list refresh() reloads.

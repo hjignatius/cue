@@ -104,6 +104,7 @@ All export functions read fresh data from IndexedDB at export time, so recently 
 - **MobileSheets set list** (`.msf`) — the set and its songs. Snippets come in as only their own pages; chord charts and whole songbooks ask, as a PDF does
 - **OnSong** (`.onsong`, `.backup`) — a song, a set, or a library backup whose sets and books you choose from. Reads the backup's SQLite database itself (`sqliteRead.js`); keeps each song's written key and shows the key OnSong had it in
 - **SongbookPro** (`.sbp`, `.sbpbackup`) — a shared set, or a library backup whose sets you choose from. Chords are shown over the words; drawings don't come across, so the songs that had them go in a set named *Had drawings in SongbookPro*
+- **ZIP** (`.zip`) — songs of any kind above, in any folder, such as Cue's own ZIP export. Opened first (`zipImport.js`), then each goes in as if picked itself; asks about a book and duplicates once. An OnSong backup named `.zip` is still read as one
 - Multi-file import: select multiple files at once; each is processed in turn
 
 ### AI Assistant (optional, bring-your-own-key)

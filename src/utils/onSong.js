@@ -26,7 +26,7 @@ import { KEY_NAMES, capoFrets, semitonesBetween, transposeKey } from './transpos
 export const isOnSong = (name = '') => /\.onsong$/i.test(name);
 export const isOnSongBackup = (name = '') => /\.(?:backup|archive|onsongarchive|onsongbackup|zip)$/i.test(name);
 
-const LIBRARY = 'OnSong.sqlite3';
+export const LIBRARY = 'OnSong.sqlite3';
 const keyOf = (v) => { const k = String(v ?? '').trim(); return KEY_NAMES.includes(k) ? k : ''; };
 const tempoOf = (v) => { const n = Math.round(parseFloat(v)); return n > 0 && n < 1000 ? String(n) : ''; };
 

@@ -394,10 +394,12 @@ function manualHTML() {
   <li><code>.msf</code> — a set list exported from MobileSheets (see <em>Importing from MobileSheets</em> below)</li>
   <li><code>.onsong</code> and <code>.backup</code> — a song, a set or a whole library from OnSong (see <em>Importing from OnSong</em> below)</li>
   <li><code>.sbp</code> and <code>.sbpbackup</code> — a set or a whole library from SongbookPro (see <em>Importing from SongbookPro</em> below)</li>
+  <li><code>.zip</code> — many songs in one file, such as the ZIP Cue itself exports or a zipped folder of charts</li>
 </ul>
 <p><strong>Watch it:</strong> an 11-minute <a href="${IMPORTING_VIDEO}" target="_blank" rel="noopener noreferrer">video on bringing songs into Cue</a> (${IMPORTING_VIDEO.replace(/^https:\/\//, '')}) shows each of these, pasting a song into New Song, a songbook PDF going through the page picker, a set from MobileSheets, and backups from SongbookPro and OnSong.</p>
 <p>When importing a JSON set bundle, Cue brings in the set and all its songs in a single step.</p>
 <p>You can select multiple files in the picker and Cue imports them all in sequence.</p>
+<p><strong>A ZIP of songs.</strong> Many apps that use ChordPro can save or share their songs as files, and a ZIP is the easy way to move a lot of them. Cue opens it, looks in every folder inside, and brings in each song as if you had picked it yourself. It first asks whether to keep the songs as a book, named after the ZIP, and what to do about songs you already have. Anything in the ZIP that isn't a song, such as a picture or a recording, is left out, and Cue tells you how many there were. A ZIP locked with a password has to be unzipped first.</p>
 <p><strong>The title.</strong> A ChordPro file names its song with a <code>{title:}</code> line, and fills in the artist and key the same way. A file with no title line, such as a plain text chart, is named after the file: <em>Red River Valley.txt</em> comes in as <em>Red River Valley</em>. Change it in the editor if you like.</p>
 <h3>Conflict Detection</h3>
 <p>When importing a single song whose title matches one already in your library, Cue pauses and asks what to do:</p>
@@ -406,7 +408,7 @@ function manualHTML() {
   <li><strong>Import as duplicate</strong> — adds the imported song as a new entry alongside the existing one</li>
   <li><strong>Skip this file</strong> — discards the import and moves on to the next file</li>
 </ul>
-<div class="tip"><strong>Note:</strong> Individual song files (<code>.cho</code>, <code>.txt</code>, single-song JSON) prompt per song. Every <em>bundle</em> — a set, several sets, or a songs-only export — asks once for the whole file instead: <strong>Skip duplicates</strong> (songs already in your library are reused, so a set still gets the right songs and no copies are made) or <strong>Allow duplicates</strong> (everything comes in as new entries). Either way Cue then tells you how many songs it added and how many it reused. Backup files prompt separately with Replace or Merge options. A file made by a <em>newer</em> Cue than the one you are running is not imported: Cue asks you to update first, so nothing in it is quietly lost.</div>
+<div class="tip"><strong>Note:</strong> Individual song files (<code>.cho</code>, <code>.txt</code>, single-song JSON) prompt per song. Every <em>bundle</em> — a set, several sets, a songs-only export, or a ZIP of songs — asks once for the whole file instead: <strong>Skip duplicates</strong> (songs already in your library are reused, so a set still gets the right songs and no copies are made) or <strong>Allow duplicates</strong> (everything comes in as new entries). Either way Cue then tells you how many songs it added and how many it reused. Backup files prompt separately with Replace or Merge options. A file made by a <em>newer</em> Cue than the one you are running is not imported: Cue asks you to update first, so nothing in it is quietly lost.</div>
 
 <h2>Importing from MobileSheets</h2>
 <p>In MobileSheets, export the set list as an <code>.msf</code> file, which has the songs in it. Then tap <strong>Import</strong> in Cue and pick that file. Cue makes the set, in the same order, and its songs. As with any set file, it first asks whether to keep the songs as a book and what to do about songs you already have.</p>
