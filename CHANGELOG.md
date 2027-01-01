@@ -3,6 +3,16 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.2.13 — 2027-01-01
+
+- **No more flash as Cue opens** with Google Drive Sync on. The Library could
+  show, disappear and show again when Cue renewed Google's permission. Cue now
+  does that first.
+- **Dark mode starts dark,** instead of white for an instant.
+- **Google Drive Sync in Settings is tidier.** Its notes about a stuck library
+  show only when there has been trouble in the last day.
+- Security fixes in a package Cue uses to move between its pages.
+
 ## v2.2.12 — 2026-12-31
 
 - **Import from SongbookPro.** Tap **Import** and pick a set it shared (`.sbp`)
