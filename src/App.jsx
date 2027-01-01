@@ -585,8 +585,10 @@ export default function App() {
       // Oldest first, so the newest ends up on top as it was in OnSong.
       const mySets = await loadSets();
       // A millisecond apart: hundreds are saved faster than the clock ticks, and
-      // those with the same time would come out in no order.
-      const start = Date.now() - sets.length;
+      // those with the same time would come out in no order. And after now, not
+      // before: the list goes by the newest thing in a set, so a song saved later
+      // than its set decided the order instead (2027-01-01).
+      const start = Date.now() + 1;
       for (const [i, set] of [...sets].reverse().entries()) {
         const songIds = [...new Set(set.items.map(i => ids.get(i.id)).filter(Boolean))];
         const at = replace ? mySets.findIndex(m => normalizeTitle(m.name) === normalizeTitle(set.name)) : -1;
@@ -601,7 +603,7 @@ export default function App() {
         const songIds = [...new Set(drawn.map(s => ids.get(s.id)).filter(id => id && !inked.has(id)))];
         const old = (await loadSets()).find(m => m.name === drawnSet);
         toMark = songIds.length;
-        if (toMark) await saveSet({ markUsed: false, id: old?.id || null, name: drawnSet, songIds: [...new Set([...(old?.songIds || []), ...songIds])], sortMode: 'alpha' });
+        if (toMark) await saveSet({ markUsed: false, id: old?.id || null, name: drawnSet, songIds: [...new Set([...(old?.songIds || []), ...songIds])], sortMode: 'alpha', updatedAt: new Date(start + sets.length).toISOString(), preserveTimestamps: true });
       }
     } finally { setSongbook(null); setSheetOffer(null); }
 
