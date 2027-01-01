@@ -37,7 +37,7 @@ export function inkPoint({ x: u, y: v }, box, angle = 0) {
 }
 
 // The part of a page a viewer shows: its crop box, inside its paper.
-function shownBox(page) {
+export function shownBox(page) {
   const m = page.getMediaBox(), c = page.getCropBox();
   const x = Math.max(m.x, c.x), y = Math.max(m.y, c.y);
   const width = Math.min(m.x + m.width, c.x + c.width) - x, height = Math.min(m.y + m.height, c.y + c.height) - y;

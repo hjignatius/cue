@@ -4,6 +4,7 @@ import EditorView from './views/EditorView.jsx';
 import PresentationView from './views/PresentationView.jsx';
 import UpdateButton from './components/UpdateButton.jsx';
 import { isMsf, isOtherMobileSheets, readMsf } from './utils/mobileSheets.js';
+import { isForScoreSet, isOtherForScore, openScores, printMarks, readForScoreSet } from './utils/forScore.js';
 import { drawnSongs, isOnSong, isOnSongBackup, keyIn, onSongSet, onSongToCue, readOnSongBackup, readOnSongText, sameSongs, songsOf } from './utils/onSong.js';
 import { chordsOver, isOneSet, isSongbookPro, readSongbookPro, withCapo } from './utils/songbookPro.js';
 import OnSongDialog from './components/OnSongDialog.jsx';
@@ -371,7 +372,7 @@ export default function App() {
     } catch { /* an unreadable text layer — it is a page, then */ }
     if (chart?.copies) return { pick: pages };
     const asPage = { title: info?.title || file.name.replace(/\.pdf$/i, '') || 'Lead Sheet' };
-    if (info?.artist) asPage.artist = info.artist;
+    if (info?.artist || file.saidArtist) asPage.artist = info?.artist || file.saidArtist;
     const choice = await new Promise(resolve => setSheetOffer({ fileName: file.name, chart, title: asPage.title, bookId: lastSheetBook(), resolve }));
     setSheetOffer(null);
     if (choice === 'cancel') return choice;
@@ -625,7 +626,8 @@ export default function App() {
     ].filter(Boolean).join('\n'));
   }
 
-  // A set exported from MobileSheets (.msf, mobileSheets.js): its songs and the
+  // A set exported from MobileSheets (.msf, mobileSheets.js) or forScore (.4ss,
+  // forScore.js, whose markings are printed on the pages): its songs and the
   // set, in its order. A song that is some pages of a book is cut out of it,
   // and the rest of the book is left behind. Asked about like a Cue set file.
   //
@@ -634,18 +636,18 @@ export default function App() {
   // text or kept as the page, and a whole songbook gets the book report and the
   // page picker, or stays one PDF. Closing any of those keeps the PDF.
   // Returns what "Show them" asked to be shown, if it was pressed.
-  async function importMobileSheets(file) {
+  async function importAppSet(file, app, readSet) {
     let sets;
     try {
-      ({ sets } = readMsf(new Uint8Array(await file.arrayBuffer())));
+      ({ sets } = readSet(new Uint8Array(await file.arrayBuffer())));
     } catch (e) {
-      console.error('[mobilesheets]', e);
-      alert(`Cue couldn’t read “${file.name}” as a MobileSheets set.`);
+      console.error(`[${app}]`, e);
+      alert(`Cue couldn’t read “${file.name}” as a ${app} set.`);
       return null;
     }
-    const fallback = file.name.replace(/\.msf$/i, '');
+    const fallback = bookName(file.name.replace(/\.[^.]+$/, ''));
     const nameOf = (set) => set.name || fallback;
-    const { mode, book } = await askSetsImportMode(sets.length > 1 ? 'Import MobileSheets sets' : 'Import MobileSheets set', sets.length === 1 ? nameOf(sets[0]) : fallback);
+    const { mode, book } = await askSetsImportMode(`Import ${app} set${sets.length > 1 ? 's' : ''}`, sets.length === 1 ? nameOf(sets[0]) : fallback);
     if (mode === 'cancel') return null;
 
     const listed = sets.flatMap(set => set.songs);
@@ -653,7 +655,7 @@ export default function App() {
     const sameAs = (s) => `${s.id}|${s.pageText}|${s.title}`;    // in the file twice is one song
     const ids = new Map();       // that → the ids it has in Cue, more than one when a book was split
     const todo = new Map();      // that → what there is to save
-    const missed = [];
+    const missed = [], unmarked = [];
     let reused = 0;
 
     // First every PDF is cut and read, a book opened once and let go before the
@@ -674,6 +676,11 @@ export default function App() {
           if (!s.bytes || s.kind === 'other') { missed.push(s.title); continue; }
           if (s.kind === 'text') { todo.set(same, { s }); continue; }
           try {
+            if (s.marked && !opened) {
+              const printed = await printMarks(s.marked);
+              if (printed.lost) unmarked.push(s.title);
+              s.bytes = printed.bytes;
+            }
             opened ||= await openToCut(s.bytes);
             const pages = s.pages?.filter(p => p <= opened.pageCount);
             const all = !pages?.length || (pages.length === opened.pageCount && pages.every((p, i) => p === i + 1));
@@ -683,7 +690,7 @@ export default function App() {
             try { chart = sheetChart(await extractSheetPages(pdf), name); } catch { /* a page, then */ }
             todo.set(same, { s, pdf, chart, whole: all && opened.pageCount > 1 && !chart, page: all ? 1 : pages[0] });
           } catch (e) {
-            console.error('[mobilesheets]', s.title, e);
+            console.error(`[${app}]`, s.title, e);
             missed.push(s.title);
           }
         }
@@ -719,7 +726,7 @@ export default function App() {
       added++;
     };
     const trySave = async (t) => {
-      try { await save(t); } catch (e) { console.error('[mobilesheets]', t.s.title, e); missed.push(t.s.title); }
+      try { await save(t); } catch (e) { console.error(`[${app}]`, t.s.title, e); missed.push(t.s.title); }
     };
 
     // The set is saved as soon as there is anything in it, and again as each
@@ -768,11 +775,12 @@ export default function App() {
     // Songs the set says it has that weren't found in the file at all.
     const lost = sets.reduce((k, set) => k + Math.max(0, set.declared - set.songs.length), 0);
     alert([
-      made.length ? `MobileSheets ${made.length === 1 ? 'set' : 'sets'} imported: ${quoted(made)}.` : !split && `Nothing could be imported from “${file.name}”.`,
+      made.length ? `${app} ${made.length === 1 ? 'set' : 'sets'} imported: ${quoted(made)}.` : !split && `Nothing could be imported from “${file.name}”.`,
       (added || !split) && `${n(added)} added${toBook(bookId, { name: book?.name || books.find(b => b.id === bookId)?.name })}${reused ? `, ${reused} already in your library and reused` : ''}`,
       split && `${n(split)} added from ${wholes.length === 1 ? 'the songbook' : 'the songbooks'}`,
       split && empty.length && `\nNo set was made for ${quoted(empty)}, since no songs were put in it.`,
       missed.length && `\nLeft out, because Cue couldn’t read the file: ${missed.join(', ')}.`,
+      unmarked.length && `\nSome or all of the markings couldn’t be brought in on: ${unmarked.join(', ')}.`,
       lost && `\n${n(lost)} in the set couldn’t be found in the file.`,
       unsaved && `\n${n(unsaved)} couldn’t be stored on this device, and will lose the PDF when Cue reloads.`,
     ].filter(Boolean).join('\n'));
@@ -786,7 +794,11 @@ export default function App() {
   function handleImport() {
     pickFiles(async (picked) => {
       // A ZIP of songs is opened first, and its songs go in as if picked themselves.
-      const { files, zips, notes } = await openZips(picked);
+      const { files: unzipped, zips, notes } = await openZips(picked);
+      // A score from forScore is a PDF once its markings are printed on it.
+      const { files, notes: scoreNotes } = await openScores(unzipped, (fileName, done, total) => setSongbook({ fileName, reading: { done, total } }));
+      setSongbook(null);
+      notes.push(...scoreNotes);
       let lastImportedSong = null;
 
       // The song fields a BUNDLE (.json song/set file) carries. Deliberately not
@@ -840,7 +852,7 @@ export default function App() {
       // about as a book like any other; each still asks about its own duplicate.
       // Out of a ZIP there can be hundreds, so there it is asked once for all of
       // them, as it is for a songs .json.
-      const textFiles = files.filter(f => !isPdf(f) && !/\.(json|html?|ms[fsb])$/i.test(f.name) && !isOnSongBackup(f.name) && !isSongbookPro(f.name));
+      const textFiles = files.filter(f => !isPdf(f) && !/\.(json|html?|ms[fsb]|4s[scb])$/i.test(f.name) && !isOnSongBackup(f.name) && !isSongbookPro(f.name));
       let textBookId = null, textCancelled = false;
       let textBook = null, textMode = null, textAdded = 0, textSkipped = 0;
       if (textFiles.length > 1) {
@@ -865,7 +877,12 @@ export default function App() {
           continue;
         }
 
-        if (isMsf(file.name)) { showAfter = (await importMobileSheets(file)) || showAfter; continue; }
+        if (isMsf(file.name)) { showAfter = (await importAppSet(file, 'MobileSheets', readMsf)) || showAfter; continue; }
+        if (isForScoreSet(file.name)) { showAfter = (await importAppSet(file, 'forScore', readForScoreSet)) || showAfter; continue; }
+        if (isOtherForScore(file.name)) {
+          alert(`“${file.name}” is a forScore backup, which Cue can’t read. In forScore, share the setlist (.4ss) or the score (.4sc) instead, and import that.`);
+          continue;
+        }
         if (isOtherMobileSheets(file.name)) {
           // Picked along with its .msf, which has everything it has.
           if (!files.some(f => isMsf(f.name))) alert(`“${file.name}” doesn’t have the songs in a form Cue can use. In MobileSheets, export the set list as an .msf file, which has the songs in it, and import that.`);
@@ -896,6 +913,8 @@ export default function App() {
         }
 
         const content = await file.text();
+        // No chart has one of these in it. It is some other kind of file, and would open as gibberish.
+        if (content.includes('\0')) { alert(`“${file.name}” isn’t a song Cue can read.`); continue; }
         const onSong = isOnSong(file.name) ? readOnSongText(content) : null;
         if (onSong?.length > 1) {
           await importOnSong(file, onSongSet(onSong, bookName(file.name.replace(/\.onsong$/i, ''))), false);

@@ -12,7 +12,7 @@ export const isZip = (name = '') => /\.zip$/i.test(name);
 
 // A ZIP is often somebody's whole folder, so only what Cue can read is taken.
 // (.zip is not here: a ZIP inside a ZIP is left out, and said to be.)
-const SONG_FILE = /\.(?:cho|chopro|chordpro|chord|crd|pro|txt|onsong|pdf|json|msf|sbp|sbpbackup|backup)$/i;
+const SONG_FILE = /\.(?:cho|chopro|chordpro|chord|crd|pro|txt|onsong|pdf|json|msf|4ss|4sc|sbp|sbpbackup|backup)$/i;
 
 // A name without the "this is UTF-8" mark comes back a letter per byte. A Mac
 // leaves the mark off, and "Café" would be "CafÃ©".

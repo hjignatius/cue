@@ -392,6 +392,7 @@ function manualHTML() {
   <li><code>.txt</code> — ChordPro saved with a .txt extension, or plain text with the chords on the line above the words, as song websites show them</li>
   <li><code>.pdf</code> — a lead sheet or a whole songbook (see <em>Importing PDFs</em> below)</li>
   <li><code>.msf</code> — a set list exported from MobileSheets (see <em>Importing from MobileSheets</em> below)</li>
+  <li><code>.4ss</code> and <code>.4sc</code> — a setlist or a score from forScore (see <em>Importing from forScore</em> below)</li>
   <li><code>.onsong</code> and <code>.backup</code> — a song, a set or a whole library from OnSong (see <em>Importing from OnSong</em> below)</li>
   <li><code>.sbp</code> and <code>.sbpbackup</code> — a set or a whole library from SongbookPro (see <em>Importing from SongbookPro</em> below)</li>
   <li><code>.zip</code> — many songs in one file, such as the ZIP Cue itself exports or a zipped folder of charts</li>
@@ -420,6 +421,15 @@ function manualHTML() {
   <li><strong>Pictures</strong>, and any other kind of file, are left out. Cue tells you which songs those were.</li>
 </ul>
 <div class="tip"><strong>Note:</strong> Ink you made in MobileSheets doesn’t come across, because the <code>.msf</code> file doesn’t include it. The smaller <code>.mss</code> file can’t be imported: it lists titles and file names, without the songs or their pages.</div>
+
+<h2>Importing from forScore</h2>
+<p>In forScore, share the setlist or the score as forScore’s own kind of file. Then tap <strong>Import</strong> in Cue and pick it. Cue takes two kinds:</p>
+<ul>
+  <li><strong>A setlist</strong> (<code>.4ss</code>). Cue makes the set, named after the file, and its songs, in the same order. It first asks whether to keep the songs as a book and what to do about songs you already have. A bookmark in a book comes in as just its own pages.</li>
+  <li><strong>A score</strong> (<code>.4sc</code>). It comes in as its PDF would by itself, so a whole songbook opens the book report and the page picker (see <em>A songbook</em> below).</li>
+</ul>
+<p><strong>Your markings come too.</strong> Handwriting, white-out, stamps and typed notes are printed on the pages, where you had them in forScore. They are part of the page from then on: you can draw over them in Cue, but not erase them. If Cue offers to load a marked page as text, the markings stay behind, so choose <strong>Keep it as a page</strong> to see them.</p>
+<div class="tip"><strong>Note:</strong> The title comes across, and the composer becomes the artist. Genres, links, recordings and other details don’t. A forScore backup (<code>.4sb</code>) can’t be imported.</div>
 
 <h2>Importing from OnSong</h2>
 <p>Tap <strong>Import</strong> and pick a file exported from OnSong. Cue takes two kinds:</p>
