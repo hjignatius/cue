@@ -38,6 +38,14 @@
       }
     </script>
 
+    <!-- Dark from the first moment. PrefsContext puts this on too, but only once
+         Cue is running, so every start in dark mode was white first. -->
+    <script>
+      try {
+        if (JSON.parse(localStorage.getItem('cue_prefs') || '{}').theme === 'dark') document.documentElement.classList.add('dark');
+      } catch (e) { /* light, as Cue starts out */ }
+    </script>
+
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#4f46e5" />
 

@@ -127,7 +127,7 @@ async function main() {
     else { fail++; console.log(`FAIL  ${label}\n      got  ${JSON.stringify(got)}\n      want ${JSON.stringify(want)}`); }
   };
 
-  const { decide, toPrune, guessDevice, shortName, whenWords } = await import('../src/utils/drivePlan.js');
+  const { decide, toPrune, guessDevice, shortName, whenWords, notesWorthShowing } = await import('../src/utils/drivePlan.js');
   const base = { id: 'a', print: 'P', seq: 3, at: 100 };
   const theirs = { id: 'b', print: 'Q', seq: 4, at: 200 };
   const d = (o) => decide({ base, here: 'P', empty: false, newest: base, ...o });
@@ -160,6 +160,18 @@ async function main() {
   check('a Mac', guessDevice('Mozilla/5.0 (Macintosh; Intel', 0), 'Mac');
   check('a long name in emoji', new TextEncoder().encode(shortName('🎸'.repeat(40))).length <= 90, true);
   check('yesterday', whenWords(at(25, 23), at(26, 1)).startsWith('yesterday at '), true);
+
+  // The notes on a stuck library: while it lasts, and for a day after.
+  const T = Date.parse('2027-01-01T12:00:00Z'), H = 3600000;
+  const notes = (d) => { const n = notesWorthShowing(d, T); return [n.stuck, n.log]; };
+  const log = (open, ago) => ({ open, lines: [{ at: T - ago, what: 'x' }] });
+  check('notes: never stuck', notes({ log: log(false, H) }), [false, false]);
+  check('notes: stuck days ago', notes({ stuckAt: T - 96 * H, stuckFor: 39000, log: log(false, 96 * H) }), [false, false]);
+  check('notes: stuck this morning', notes({ stuckAt: T - 3 * H, stuckFor: 39000, log: log(false, 3 * H) }), [true, true]);
+  check('notes: stuck for days and not over', notes({ stuckAt: T - 96 * H, stuckOpen: true }), [true, false]);
+  check('notes: a load going on', notes({ log: log(true, 5000) }), [false, false]);
+  check('notes: a load that never finished', notes({ log: log(true, H) }), [false, true]);
+  check('notes: one from last week', notes({ log: log(true, 170 * H) }), [false, false]);
 
   // Google's reply, and a Cue sign-in link that must be left alone.
   const mem = new Map();

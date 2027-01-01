@@ -111,3 +111,15 @@ export function whenWords(at, now = Date.now()) {
   if (days === 1) return `yesterday at ${time}`;
   return `${d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() === n.getFullYear() ? {} : { year: 'numeric' }) })} at ${time}`;
 }
+
+// Whether Settings shows its notes on a stuck library and the last load. They
+// are for finding a fault, and only worry anyone once it is over: shown while
+// it lasts and for a day after (Howard, 2027-01-01). Cue keeps the notes anyway.
+const NOTES_MS = 24 * 3600000, LOADING_MS = 60000;
+export function notesWorthShowing({ stuckOpen, stuckAt, stuckFor, log }, now = Date.now()) {
+  const stuck = !!stuckAt && (!!stuckOpen || now - stuckAt - (stuckFor || 0) < NOTES_MS);
+  const last = log?.lines?.at(-1)?.at || 0;
+  // A load still going is open too: only one with no news for a minute counts.
+  const unfinished = !!log?.open && now - last > LOADING_MS && now - last < NOTES_MS;
+  return { stuck, log: !!log && (stuck || unfinished) };
+}

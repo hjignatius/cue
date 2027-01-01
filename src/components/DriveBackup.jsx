@@ -6,7 +6,7 @@ import { driveAvailable, driveState, onDriveState, setDrive, signedIn, disconnec
 import { driveStatus, onDriveStatus, setStatus, sync, choose, combineBoth, bringBack, deviceName } from '../lib/driveSync.js';
 import { dropHeldPdfs } from '../utils/storage.js';
 import { connectDrive, startAgain } from '../hooks/useDriveBackup.js';
-import { whenWords, longWords } from '../utils/drivePlan.js';
+import { whenWords, longWords, notesWorthShowing } from '../utils/drivePlan.js';
 import { FIRST_SONGS } from '../utils/backupReminder.js';
 
 const STUCK_MS = 60000;
@@ -105,7 +105,8 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
   const stuckEnd = drive.stuckFreed ? ', and Cue freed it.'
     : drive.stuckFor ? `, and was free again ${longWords(drive.stuckFor)} later${drive.stuckEnd === 'waited' ? ', without a reload' : drive.stuckEnd ? ', once Cue was reloaded' : ''}.`
       : drive.stuckOpen ? `, and Cue is still trying.${drive.waitingFor ? ` It didn’t restart itself because ${drive.waitingFor}.` : ''}` : reloaded ? ', and Cue reloaded to clear it.' : ', and Cue couldn’t free it.';
-  const stuckOn = drive.stuckAt ? ` The library on this device got stuck ${whenWords(drive.stuckAt)}${drive.stuckWhy ? ` (${drive.stuckWhy})` : ''}${stuckEnd}` : '';
+  const notes = notesWorthShowing(drive);
+  const stuckOn = notes.stuck ? ` The library on this device got stuck ${whenWords(drive.stuckAt)}${drive.stuckWhy ? ` (${drive.stuckWhy})` : ''}${stuckEnd}` : '';
   return (
     <div className="flex flex-col gap-2">
       <span className={`text-sm ${label}`}>{NAME}</span>
@@ -138,9 +139,9 @@ export default function DriveSettings({ dark, label, muted, btnBorder }) {
           </button>
         )}
         <button type="button" disabled={!!status.doing} onClick={() => { disconnect(); dropHeldPdfs().catch(() => {}); setStatus({ ask: null, error: null, loaded: null }); setEarlier(null); }} className={plain}>Disconnect</button>
-        {drive.log && <button type="button" aria-expanded={steps} onClick={() => setSteps(!steps)} className={plain}>{steps ? 'Hide last load' : 'Last load'}</button>}
+        {notes.log && <button type="button" aria-expanded={steps} onClick={() => setSteps(!steps)} className={plain}>{steps ? 'Hide last load' : 'Last load'}</button>}
       </div>
-      {steps && drive.log && (
+      {steps && notes.log && (
         <ol aria-label="Last load" className={`flex flex-col gap-1 rounded-xl border px-3 py-2 text-xs ${label} ${btnBorder}`}>
           {drive.log.lines.map(({ at, what }, i) => <li key={i} className="break-words"><span className="tabular-nums">{new Date(at).toLocaleTimeString()}</span> {what}</li>)}
           <li className={muted}>{/Version\/[\d.]+/.exec(navigator.userAgent)?.[0].replace('Version/', 'Safari ') || 'Not Safari'}{drive.log.open ? ' · not finished' : ''}</li>

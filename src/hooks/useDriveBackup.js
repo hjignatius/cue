@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { driveState, setDrive, signedIn, driveAvailable, goToGoogle, googleReachable, dropPaused, noteLoad, DRIVE_KEY } from '../lib/drive.js';
+import { driveState, setDrive, signedIn, driveAvailable, goToGoogle, googleReachable, dropPaused, noteLoad, mayRenew, DRIVE_KEY } from '../lib/drive.js';
 import { sync, unsaved, newerInDrive, libraryHeld, freeOrRestart, lookOver, setDriveHost, setStatus } from '../lib/driveSync.js';
 import { lastWriteAt, letGo } from '../utils/storage.js';
 import { flushAllAnnotationQueues } from '../utils/annotations.js';
@@ -7,13 +7,13 @@ import { onChordLibraryChange } from '../utils/chordStorage.js';
 
 // WHEN Cue looks at Google Drive (driveSync.js is what it does there): as Cue
 // opens or comes back to the front, and a little after you change something.
-// Never while presenting.
+// Never while presenting. (Opening with Google's permission run out is seen to
+// before this, and before anything is drawn: drive.js, renewFirst.)
 
 const AFTER_CHANGE_MS = 15000;
 // Going to Google reloads Cue, which takes a moment: not after a mere glance at
 // another app.
 const AWAY_MS = 2 * 60000;
-const RETRY_MS = 120000;   // so a refusal can't send the page round in circles
 // With something to save and the permission run out, once you've left Cue alone
 // this long. The set, search and scroll you were at come back with it.
 const IDLE_MS = 60000;
@@ -48,8 +48,7 @@ const nothingTicked = () => !document.querySelector('input[type="checkbox"][aria
 // Goes to Google and straight back, if this is a moment for it.
 async function reconnect(okNow) {
   // Only from the front page: a link you followed keeps its address.
-  const canGo = () => okNow() && !libraryHeld() && Date.now() - lastWriteAt() > IMPORT_MS && !signedIn() && !driveState().needTap && Date.now() - (driveState().tried || 0) >= RETRY_MS
-    && nothingOpen() && document.visibilityState === 'visible' && location.pathname === '/' && !location.search && !location.hash;
+  const canGo = () => okNow() && !libraryHeld() && Date.now() - lastWriteAt() > IMPORT_MS && mayRenew() && nothingOpen();
   const since = Date.now();
   if (!canGo() || !(await googleReachable())) return;
   // You had started on something while it was finding out: leave you to it.

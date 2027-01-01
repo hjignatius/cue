@@ -109,6 +109,30 @@ export function takeReply(loc = location, hist = history) {
   return true;
 }
 
+// So a refusal can't send the page round in circles.
+export const RETRY_MS = 120000;
+const justTried = () => Date.now() - (driveState().tried || 0) < RETRY_MS;
+/** Whether a quiet trip to Google is wanted and would leave nothing behind. */
+export const mayRenew = (loc = location) => !signedIn() && !driveState().needTap && !justTried()
+  && document.visibilityState === 'visible' && loc.pathname === '/' && !loc.search && !loc.hash;
+
+/** As Cue opens with the permission run out: get a new one BEFORE anything is
+ *  drawn. Going once the Library was up drew it twice, a flash at every start
+ *  (Howard, 2027-01-01). Null when there's no need, so nothing waits; otherwise
+ *  a promise that resolves if Cue is to open here after all: Google isn't
+ *  answering, or its page is slow to come. A library that was stuck is left to
+ *  driveSync.js (lookOver), which has its own way out. */
+export function renewFirst({ reachMs = 1000, leaveMs = 3000 } = {}) {
+  const s = driveState();
+  if (!driveAvailable() || !s.on || s.stuckOpen || fromGoogle || navigator.onLine === false || !mayRenew()) return null;
+  return (async () => {
+    if (!(await googleReachable(reachMs)) || !mayRenew()) return;
+    goToGoogle({ quiet: true });
+    await new Promise(done => setTimeout(done, leaveMs));
+    window.stop();   // still here: don't be taken away once Cue is in use
+  })();
+}
+
 /** Whether Google answers at all. Leaving for a page that never loads would
  *  strand Cue at a gig with poor Wi-Fi. */
 export async function googleReachable(ms = 3000) {

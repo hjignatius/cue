@@ -1,4 +1,5 @@
 import './lib/driveReply.js';   // first: reads the address before Supabase does
+import { renewFirst } from './lib/drive.js';
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
@@ -39,7 +40,7 @@ function Started() {
   return null;
 }
 
-createRoot(document.getElementById('root')).render(
+const start = () => createRoot(document.getElementById('root')).render(
   <StrictMode>
     <Started />
     <BrowserRouter>
@@ -58,3 +59,8 @@ createRoot(document.getElementById('root')).render(
     </BrowserRouter>
   </StrictMode>,
 );
+
+// With Google Drive Sync on and its permission run out, to Google and back first
+// (drive.js). Otherwise, or if that comes to nothing, Cue starts right here.
+const trip = renewFirst();
+if (trip) trip.catch(() => {}).then(start); else start();
