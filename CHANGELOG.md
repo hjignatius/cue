@@ -3,6 +3,17 @@
 All notable user-facing changes to Cue. The running version is shown under the
 "Cue" title on the Library screen and is defined by `version` in `package.json`.
 
+## v2.2.16 — 2027-01-01
+
+- **Import from forScore.** Tap **Import** and pick a setlist (`.4ss`) or a
+  score (`.4sc`) shared from forScore. A setlist makes the set with its songs in
+  order; a score comes in as its PDF, and a whole book goes to the page picker.
+  Handwriting, white-out, stamps and typed notes come along, printed on the
+  pages, so they can't be erased in Cue. forScore's full backups (`.4sb`) can't
+  be read yet.
+- **Files that aren't songs are refused.** Cue says so, instead of opening them
+  as gibberish.
+
 ## v2.2.15 — 2027-01-01
 
 - **Import a ZIP of songs.** Tap **Import** and pick a ZIP: one Cue exported,
